@@ -215,10 +215,9 @@ class MapTaskHarness(ChatHarness):
 
     # Resolve a move to its actual waypoints, removing only consecutive repeated points
     def _movement_path(self, move: Move) -> tuple[Point, ...]:
-        if move.kind == "stay": return ()
-        if move.kind == "path": points = move.points
-        elif move.kind == "direction":
-            points = [step(self.state.position, move.direction, move.size, self.task_map.scale)]
+        if   move.kind == "stay"      : return ()
+        if   move.kind == "path"      : points = move.points
+        elif move.kind == "direction" : points = [step(self.state.position, move.direction, move.size, self.task_map.scale)]
         else:
             landmark = self.task_map.landmarks[move.landmark]
             target   = approach(self.state.position, landmark, self.task_map.scale) if (move.side == "at") else beside(landmark, move.side, self.task_map.scale)
