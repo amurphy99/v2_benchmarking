@@ -340,9 +340,13 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
     def request_harness_turn(self) -> asyncio.Task[str | None] | None:
         return ChatHandler.request_harness_turn(self)
 
-    # Listening resumed: answer the words staged while it was paused
+    # Answer the words staged while nothing could reply (listening was paused, or a reply was playing)
     async def answer_staged(self) -> None:
         await ChatHandler.answer_staged(self)
+
+    # Stop a reply the user is hearing, because they took the turn (it is trimmed to the words heard)
+    def cut_off_reply(self, response_id: int) -> None:
+        ChatHandler.cut_off_reply(self, response_id)
 
     # End the chat normally: the task's reveal (and `chat_ended` when `announce`), then the close
     async def end_chat(self, *, announce: bool) -> None:
@@ -422,6 +426,11 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self._stage_lock               = asyncio.Lock()             # Serializes final-transcript scheduling decisions
         self._response_lock            = asyncio.Lock()             # Gives one response task ownership of staged text
         self._reply_timings            = {}                         # Saved replies' timing, by response ID, until the client reports their audio started
+
+        # Replies cut off partway through their audio (`services/reply_cut_off.py`)
+        self._sent_replies    = {}    # Replies whose audio the backend sent, by response ID, until each finishes or is cut off
+        self._cut_off_pending = None  # The cut-off report the next reply attempt waits for
+        self._cut_off         = None  # What the next reply attempt is told about a reply that was cut off
 
         # Chat status tracking (not always used)
         self.streaming_active = False  # True while STT stream is active (paused state)

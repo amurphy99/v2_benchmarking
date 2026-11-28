@@ -23,6 +23,14 @@ their feedback goes back on the same socket. Each reply's text and every
 `robot_action` are noted for the plans, and the setup is forgotten when the
 socket closes. Task cards pass through to the page (`onTaskCard`).
 
+A reply's audio can stop before its end. The backend pauses it while the user
+talks over it and lets it go on (`pause_audio`, `resume_audio`), and whenever
+buffered audio is dropped (the backend's `cancel_audio`, a pause, or the end of
+the chat), the player's report of how much was heard goes back as a
+`tts_playback` `cut_off`. The backend answers with the words heard
+(`reply_cut_off`), which reach the page when they are the reply it is showing
+(`onReplyCutOff`).
+
 Commands go out through `sendCommand`, and every ack's control state is kept
 (`controlState`). For debug mode, the page can hide the backend's cues on the
 avatar (`hideCues`, `useCueHiding`), ping the backend to time the round trip
@@ -82,6 +90,7 @@ export default function useLiveChat({
     onTaskCard,        // The participant's task card arrived (chat types that show one)
     onTaskReveal,      // The task's reveal arrived, just before the backend closes the socket (task chat types)
     onCommittedMessage, // A message the backend saved (its echo), for the page to count
+    onReplyCutOff,     // The latest reply's audio was cut off: the words of it the user heard
     avatarRef,         // The page's avatar, which runs the backend's plans
     avatarModel,       // The avatar showing (null while the settings load)
     extraQuery = "",   // The chat type's socket parameters, already encoded ("chat_type=map_task")
@@ -100,16 +109,17 @@ export default function useLiveChat({
     onChatClosed      ?: () => void;
     onChatPaused      ?: () => void;
     onChatResumed     ?: () => void;
-    onRecordingStatus ?: (enabled: boolean) => void;
-    onTaskCard        ?: (card: TaskCard) => void;
-    onTaskReveal      ?: (reveal: TaskReveal) => void;
+    onRecordingStatus ?: (enabled : boolean   ) => void;
+    onTaskCard        ?: (card    : TaskCard  ) => void;
+    onTaskReveal      ?: (reveal  : TaskReveal) => void;
     onCommittedMessage?: (role: "user" | "assistant", content: string) => void;
+    onReplyCutOff     ?: (content: string) => void;
     avatarRef          : RefObject<AvatarHandle | null>;
     avatarModel        : string | null;
     extraQuery        ?: string;
-    onCommandAck      ?: (ack: CommandAck) => void;
-    onReplyTiming     ?: (timing: ReplyTimingFrame) => void;
-    onLatency         ?: (ms: number) => void;
+    onCommandAck      ?: (ack    : CommandAck       ) => void;
+    onReplyTiming     ?: (timing : ReplyTimingFrame ) => void;
+    onLatency         ?: (ms     : number           ) => void;
     pingMs            ?: number | null;
     hideCues          ?: boolean;
 }): LiveChatControls {
@@ -123,7 +133,7 @@ export default function useLiveChat({
         const text    = typeof payload === "string" ? payload : payload?.text ?? "";
 
         // System utterance behavior (avatar plans timed to this reply learn its text has arrived)
-        if (typeof response.responseId === "number") plans.noteReplyText(response.responseId);
+        if (typeof response.responseId === "number") { plans.noteReplyText(response.responseId); latestReplyIdRef.current = response.responseId; }
         onSystemUtterance(text);
 
         // Maybe there is extra data
@@ -136,6 +146,9 @@ export default function useLiveChat({
     const [chatEnding,  setChatEnding ] = useState(false);  // The participant ended the chat, or the backend sent "chat_ended"
     const [chatOver,    setChatOver   ] = useState(false);  // The socket closed after the chat started: the chat is over
 
+    // The reply the page is showing (a cut-off of an older one changes nothing on it)
+    const latestReplyIdRef = useRef<number | null>(null);
+
     // The backend's control state, from every command's ack (and in debug mode, from an admin's command)
     const [controlState, setControlState] = useState<ControlState | null>(null);
 
@@ -145,14 +158,20 @@ export default function useLiveChat({
         socketSendRef.current({type: "tts_playback", data: {responseId, state}});
     }, []);
 
+    // A reply whose audio was dropped partway: how much was heard, and how long it had been paused
+    const reportCutOff = useCallback((responseId: number, heardMs: number, pausedMs: number) => {
+        socketSendRef.current({type: "tts_playback", data: {responseId, state: "cut_off", heard_ms: heardMs, paused_ms: pausedMs}});
+    }, []);
+
     // TODO: Maybe these values should be pulled from a config file somewhere...
     // Instantiate the audio player for backend-sent TTS
-    const { startPlayer, sendAudio, stopPlayer, cancelAudio, systemSpeaking, readSpeechLoudness, readSpeechRemaining, readReplyTimeline, readAudioLeadMs, holdNextReply } = useAudioPlayer({
+    const { startPlayer, sendAudio, stopPlayer, cancelAudio, pauseAudio, resumeAudio, systemSpeaking, readSpeechLoudness, readSpeechRemaining, readReplyTimeline, readAudioLeadMs, holdNextReply } = useAudioPlayer({
         sampleRate      : 24_000,
         numChannels     : 1,
         bitsPerSample   : 16,
         bufferAhead     : 0.2,
         onPlaybackState : reportPlaybackState,
+        onCutOff        : reportCutOff,
     });
 
     // Backend avatar plans run on the page's avatar, timed to this player's replies (their feedback goes back on the socket)
@@ -192,8 +211,17 @@ export default function useLiveChat({
     // The backend said `chat_ended`: its close comes next (the goodbye may still be playing)
     const handleChatEnded = () => { setChatEnding(true); };
 
-    // The socket closed, from either side: the chat is over (the chat type's avatar setup no longer applies)
-    const handleConnectionClosed = () => { cues.clearSetup(); setRecording(false); setChatOver(true); onChatClosed?.(); };
+    // The socket closed, from either side: the chat is over (the chat type's avatar setup no longer
+    // applies, and a reply the backend had paused plays out, since nothing can tell it to go on now)
+    const handleConnectionClosed = () => { cues.clearSetup(); resumeAudio(); setRecording(false); setChatOver(true); onChatClosed?.(); };
+
+    // The backend pauses the reply the user is talking over, and lets it go on once they stop
+    // (the player leaves a reply that isn't playing alone, and only ever has one paused)
+    const onPauseAudio  = ( responseId: number) => {  pauseAudio(responseId); };
+    const onResumeAudio = (_responseId: number) => { resumeAudio();           };
+
+    // A reply trimmed to the words the user heard: the page shows it when it is the latest one
+    const onCutOff = (responseId: number, content: string) => { if (responseId === latestReplyIdRef.current) onReplyCutOff?.(content); };
 
     // An ending chat whose socket the backend hasn't closed in time is closed from here (its reveal never comes)
     useEffect(() => {
@@ -218,6 +246,9 @@ export default function useLiveChat({
         onRobotAction      : onRobotActionWrapped,
         onRecordingStatus  : (enabled) => onRecordingStatus?.(enabled),
         onCancelAudio      : cancelAudio,
+        onPauseAudio,
+        onResumeAudio,
+        onReplyCutOff      : onCutOff,
         onAvatarSetup      : cues.applySetup,
         onAvatarPlan       : cues.runPlan,
         onAvatarRejected   : sendAvatarFeedback,

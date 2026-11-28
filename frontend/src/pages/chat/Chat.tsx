@@ -22,6 +22,10 @@ A planning chat's reveal, the avatar's own card, goes across the page instead,
 under the avatar and the participant's card and above the end bar, so the
 avatar's box keeps its size (`PlanningRevealPanel`).
 
+The caption follows what was heard: a reply whose audio was cut off (the
+participant talked over it) is trimmed to the words they heard, and the dots
+for a coming reply never show while the avatar is still speaking.
+
 The avatar dozes until the chat starts and follows the conversation while it
 runs (`useChatAvatar`). A chat type that drives it from the backend sends plans,
 which `useLiveChat` runs on it. The settings are re-read every time the page
@@ -172,6 +176,7 @@ export function Chat(): ReactElement {
         onTaskCard         : setTaskCard,
         onTaskReveal       : setReveal,
         onCommittedMessage : noteMessage,
+        onReplyCutOff      : setReply,
         onChatClosed       : () => { setRecording(false); setShowModal(false); noteEnd(); },
         onChatPaused       : () => { setRecording(false); },
         onChatResumed      : () => { setRecording(true ); },
@@ -274,7 +279,7 @@ export function Chat(): ReactElement {
                             <div className="h-[46vh] md:h-[56vh]">
                                 <Avatar model={model} zoom={zoom} ref={avatarRef} />
                             </div>
-                            {subtitles ? <ReplyCaption heard={heard} reply={reply} awaitingReply={awaitingReply} idleText={CHAT_IDLE_TEXT} /> : null}
+                            {subtitles ? <ReplyCaption heard={heard} reply={reply} awaitingReply={awaitingReply && !systemSpeaking} idleText={CHAT_IDLE_TEXT} /> : null}
                         </section>
                         {(panel !== "none") ? <aside className="min-w-0"><TaskPanel mode={mode} card={taskCard} reveal={reveal} /></aside> : null}
                     </main>

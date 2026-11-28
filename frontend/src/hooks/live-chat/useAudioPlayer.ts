@@ -23,6 +23,16 @@ audio heard, each numbered sentence's, and its end; see `replyMoments`), and
 more lead than the buffer gives gets it. The hold stays 0, and changes nothing,
 unless a plan asks.
 
+A reply's audio can stop before its end in two ways. The backend can pause a
+reply that is playing (`pauseAudio`) and go on with it later (`resumeAudio`):
+the timeline stands still, so the audio queued on it needs no rescheduling, and
+`systemSpeaking` is off meanwhile. Or buffered audio is dropped (`cancelAudio`,
+`stopPlayer`): each reply cut off that way is reported with how much of its
+audio reached the speakers (`onCutOff`), so the backend can work out the words
+the user heard, and any of its chunks still arriving are ignored. A reply whose
+audio arrives while there is no timeline (the chat is paused or ending) is
+reported the same way, as unheard.
+
 NOTE: During earlier testing, the first chunk occasionally seemed to be skipped. The
       exact cause has not been confirmed, so the buffering behavior remains explicit.
 
@@ -30,10 +40,10 @@ NOTE: During earlier testing, the first chunk occasionally seemed to be skipped.
 import { useRef, useCallback, useEffect, useState } from "react";
 
 // From this project
-import        useLatencyLogger                                         from "@/hooks/useLatencyLogger";
-import      { pcmToAudioBuffer                                       } from "@/utils/functions/audioHelpers";
-import type { ReplyRecord, ScheduledReply                            } from "./replyMoments";
-import      { cutOffReplies, heardTime, noteReplyChunk, replyMoments } from "./replyMoments";
+import        useLatencyLogger                                                       from "@/hooks/useLatencyLogger";
+import      { pcmToAudioBuffer                                                     } from "@/utils/functions/audioHelpers";
+import type { ReplyRecord, ScheduledReply                                          } from "./replyMoments";
+import      { cutOffReplies, heardTime, noteReplyChunk, replyMoments, replyPlaying } from "./replyMoments";
 
 // Loudness record for the avatar's mouth: the length of one frame
 export const TTS_LOUDNESS_FRAME_SEC = 0.01;
@@ -69,6 +79,7 @@ interface AudioPlayerOptions {
     bitsPerSample?   : number;  // Fallback sample bit depth
     bufferAhead?     : number;  // Seconds scheduled ahead of the browser playhead
     onPlaybackState? : (responseId: number, state: PlaybackState) => void;
+    onCutOff?        : (responseId: number, heardMs: number, pausedMs: number) => void;  // A reply's audio was dropped partway: how much of it was heard, and how long it had been paused
 }
 
 interface ResponsePlayback {
@@ -98,6 +109,8 @@ interface AudioPlayerControls {
     sendAudio           : (payload: AudioChunkPayload) => Promise<void>;           // Decode and schedule one TTS chunk
     stopPlayer          : () => void;                                              // Drop buffered audio and close the timeline
     cancelAudio         : () => void;                                              // Drop buffered audio and open a fresh timeline
+    pauseAudio          : (responseId: number) => void;                            // Pause that reply where it is, if it is playing
+    resumeAudio         : () => void;                                              // Go on with a paused reply from where it stopped
     systemSpeaking      : boolean;                                                 // Scheduled speech has not finished playing
     readSpeechLoudness  : (fromSec: number, frameCount: number) => Float32Array;   // Vowel-band loudness heard from `fromSec` from now, per frame
     readSpeechRemaining : () => number | null;                                     // Seconds until the reply's final audio is heard (negative after; null while unknown)
@@ -116,6 +129,7 @@ export function useAudioPlayer({
     bitsPerSample   = 16,
     bufferAhead     = 0.2,
     onPlaybackState = () => {},
+    onCutOff        = () => {},
 }: AudioPlayerOptions): AudioPlayerControls {
     /*
     Schedule each PCM chunk on a shared Web Audio timeline and expose controls for
@@ -132,6 +146,11 @@ export function useAudioPlayer({
     const playbackGenerationRef = useRef<number>(0);
     const responsePlaybackRef   = useRef<Map<number, ResponsePlayback>>(new Map());
     const playbackHandlerRef    = useRef(onPlaybackState);
+    const cutOffHandlerRef      = useRef(onCutOff);
+
+    // The paused reply and when its pause began (null while none is), and the replies already cut off
+    const pausedRef  = useRef<{responseId: number; sinceMs: number} | null>(null);
+    const droppedRef = useRef<Set<number>>(new Set());
 
     // Recent replies' moments, and the next reply's hold (both for plan steps timed to a reply)
     const repliesRef   = useRef<ReplyRecord[]>([]);
@@ -139,10 +158,11 @@ export function useAudioPlayer({
 
     const { ttsStart, ttsEnd } = useLatencyLogger();
 
-    // Keep scheduled callbacks pointed at the latest parent handler
+    // Keep scheduled callbacks pointed at the latest parent handlers
     useEffect(() => {
         playbackHandlerRef.current = onPlaybackState;
-    }, [onPlaybackState]);
+        cutOffHandlerRef.current   = onCutOff;
+    }, [onPlaybackState, onCutOff]);
 
     // Create the browser audio timeline once playback is allowed to begin
     const startPlayer = useCallback(() => {
@@ -183,8 +203,17 @@ export function useAudioPlayer({
 
     // Decode and schedule one raw backend TTS chunk
     const sendAudio = useCallback(async (payload: AudioChunkPayload) => {
-        const player = playerRef.current;
-        if (!player) return;
+        const player  = playerRef.current;
+        const replyId = (typeof payload.responseId === "number") ? payload.responseId : null;
+
+        // A reply already cut off stays cut off (the backend may still be sending the rest of it)
+        if ((replyId !== null) && droppedRef.current.has(replyId)) return;
+
+        // With no timeline (the chat is paused or ending) the reply is dropped unheard, reported like any cut-off
+        if (!player) {
+            if (replyId !== null) { droppedRef.current.add(replyId); cutOffHandlerRef.current(replyId, 0, 0); }
+            return;
+        }
         const ctx = player.ctx;
 
         const raw = Uint8Array.from(atob(payload.b64), (character) => character.charCodeAt(0));
@@ -201,7 +230,6 @@ export function useAudioPlayer({
 
             // Schedule this chunk directly after everything already buffered
             // (a new reply's first chunk waits out any hold a plan asked for)
-            const replyId    = (typeof payload.responseId === "number") ? payload.responseId : null;
             const newReply   = (replyId !== null) && !repliesRef.current.some((reply: ReplyRecord) => reply.responseId === replyId);
             const holdSec    = newReply ? (replyHoldRef.current / 1_000) : 0;
             const startTime  = Math.max(scheduleTimeRef.current, ctx.currentTime + bufferAhead + holdSec);
@@ -276,7 +304,16 @@ export function useAudioPlayer({
     // Cancel buffered audio and invalidate callbacks from its playback generation
     const stopPlayer = useCallback(() => {
         playbackGenerationRef.current += 1;
-        cutOffReplies(repliesRef, performance.now());
+
+        // Report each reply cut off: how much of its audio was heard, and how long it had been paused
+        const nowMs  = performance.now();
+        const paused = pausedRef.current;
+        for (const {responseId, heardMs} of cutOffReplies(repliesRef, nowMs)) {
+            droppedRef.current.add(responseId);
+            cutOffHandlerRef.current(responseId, heardMs, ((paused !== null) && (paused.responseId === responseId)) ? Math.round(nowMs - paused.sinceMs) : 0);
+        }
+        pausedRef.current = null;
+
         responsePlaybackRef.current.forEach((playback) => {
             if (playback.startTimer !== null) window.clearTimeout(playback.startTimer);
         });
@@ -297,6 +334,28 @@ export function useAudioPlayer({
         stopPlayer();
         startPlayer();
     }, [stopPlayer, startPlayer]);
+
+    // Pause a reply that is playing: its timeline stops where it is, and the audio queued on it waits
+    // (one that isn't playing is left alone: it finished or was cut off before the pause arrived)
+    const pauseAudio = useCallback((responseId: number): void => {
+        const player = playerRef.current;
+        const reply  = repliesRef.current.find((known: ReplyRecord) => known.responseId === responseId);
+        if ((player === null) || (pausedRef.current !== null) || (reply === undefined) || !replyPlaying(reply)) return;
+
+        pausedRef.current = {responseId, sinceMs: performance.now()};
+        setSystemSpeaking(false);
+        player.ctx.suspend().catch((error: unknown) => console.error("Could not pause the reply's audio:", error));
+    }, []);
+
+    // Go on with a paused reply from where it stopped
+    const resumeAudio = useCallback((): void => {
+        const player = playerRef.current;
+        if ((player === null) || (pausedRef.current === null)) return;
+
+        pausedRef.current = null;
+        if (scheduleTimeRef.current > player.ctx.currentTime) setSystemSpeaking(true);
+        player.ctx.resume().catch((error: unknown) => console.error("Could not go on with the reply's audio:", error));
+    }, []);
 
     // Vowel-band loudness of the speech heard `fromSec` from now and in each following frame (0 where nothing is scheduled)
     const readSpeechLoudness = useCallback((fromSec: number, frameCount: number): Float32Array => {
@@ -341,7 +400,7 @@ export function useAudioPlayer({
     // How long the next reply's first audio waits
     const holdNextReply = useCallback((ms: number): void => { replyHoldRef.current = ms; }, []);
 
-    return { startPlayer, sendAudio, stopPlayer, cancelAudio, systemSpeaking, readSpeechLoudness, readSpeechRemaining, readReplyTimeline, readAudioLeadMs, holdNextReply };
+    return { startPlayer, sendAudio, stopPlayer, cancelAudio, pauseAudio, resumeAudio, systemSpeaking, readSpeechLoudness, readSpeechRemaining, readReplyTimeline, readAudioLeadMs, holdNextReply };
 }
 
 

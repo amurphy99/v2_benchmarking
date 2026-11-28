@@ -7,15 +7,14 @@ Process the users message & reply with the LLM ASAP. This file handles various
 methods for doing so -- I should probably update the documentation here a little
 bit...
 
-NOTE: Message ID is included so frontends can respond letting us know when 
+NOTE: Message ID is included so frontends can respond letting us know when
       playback starts and ends (and we can save timestamps for the message).
 
-TODO: What happens if we implement a way for assistant responses to be canceled
-      midway through? Currently, they can only be canceled before audio TTS
-      playback begins -- but if they were canceled let's say after only 1-5
-      words, we would need a way to know which words were said and which weren't
-      so that we could adjust what was saved into the DB (and context/message 
-      history).
+NOTE: A reply is saved before its audio goes out, so its audio can be cut off
+      partway: newer speech cancels it, the chat type's harness stops it because
+      the user took the turn (`cut_off_reply`), or the client drops it on a pause.
+      The reply is then trimmed to the words the user heard, in the DB and in the
+      context (`reply_cut_off.py`), and each reply attempt starts from that.
 
 TODO: When a `reply_now` event is received and we don't see any new user text,
       since the assistants last successful response, we should add some context
@@ -36,22 +35,24 @@ from ...services.db_services          import ChatService
 from ...services.logging_utils        import RESET, BOLD, UNBOLD, ORANGE
 from ...services.step_timing          import collect_steps
 from  ..biomarkers.callbacks          import process_audio_biomarkers, process_text_biomarkers
-from  ..consumers.processing.messages import commit_chat_exchange, commit_chat_message
+from  ..consumers.processing.messages import commit_backchannel, commit_chat_exchange, commit_chat_message
 from  ..consumers.processing.stream   import set_streaming_active
 from  ..harnesses.avatar              import send_avatar_plan, send_mood
 from  ..harnesses.base                import TurnAttempt
 from   .bg_helpers                    import fire_and_log, trace_await
+from   .reply_cut_off                 import clear_cut_off_note, context_for_attempt, expect_cut_off, settle_cut_off, track_sent_reply
 from   .reply_timing                  import start_reply_timing, track_reply_timing
 from   .speech.stt.audio_queue        import AudioBarrier
 from   .speech.tts.tts_streaming      import synthesize_and_stream_tts
 
 # Import the class for type checking
-from typing import TYPE_CHECKING
+from typing import Callable, TYPE_CHECKING
 if TYPE_CHECKING:
     from ...models              import ChatMessage
     from  ..consumers.consumers import ChatConsumer
     from  ..harnesses.avatar    import AvatarPlan, ResponseMood
     from  ..harnesses.base      import ResponseOutcome, ResponseTrigger
+    from   .reply_cut_off       import SentReply
     from   .reply_timing        import ReplyTiming
 
 # Configuration constants
@@ -85,18 +86,30 @@ class ChatHandler:
         We use a "forced-reply coordinator" to handle retries while the response-task
         is active. Otherwise (or if we are in automatic mode), we start the normal
         cancellable response task.
+
+        The chat type's harness is asked first what the words are (`route_speech`).
+        Words said over its reply may be only a sign of listening, which is saved on
+        its own and gets no reply, or may wait staged until that reply has played.
         """
         async with consumer._stage_lock:
             if getattr(consumer, "_close_scheduled", False): return
 
-            # 1) Stage text and word metadata atomically, before the first await
+            # 1) A sign of listening said over the avatar's voice is saved on its own, and nothing else happens
+            route = consumer.harness.route_speech(text)
+            if route == "backchannel":
+                message = await commit_backchannel(consumer, text, now_ts())
+                if words: fire_and_log(db_s2a(ChatService.add_words_bulk)(message.id, words), name="stage_and_schedule::backchannel_words")
+                return
+
+            # 2) Stage text and word metadata atomically, before the first await
             consumer._staged_utterances.append(text=text, words=words, timestamp=now_ts())
 
             # A final result is always meaningful STT progress. It must invalidate any
             # response attempt whose snapshot did not contain this utterance
-            ChatHandler.note_stt_progress(consumer)
+            # (words that wait for the reply being heard leave that reply alone)
+            if route == "reply": ChatHandler.note_stt_progress(consumer)
 
-            # 2) If this is using STT from the backend, also send the utterance back to the frontend
+            # 3) If this is using STT from the backend, also send the utterance back to the frontend
             if consumer.use_backend_STT:
                 await consumer.send(json.dumps({"type": "user_utt", "data": text, "time": timestamp}))
 
@@ -105,6 +118,9 @@ class ChatHandler:
             logger.info((f"{ORANGE}[ChatHandler] "
                          f"response_mode={BOLD}{consumer.response_mode}{UNBOLD}, "
                          f"backend_TTS={BOLD}{consumer.use_backend_TTS}{UNBOLD}. {RESET}"))
+
+            # Words that wait stay staged: the harness asks for their reply once its own has played
+            if route == "hold": return
 
             # Finish cancelling any response invalidated above before deciding who owns the next attempt
             task = consumer._pending_response_task
@@ -147,10 +163,13 @@ class ChatHandler:
     # STT progress (invalidate outdated response snapshots when we get new speech)
     # --------------------------------------------------------------------------------
     @staticmethod
-    def note_stt_progress(consumer: ChatConsumer) -> bool:
+    def note_stt_progress(consumer: ChatConsumer, *, cancel: bool = True) -> bool:
         # Advance the STT revision and report whether a live response task was cancelled
         # NOTE: We don't cancel response tasks stemming from a `reply_now` command
         consumer._stt_progress_revision += 1
+
+        # While the chat type weighs speech against the reply being heard, it decides what stops that reply
+        if not cancel: return False
         task      =  getattr(consumer, "_pending_response_task",    None)
         is_forced = (getattr(consumer, "_pending_response_trigger", None) == "reply_now")
         if (task is not None) and (not task.done()) and (not task.cancelling()) and (not is_forced):
@@ -318,6 +337,10 @@ class ChatHandler:
         can include it with any speech that arrived later. A harness turn may run with
         nothing staged; its reply is then saved on its own.
         """
+        # A reply cut off just before this attempt is trimmed to the words heard first
+        # (the client's report may still be on its way, `reply_cut_off.py`)
+        await settle_cut_off(consumer)
+
         # --------------------------------------------------------------------------------
         # 1) Build LLM Context (using staged text)
         # --------------------------------------------------------------------------------
@@ -337,7 +360,8 @@ class ChatHandler:
         timing = start_reply_timing(consumer, combined_words)
 
         # Build LLM context with staged message -- without modifying 'context_buffer' yet
-        temp_context = list(consumer.context_buffer)
+        # (a reply that was just cut off carries a note saying what the user never heard)
+        temp_context = context_for_attempt(consumer)
         if staged_snapshot: temp_context.append(("user", combined_text, combined_ts))
 
         # A mood or plan is checked against the STT revision this attempt started from
@@ -381,28 +405,19 @@ class ChatHandler:
             )
             try: assistant_message = await asyncio.shield(commit_task)
             except asyncio.CancelledError:
-                await commit_task
+                assistant_message = await commit_task
+
+                # Saved, but none of its audio will go out: where the backend speaks, nobody heard any of it
+                if consumer.use_backend_TTS: expect_cut_off(consumer, track_sent_reply(consumer, assistant_message.id, system_resp, system_ts, attempt, response_outcome))
                 raise
 
             # --------------------------------------------------------------------------------
             # 3) Text-to-speech call that guards for cancelations
             # --------------------------------------------------------------------------------
+            # The reply is tracked while its audio goes out (its first sentence's time joins the reply's timing)
             if consumer.use_backend_TTS:
-
-                # Update the consumer state & start streaming TTS (its first sentence's time joins the reply's timing)
-                consumer._tts_streaming = True
-                try: await synthesize_and_stream_tts(system_resp, consumer.send, assistant_message.id, on_first_audio=timing.note_tts)
-
-                # Send "cancel_audio" to frontend if interrupted mid TTS stream
-                # TODO: I don't know if we want this to work (idea is frontend cancels speaking)
-                except asyncio.CancelledError:
-                    logger.info(f"{ORANGE}[ChatHandler] Pending response task {lu.RED}{BOLD}canceled{UNBOLD}{ORANGE}.{RESET}")
-                    try: await consumer.send(json.dumps({"type": "cancel_audio"})) 
-                    except Exception: pass
-                    raise
-
-                # Update the consumer state
-                finally: consumer._tts_streaming = False
+                sent = track_sent_reply(consumer, assistant_message.id, system_resp, system_ts, attempt, response_outcome)
+                await ChatHandler._speak_reply(consumer, sent, on_first_audio=timing.note_tts)
 
             # A reply that ends the chat: the task's reveal and `chat_ended`, then the close (disconnect() runs from there)
             if close_after: await consumer.end_chat(announce=True)
@@ -470,6 +485,9 @@ class ChatHandler:
         consumer._staged_utterances.consume(staged_snapshot)
         consumer.last_response = system_resp
 
+        # A note about a reply that was cut off has been read by now, so later attempts don't get it
+        clear_cut_off_note(consumer)
+
         # Let the harness enter the state this reply proposed, now that its exchange is durable
         consumer.harness.on_reply_saved(response_outcome)
 
@@ -517,12 +535,55 @@ class ChatHandler:
 
             # Let cancellation stop both backend synthesis and already-buffered frontend audio
             if consumer.use_backend_TTS:
-                consumer._tts_streaming = True
-                try: await synthesize_and_stream_tts(system_resp, consumer.send, assistant_message.id)
-                except asyncio.CancelledError:
-                    try: await consumer.send(json.dumps({"type": "cancel_audio"}))
-                    except Exception: pass
-                    raise
-                finally: consumer._tts_streaming = False
+                sent = track_sent_reply(consumer, assistant_message.id, system_resp, system_ts, None, None)
+                await ChatHandler._speak_reply(consumer, sent)
 
             return system_resp
+
+    # --------------------------------------------------------------------------------
+    # Reply Audio
+    # --------------------------------------------------------------------------------
+    # Synthesize and send one saved reply's audio, tracked so a cut-off can be recorded
+    @staticmethod
+    async def _speak_reply(
+        consumer       : ChatConsumer,                           # Active chat whose client plays the audio
+        sent           : SentReply,                              # The saved reply, tracked while its audio goes out
+        on_first_audio : Callable[[float], None] | None = None,  # Told the first sentence's synthesis time (a timed reply)
+    ) -> None:
+        """
+        A cancel tells the client to drop its buffered audio. Its report of how much had
+        played then trims the reply to the words heard (`reply_cut_off.py`).
+        """
+        consumer._tts_streaming, sent.sending = True, True
+        try: await synthesize_and_stream_tts(sent.text, sent.send, sent.response_id, on_first_audio=on_first_audio, on_piece=sent.add_piece)
+
+        # Cancelled mid-stream: the reply's cut-off is due, and the client drops what it has buffered
+        except asyncio.CancelledError:
+            logger.info(f"{ORANGE}[ChatHandler] Pending response task {lu.RED}{BOLD}canceled{UNBOLD}{ORANGE}.{RESET}")
+            expect_cut_off(consumer, sent)
+            try: await consumer.send(json.dumps({"type": "cancel_audio"}))
+            except Exception: logger.exception(f"{ORANGE}[ChatHandler] Failed to tell the client to drop a cancelled reply's audio.{RESET}")
+            raise
+
+        finally: consumer._tts_streaming, sent.sending = False, False
+
+    # Stop a reply the user is hearing, because they took the turn (the chat type's harness asks)
+    @staticmethod
+    def cut_off_reply(consumer: ChatConsumer, response_id: int) -> None:
+        """
+        The client drops the reply's audio and reports how much played, which trims the reply
+        to the words heard. The harness hears `on_reply_cancelled`, as for any cancelled reply.
+        """
+        # A reply the client just dropped by itself is untracked: its cut-off is already being recorded
+        sent = consumer._sent_replies.get(response_id)
+        if sent is None: return
+
+        # Still sending audio: cancelling its task does the rest (unless newer speech already has)
+        if sent.sending:
+            if not sent.task.cancelling(): sent.task.cancel()
+            return
+
+        # Every chunk has gone out, so only the client has audio left to drop
+        expect_cut_off(consumer, sent)
+        fire_and_log(consumer.send(json.dumps({"type": "cancel_audio"})), name="chat::cut_off_reply")
+        consumer.harness.on_reply_cancelled(sent.attempt, saved=True)

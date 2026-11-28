@@ -3,9 +3,10 @@ Structured LLM client for the cooperative planning calls.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.cooperative_planning.planning_api`
 
-Each method is one call a pipeline makes (`pipelines.py`), or the question the
+Each method is one call a pipeline makes (`pipelines.py`), the question the
 harness asks instead of a reply about words the reply check thinks were misheard
-(`clarify`). One client is shared by every planning chat (`get_planning_api`),
+(`clarify`), or the call that decides which of a cut-off reply's changes the user
+heard (`heard`). One client is shared by every planning chat (`get_planning_api`),
 and building it does not contact the endpoint. Each call's temperature and
 thinking switch are in `config.py`.
 
@@ -17,17 +18,17 @@ from typing     import TYPE_CHECKING
 from ....services.llm.structured_api import StructuredAPI
 from    .config                      import (
     PLANNING_TIMEOUT_SEC, PLANNING_MAX_RETRIES, PLANNING_RETRY_DELAY_SEC,
-    PLANNING_TRACK_TEMP, PLANNING_REPLY_TEMP, PLANNING_COMBINED_TEMP, PLANNING_CLARIFY_TEMP,
-    PLANNING_TRACK_THINKING, PLANNING_REPLY_THINKING, PLANNING_COMBINED_THINKING, PLANNING_CLARIFY_THINKING,
+    PLANNING_TRACK_TEMP, PLANNING_REPLY_TEMP, PLANNING_COMBINED_TEMP, PLANNING_CLARIFY_TEMP, PLANNING_HEARD_TEMP,
+    PLANNING_TRACK_THINKING, PLANNING_REPLY_THINKING, PLANNING_COMBINED_THINKING, PLANNING_CLARIFY_THINKING, PLANNING_HEARD_THINKING,
 )
-from    .prompts                     import CLARIFY_TASK, COMBINED_TASK, QUICK_REPLY_TASK, REPLY_TASK, TRACK_EXCHANGE_TASK, TRACK_TASK, build_messages
-from    .response_models             import ClarifyingQuestion
+from    .prompts                     import CLARIFY_TASK, COMBINED_TASK, HEARD_TASK, QUICK_REPLY_TASK, REPLY_TASK, TRACK_EXCHANGE_TASK, TRACK_TASK, build_messages
+from    .response_models             import ClarifyingQuestion, heard_model
 
 if TYPE_CHECKING:
     from .pipelines       import PlanningTurn
     from .plan_state      import PlanningState
     from .prompts         import Directive
-    from .response_models import CombinedTurn, ExchangeUpdate, PlanUpdate, QuickReply, SpokenTurn
+    from .response_models import Change, CombinedTurn, ExchangeUpdate, HeardChanges, PlanUpdate, QuickReply, SpokenTurn
 
 # Process-wide client shared by every planning chat
 _planning_api: PlanningAPI | None = None
@@ -117,6 +118,23 @@ class PlanningAPI(StructuredAPI):
             messages       = build_messages(CLARIFY_TASK.format(misheard=misheard, check_question=check_question), turn.scenario, turn.state, turn.history, None),
             temperature    = PLANNING_CLARIFY_TEMP,
             thinking       = PLANNING_CLARIFY_THINKING,
+        )
+
+    # Work out which of a cut-off reply's changes the user heard, by number
+    async def heard(
+        self,
+        turn    : PlanningTurn,   # The turn the reply answered (its plan is the one from before the reply)
+        heard   : str,            # The words of the reply the user heard
+        unsaid  : str,            # The rest of it, which was never said
+        changes : list[Change],   # The avatar's changes the reply made, in the order the response numbers them
+    ) -> HeardChanges:
+        numbered = "\n".join(f"{number}. {change.model_dump_json()}" for number, change in enumerate(changes, start=1))
+        return await self._request(
+            label          = "heard",
+            response_model = heard_model(len(changes)),
+            messages       = build_messages(HEARD_TASK.format(heard=heard, unsaid=unsaid, changes=numbered), turn.scenario, turn.state, turn.history, None),
+            temperature    = PLANNING_HEARD_TEMP,
+            thinking       = PLANNING_HEARD_THINKING,
         )
 
 

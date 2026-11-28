@@ -20,6 +20,7 @@ it runs in both conditions.
 FEATURE_BACKCHANNELS_CONDITIONS = ("cues",)  # Signs of listening at pauses (`backchannels/`)
 FEATURE_TURN_END_CONDITIONS     = ("cues",)  # Holding a reply while the user seems to be mid-thought (`reply_gate/`)
 FEATURE_MISHEARD_CONDITIONS     = ("cues",)  # Asking about a likely misheard word instead of replying (`reply_gate/`)
+FEATURE_OVERLAP_CONDITIONS      = ("cues",)  # Pausing, going on, or giving up the turn when the user talks over a reply (`overlap/`)
 
 # Opening with what the task is, and its rules for anyone new to it (`intro/`)
 FEATURE_INTRO_CONDITIONS = ("cues", "no_cues")

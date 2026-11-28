@@ -24,6 +24,11 @@ ends itself (`finish.py`): a reply that leaves the avatar at the finish ends the
 chat with a closing line, and so does the user's word that it's there, once the
 avatar has said where it is and asked.
 
+What the user says over a reply is weighed by the shared overlap feature
+(`features/overlap/`): the avatar lets its reply play, pauses it, or gives up
+the turn. A reply cut off partway keeps its move, but a question it never got
+to ask (whether it's at the finish) no longer counts as asked.
+
 The participant's map goes out as a `task_card` frame when the chat starts. With
 the `cues` condition the avatar holds its own map, reads it while it works out
 each reply, every reply carries an avatar plan showing what it did on the map
@@ -49,7 +54,8 @@ from ....services.logging_utils      import RESET, BOLD, UNBOLD, LLM_MAIN
 from   ..avatar                      import send_avatar_plan, send_avatar_setup
 from   ..base                        import ChatHarness, ResponseOutcome, TurnAttempt
 from   ..cues                        import BackToListening
-from   ..features.intro.flow         import Intro, intro_record
+from   ..features.intro.flow         import Intro, intro_after_cut_off, intro_record
+from   ..features.overlap.cue        import Overlap
 from   ..features.reply_gate.gate    import MisheardCheck, ReplyGate, TurnEndCheck
 from    .behaviors                   import intro_plan, reply_plan, setup_for, start_plan, thinking_plan
 from    .config                      import MAP_TASK_HOLD_SEC
@@ -65,7 +71,7 @@ from    .understanding               import TurnReading, read_turn
 
 if TYPE_CHECKING:
     from ...consumers.consumers                 import ChatConsumer
-    from  ..base                                import MonitorView, RevealView
+    from  ..base                                import CutOffReply, MonitorView, RevealView, SpeechRoute
     from  ..features.intro.flow                 import IntroState, IntroTurn
     from  ..features.reply_gate.response_models import Clarify
     from   .finish                              import MapTaskEnd
@@ -125,7 +131,8 @@ class MapTaskHarness(ChatHarness):
         self.state        = MapTaskState(position=self.task_map.start, path=(self.task_map.start,), intro=self.intro.initial_state())
         self.with_cues    = (condition == "cues")
         self.backchannels = MapTaskBackchannels(self)
-        self.cues         = [self.backchannels]
+        self.overlap      = Overlap(self)
+        self.cues         = [self.backchannels, self.overlap]
         if self.with_cues: self.cues += [BackToListening(self), LandmarkGlance(self), DirectionGlance(self)]
 
         # Every reply to finished speech is checked first (each check runs in the conditions its switch lists)
@@ -137,7 +144,7 @@ class MapTaskHarness(ChatHarness):
         )
 
         # The shared features a command can switch partway through the chat, by name
-        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks)}
+        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap)}
 
     # Connection ready: the avatar's setup (with its signs' sound), the map, and the intro's turn
     async def start(self) -> None:
@@ -228,6 +235,18 @@ class MapTaskHarness(ChatHarness):
             if point != previous: path.append(point)
             previous = point
         return tuple(path)
+
+    # --------------------------------------------------------------------------------
+    # Speech Over a Reply
+    # --------------------------------------------------------------------------------
+    # The overlap feature answers the pipeline's questions about speech over a reply
+    def weighs_speech(self)            -> bool:        return self.overlap.weighing
+    def route_speech (self, text: str) -> SpeechRoute: return self.overlap.route()
+
+    # A cut-off reply keeps its move but not its finish question, and an unheard opening is said again
+    def on_reply_cut_off(self, cut: CutOffReply) -> None:
+        super().on_reply_cut_off(cut)
+        if self.can_undo(cut): self.state = replace(self.state, finish_asked=False, intro=intro_after_cut_off(self.state_before.intro, self.state.intro, cut.heard))
 
     # --------------------------------------------------------------------------------
     # Task Views

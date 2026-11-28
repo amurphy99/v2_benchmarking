@@ -20,6 +20,11 @@ Every reply to finished speech goes through the reply gate
 (`features/reply_gate/`), which holds it while the user seems mid-thought, or
 asks about a likely misheard word instead, in the conditions those checks run in.
 
+What the user says over a reply is weighed by the shared overlap feature
+(`features/overlap/`): the avatar lets its reply play, pauses it, or gives up
+the turn. A reply cut off before its question never asked it, so its thread
+record goes back to where it was.
+
 With the `cues` condition the client's automatic looks run, every reply carries
 an avatar plan for the behavior it picked (`behaviors.py`), and the avatar gives
 signs of listening when the user pauses, most of them with a short sound in its
@@ -44,6 +49,7 @@ from ....services.logging_utils      import RESET, BOLD, UNBOLD, LLM_MAIN
 from   ..avatar                      import send_avatar_plan, send_avatar_setup
 from   ..base                        import ChatHarness, ResponseOutcome, TurnAttempt
 from   ..cues                        import BackToListening
+from   ..features.overlap.cue        import Overlap
 from   ..features.reply_gate.gate    import MisheardCheck, ReplyGate, TurnEndCheck
 from    .behaviors                   import reply_plan, setup_for, start_plan, thinking_plan
 from    .config                      import ELICITATION_HOLD_SEC
@@ -54,7 +60,7 @@ from    .topics                      import ELICITATION_TOPICS, ELICITATION_VARI
 
 if TYPE_CHECKING:
     from ...consumers.consumers                 import ChatConsumer
-    from  ..base                                import RevealView
+    from  ..base                                import CutOffReply, RevealView, SpeechRoute
     from  ..features.reply_gate.response_models import Clarify
     from   .prompts                             import Directive
     from   .response_models                     import Behavior, ElicitationTurn, ReplyMove
@@ -117,7 +123,8 @@ class SpeechElicitationHarness(ChatHarness):
         self.topic        = ELICITATION_TOPICS[variant]
         self.with_cues    = (condition == "cues")
         self.backchannels = ElicitationBackchannels(self)
-        self.cues         = [QuietPrompt(self), self.backchannels]
+        self.overlap      = Overlap(self)
+        self.cues         = [QuietPrompt(self), self.backchannels, self.overlap]
         if self.with_cues: self.cues += [BackToListening(self)]
 
         # Every reply to finished speech is checked first (each check runs in the conditions its switch lists)
@@ -129,7 +136,7 @@ class SpeechElicitationHarness(ChatHarness):
         )
 
         # The shared features a command can switch partway through the chat, by name
-        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks)}
+        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap)}
 
     # The connection is ready: set the avatar up (with the signs' sounds, even while they are off), and open the chat
     async def start(self) -> None:
@@ -176,6 +183,18 @@ class SpeechElicitationHarness(ChatHarness):
     def _outcome(self, message: str, behavior: Behavior, state: ElicitationState) -> ElicitationOutcome:
         plan = reply_plan(self.turn_number, behavior) if self.with_cues else None
         return ElicitationOutcome(message=message, state=state, avatar_plan=plan, task_snapshot=self.history_view(state), behavior=behavior)
+
+    # --------------------------------------------------------------------------------
+    # Speech Over a Reply
+    # --------------------------------------------------------------------------------
+    # The overlap feature answers the pipeline's questions about speech over a reply
+    def weighs_speech(self)            -> bool:        return self.overlap.weighing
+    def route_speech (self, text: str) -> SpeechRoute: return self.overlap.route()
+
+    # A reply cut off partway never asked its question (it comes last), so its thread record goes back
+    def on_reply_cut_off(self, cut: CutOffReply) -> None:
+        super().on_reply_cut_off(cut)
+        if self.can_undo(cut): self.state = replace(self.state, threads=self.state_before.threads, clarifications=self.state_before.clarifications)
 
     # --------------------------------------------------------------------------------
     # Task Views

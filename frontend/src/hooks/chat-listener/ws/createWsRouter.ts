@@ -20,6 +20,7 @@ export function createWsRouter({
     onRecordingStatus,
     onTaskMonitor,
     onReplyTiming,
+    onReplyCutOff,
 }: {
     setLastEventAt : (d: Date         ) => void;
     setLatencyMs   : (n: number | null) => void;
@@ -38,6 +39,7 @@ export function createWsRouter({
     onRecordingStatus : (status  : any) => void;
     onTaskMonitor     : (view    : TaskMonitor     ) => void;   // The chat type's task panel view (checked first)
     onReplyTiming     : (timing  : ReplyTimingFrame) => void;   // One reply's timing (checked first; again once its audio started)
+    onReplyCutOff     : (messageId: number, content: string) => void;   // A reply's audio was cut off: the words of it the user heard (checked first)
 }) {
     return function onMessage(event: MessageEvent) {
         // Parse the initial event
@@ -88,6 +90,14 @@ export function createWsRouter({
             const timing = parseReplyTiming(data);
             if (timing !== null) onReplyTiming(timing);
             else                 console.warn("Dropped a malformed reply_timing frame");
+        }
+
+        // A reply trimmed to the words the user heard (`CLIENT_PROTOCOL.md` §3.8; dropped when malformed)
+        else if (type === "reply_cut_off") {
+            const messageId: unknown = data?.response_id;
+            const content  : unknown = data?.content;
+            if ((typeof messageId === "number") && Number.isInteger(messageId) && (typeof content === "string")) onReplyCutOff(messageId, content);
+            else                                                                                                console.warn("Dropped a malformed reply_cut_off frame");
         }
 
         // Unhandled events

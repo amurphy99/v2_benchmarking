@@ -94,6 +94,9 @@ def make_consumer(gate: asyncio.Event | None = None) -> SimpleNamespace:
         send_json                 = AsyncMock(),
         _broadcast_monitor        = AsyncMock(),
         _reply_timings            = {},
+        _sent_replies             = {},
+        _cut_off_pending          = None,
+        _cut_off                  = None,
         _close_scheduled          = False,
         _staged_utterances        = StagedUtteranceBuffer(),
         _stt_progress_revision    = 0,
@@ -237,7 +240,7 @@ class ReplyLifecycleTests(PipelineTestCase):
         speaking = asyncio.Event()
 
         # Stand in for TTS that is still streaming when newer speech arrives
-        async def slow_tts(text: str, send: AsyncMock, response_id: int, on_first_audio: Callable[[float], None]) -> None:
+        async def slow_tts(text: str, send: AsyncMock, response_id: int, on_first_audio: Callable[[float], None], on_piece: Callable[..., None]) -> None:
             speaking.set()
             await asyncio.Event().wait()
 

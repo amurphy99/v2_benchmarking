@@ -11,7 +11,7 @@ against what the client actually does.
 |---|---|
 | `backend/chat_app/websocket/consumers/HARNESS_PROTOCOL.md` | The plan frames' exact contract: every field, default, range, and limit, plus the Smiley's names (and the `task_card` frame) |
 | `smiley/README.md` | How the Smiley builds and draws each frame |
-| `backend/chat_app/websocket/consumers/CLIENT_PROTOCOL.md` | Today's chat protocol: `robot_action`, `llm_response`, `audio_chunk`, `cancel_audio`, `tts_playback` |
+| `backend/chat_app/websocket/consumers/CLIENT_PROTOCOL.md` | Today's chat protocol: `robot_action`, `llm_response`, `audio_chunk`, `cancel_audio`, `pause_audio`, `resume_audio`, `tts_playback` |
 
 > **Status:** the plan pathway runs end to end. The backend's
 > `cooperative_planning` chat type sends setups and plans, and the chat page runs
@@ -348,8 +348,9 @@ it arrives, counting the speakers' latency. The player's `systemSpeaking` turns
 on as that chunk is scheduled (so "speaking" starts about that much before the
 voice) and off once the queued audio runs out. That is normally the reply's
 end, but it also happens in a gap between sentences if synthesis falls behind
-playback. The web app already reports each reply's `tts_playback` start and
-finish to the backend (`hooks/useLiveChat.ts`).
+playback, and while the backend holds a reply's audio (§5.5). The web app
+already reports each reply's `tts_playback` start and finish to the backend, and
+a reply cut off partway with how much of it was heard (`hooks/useLiveChat.ts`).
 
 ### 5.2 Reply moments
 
@@ -394,6 +395,26 @@ Each reply's moments are frozen first: a reply already heard ends at the cancel
 (its later sentences never start), and one not heard yet never started. Plans
 are not touched; the backend sends a fresh plan for what the avatar should do
 now.
+
+Each reply cut off this way (or by the page's own pause button) is reported to
+the backend with how much of its audio reached the speakers (`tts_playback`
+with `cut_off`, `CLIENT_PROTOCOL.md` §2.5), worked out from its chunks' spans
+on the timeline before that timeline closes. The backend trims the reply to the
+words heard and answers with `reply_cut_off`, which the page uses to trim its
+caption. Chunks of a dropped reply that arrive afterwards are ignored, and a
+reply whose audio arrives while the page has no timeline (the chat is paused or
+ending) is reported as unheard.
+
+**Paused replies.** While the user talks over a reply, the backend can hold its
+audio (`pause_audio`) and let it go on (`resume_audio`, `CLIENT_PROTOCOL.md`
+§3.8). The player suspends and resumes the reply's timeline (`pauseAudio`,
+`resumeAudio`), so the audio queued on it needs no rescheduling, and chunks
+that arrive meanwhile queue behind it. While it is held, `systemSpeaking` is
+off, so the face leaves "speaking" and the mouth closes, and the reply's
+moments that have not come yet move later by as long as the pause lasts: the
+speakers' clock is never read ahead of the timeline's own (`heardTime`). No
+plan arrives for a pause, so the steps waiting on the reply wait with it. A
+pause for a reply with no audio left to hold is ignored.
 
 ### 5.6 Caveats
 
@@ -573,8 +594,8 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
  │       ├── taskRevealFrame.ts            # The `task_reveal` frame's types, checked on arrival
  │       ├── avatarPlanFrames.ts           # The plan frames' types and vocabularies, as the client runs them
  │       ├── avatarPlanChecks.ts           # Checks a setup or plan on arrival: the frame, or its rejection
- │       ├── useAudioPlayer.ts             # Schedules TTS chunks: loudness for the mouth, reply timeline and hold for plans
- │       └── replyMoments.ts               # Each reply's start, sentence starts, and end, on the speakers' clock
+ │       ├── useAudioPlayer.ts             # Schedules TTS chunks: loudness for the mouth, reply timeline and hold for plans, pausing a reply, reporting one cut off
+ │       └── replyMoments.ts               # Each reply's start, sentence starts, and end, on the speakers' clock, and how much of a cut-off reply was heard
  │
  └── pages/
      ├── common/avatar/
@@ -641,7 +662,7 @@ The protocol's own list is `HARNESS_PROTOCOL.md` §12. From the client's side:
   `reset`. A `light` with no `hold_ms` is one of them.
 * **The client owns "speaking"** and shows it from about 0.2 s before the voice
   until the queued audio runs out, then returns to the last state the backend
-  set.
+  set. It does the same while the backend holds a reply's audio (§5.5).
 * **About 0.2 s is all the lead `reply_audio` has**, unless a step holds the
   audio.
 * **Map coordinates are the avatar's own**, so they are mirrored on screen.

@@ -23,10 +23,11 @@ from pydantic import ValidationError
 
 # From this project
 from chat_app.websocket.consumers.consumers                           import ChatConsumer
-from chat_app.websocket.harnesses.base                                import FinalUtterance, InterimSpeech, TurnAttempt
+from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
 from chat_app.websocket.harnesses.features.intro.flow                 import IntroState
 from chat_app.websocket.harnesses.features.intro.intro_api            import IntroReading
 from chat_app.websocket.harnesses.features.intro.prompts              import INTRO_QUESTION, INTRO_READY
+from chat_app.websocket.harnesses.features.overlap.cue                import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Reply, check_model
 from chat_app.websocket.harnesses.map_task.behaviors                  import MAP_TASK_SOUNDS
 from chat_app.websocket.harnesses.map_task.cues                       import DirectionGlance, LandmarkGlance, MapTaskBackchannels
@@ -78,7 +79,7 @@ CHECK_DONE = CheckResult(basis="done", verdict=Reply(next_step="reply"))
 
 # A connection that records what the harness sends it
 def make_consumer() -> SimpleNamespace:
-    return SimpleNamespace(send_json=AsyncMock(), broadcast_task_monitor=AsyncMock(), streaming_active=True)
+    return SimpleNamespace(send_json=AsyncMock(), broadcast_task_monitor=AsyncMock(), streaming_active=True, use_backend_TTS=False)
 
 # What the user has said so far, as an interim STT result
 def make_interim(text: str) -> InterimSpeech:
@@ -535,6 +536,17 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(HARNESS_LOGGER, level="INFO"): outcome = await self.harness.generate(self.attempt("No, go to the left of the bus"))
         self.assertEqual((outcome.message, outcome.close_after, outcome.state.finish_asked), ("Okay, left of the bus.", False, False))
 
+    # A reply cut off partway keeps the move it made, but a finish question it never got to ask doesn't count as asked
+    async def test_a_cut_off_reply_keeps_its_move_but_not_its_question(self) -> None:
+        self.api.follow.return_value = FollowerTurn(basis="They say that's the finish.", act="finish", move=LEFT_OF_BUS, reaction="none", message="Okay.")
+        attempt = self.attempt("Go to the left of the bus")
+        with self.assertLogs(HARNESS_LOGGER, level="INFO"): outcome = await self.harness.generate(attempt)
+        self.harness.on_reply_saved(outcome)
+        self.assertEqual((self.harness.state.finish_asked, len(self.harness.state.path)), (True, 2))
+
+        self.harness.on_reply_cut_off(CutOffReply(attempt=attempt, outcome=outcome, heard="Alright, I'm", unsaid="in the middle. Is that the finish?"))
+        self.assertEqual((self.harness.state.finish_asked, len(self.harness.state.path)), (False, 2))
+
     # A likely misheard landmark name gets the reply check's question instead: no move, and a puzzled look as it asks
     # (the reply worked out beside the check is dropped)
     async def test_a_misheard_name_gets_a_question_instead(self) -> None:
@@ -578,8 +590,8 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
         await harness.start()
         self.assertEqual([call.args[0]["type"] for call in self.consumer.send_json.await_args_list], ["avatar_setup", "task_card"])
         self.assertEqual(self.consumer.send_json.await_args_list[0].args[0]["data"]["sounds"], SOUNDS)
-        self.assertEqual([type(cue) for cue in harness.cues], [MapTaskBackchannels])
-        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, {"backchannels": False, "turn_end": False, "misheard": False})
+        self.assertEqual([type(cue) for cue in harness.cues], [MapTaskBackchannels, Overlap])
+        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, {"backchannels": False, "turn_end": False, "misheard": False, "overlap": False})
 
         self.api.follow.return_value = FollowerTurn(basis="Go left of the bus.", act="acknowledge", move=LEFT_OF_BUS, reaction="none", message="Okay.")
         attempt = self.attempt("Go to the left of the bus")
@@ -599,7 +611,7 @@ class MapTaskIntroTests(unittest.IsolatedAsyncioTestCase):
         for replaced in (patch("chat_app.websocket.harnesses.map_task.harness.get_map_task_api", return_value=self.api), patch(GET_INTRO, Mock(return_value=self.reading)), patch(SYNTHESIZE_SOUNDS, AsyncMock(return_value=SOUNDS)), patch(GET_REPLY_CHECK, Mock(return_value=SimpleNamespace(check=AsyncMock(return_value=CHECK_DONE))))):
             replaced.start()
             self.addCleanup(replaced.stop)
-        self.consumer = SimpleNamespace(send_json=AsyncMock(), broadcast_task_monitor=AsyncMock(), streaming_active=True, request_harness_turn=Mock(return_value=Mock()))
+        self.consumer = SimpleNamespace(send_json=AsyncMock(), broadcast_task_monitor=AsyncMock(), streaming_active=True, use_backend_TTS=False, request_harness_turn=Mock(return_value=Mock()))
         self.harness  = build_harness(self.consumer, "map_task", None, None)
 
     # The user's answer to the intro's question
@@ -616,6 +628,19 @@ class MapTaskIntroTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((outcome.state.path, outcome.state.replies, outcome.state.intro.stage), ((DEMO_START,), (), "asked"))
         self.assertEqual(outcome.task_snapshot["intro"], {"knew_task": None, "explained": False, "questions": 0, "finished": False})
         self.assertEqual((outcome.avatar_plan["steps"][0]["gaze"]["on"], outcome.avatar_plan["steps"][0]["face"]), ("user", REACTIONS["smile"].actions["face"]))
+
+    # An opening the user heard none of (they spoke first) is said again, and one they heard part of isn't
+    async def test_an_opening_nobody_heard_is_said_again(self) -> None:
+        for heard, stage in (("", "opening"), ("Hi! Today we're", "asked")):
+            with self.subTest(heard=heard):
+                harness = build_harness(self.consumer, "map_task", None, None)
+                opening = TurnAttempt(context=[], user_text="", trigger="harness", publish_mood=AsyncMock(), publish_plan=AsyncMock())
+                outcome = await harness.generate(opening)
+                harness.on_reply_saved(outcome)
+                self.assertEqual(harness.state.intro.stage, "asked")
+
+                harness.on_reply_cut_off(CutOffReply(attempt=opening, outcome=outcome, heard=heard, unsaid="the rest of it"))
+                self.assertEqual(harness.state.intro.stage, stage)
 
     # Someone new to the task hears how it works, and the avatar stays at the start
     async def test_someone_new_hears_how_it_works(self) -> None:

@@ -30,9 +30,11 @@ from    .logging              import ChatListenerLogging as log
 def format_message_history(messages):
     """ Message history format helper (the "data" field). """
     return [{
-        "role"   : m.role,
-        "content": m.content,
-        "ts"     : m.ts.timestamp(),
+        "id"      : m.id,              # The saved message (a `reply_cut_off` frame names it)
+        "role"    : m.role,
+        "content" : m.content,
+        "ts"      : m.ts.timestamp(),
+        "source"  : m.source,          # "backchannel" for words said only to show the user was listening
     } for m in messages]
 
 def format_biomarker_history(biomarkers):

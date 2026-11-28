@@ -2,8 +2,8 @@
 import { parseTs } from "@/utils/styling/numFormatting";
 
 // Two different possible types that we can get ChatMessages as
-import { LocalChatMessage } from "@/hooks/live-chat";
-import { ChatMessage      } from "@/api";
+import { LocalChatMessage                        } from "@/hooks/live-chat";
+import { ChatMessage, MESSAGE_SOURCE_BACKCHANNEL } from "@/api";
 
 
 // Data required for rendering the chat bubbles
@@ -14,6 +14,7 @@ type MessageLike = {
     ts         : string;
     start_ts ? : string | null;
     end_ts   ? : string | null;
+    source   ? : string;
 };
 
 // ================================================================================
@@ -66,6 +67,9 @@ function doCollapse({prev, msg, roleToCollapse="user", maxPause=3.0} : {
     // Confirm both objects exist & are from the role to collapse
     if (!(prev && (prev.role === roleToCollapse))) return false;
     if (!(msg  && (msg .role === roleToCollapse))) return false;
+
+    // A sign of listening said over the avatar's voice is never part of the turn beside it
+    if ((prev.source === MESSAGE_SOURCE_BACKCHANNEL) || (msg.source === MESSAGE_SOURCE_BACKCHANNEL)) return false;
 
     // Confirm the time between messages isn't too long 
     // (only do this if we have a valid `start_ts` from msg)

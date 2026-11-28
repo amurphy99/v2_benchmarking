@@ -18,6 +18,8 @@ code reads the plan back itself, with a fixed recap question (`recap_line`)
 after the reply's own words. When the reply check thinks words were misheard,
 the avatar's question about them says back what the user seems to mean
 (`CLARIFY_TASK`), so their yes or no settles what they meant, not just a word.
+When the user talks over a reply and its audio is cut off, one more call decides
+which of that reply's changes they had heard by then (`HEARD_TASK`).
 
 The reply check (`features/reply_gate/`) gets this chat's own notes on telling
 whether the user is done, and, as each check runs, what is being planned and the
@@ -199,6 +201,24 @@ instead, so that their answer settles what they meant, not just the word. Fill i
   ("Sorry, did you say you'd rather skip the picnic because of the rain?", "Sorry, did you say
   the pizza place works for you?"). Never ask about the word alone, and never blame them or the
   recognizer.
+""".strip()
+
+# Which of a cut-off reply's changes the user heard (`heard` and `unsaid`: the two parts of the
+# reply; `changes`: the avatar's changes it made, as a numbered list)
+HEARD_TASK = """
+Don't reply to the user. They started talking over your last reply, so your voice was cut off
+partway through it.
+They heard only this much: "{heard}"
+They never heard the rest: "{unsaid}"
+
+Your whole reply made these changes to the plan:
+{changes}
+
+Work out which of them the user heard. A change counts only if the words they heard already say
+it: an idea once its choice was named, a turn-down once it was clear what you turned down, and
+one of your constraints once you had said it. Fill in:
+- basis: one short reason.
+- heard: the numbers of the changes the user heard, in order (empty if they heard none of them).
 """.strip()
 
 # What each directive asks of the reply (`label` is the first open item's)

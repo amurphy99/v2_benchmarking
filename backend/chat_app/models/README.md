@@ -68,7 +68,7 @@ User (django.contrib.auth)
          └─ ChatSession             many   one chat; at most one active per profile
              ├─ ChatRun             1:1    task chats only: the condition, variant, and starting setup (runs/)
              │   └─ TaskSnapshot    1:1    the task's private materials and last committed state
-             ├─ ChatMessage         many   one utterance or reply (a reply keeps its stage `timing`)
+             ├─ ChatMessage         many   one utterance or reply (a reply keeps its stage `timing`, and any part never heard in `unsaid`)
              │   └─ ChatWord        many   the utterance's word-level STT timestamps
              ├─ ChatBiomarkerScore  many   optionally tied to the ChatMessage it was scored from
              ├─ SessionAudio        1:1    the kept recording's storage metadata (none when discarded)
@@ -139,6 +139,16 @@ Activity
   consumers, and the management commands share. A reply's messages are saved together
   (`add_exchange`), in one transaction with the task snapshot when there is one, so a
   cancelled reply never leaves half a turn or an unheard decision behind.
+* **A saved reply is trimmed if its audio is cut off.** A reply is saved before its audio
+  plays. When the user talks over it and the audio stops partway,
+  `ChatService.cut_off_reply` keeps the words they heard in `ChatMessage.content`, ending in
+  "—", and moves the rest to `ChatMessage.unsaid` (`websocket/services/reply_cut_off.py`).
+  So `content` is what the user heard, and `unsaid` is `""` for a reply said in full. Its
+  `end_ts` is when the voice stopped; a reply nobody heard any of keeps no playback times.
+* **`ChatMessage.source` marks a backchannel.** It is `"backchannel"` for words the user
+  said over the avatar's voice only to show they were listening ("mm-hm"): saved with their
+  word times, never answered, and never shown to the LLM. It is `""` on every other
+  message. Anything that counts or measures the user's turns should leave backchannels out.
 * **`ChatService.get_or_create_active_session` creates every live chat**, and a task chat's
   run with it. The consumer closes any other active session first: the
   `unique_active_session_per_profile` constraint allows one active chat per profile.

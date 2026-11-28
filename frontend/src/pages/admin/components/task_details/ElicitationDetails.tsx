@@ -16,9 +16,10 @@ import type { ReactElement } from "react";
 
 // From this project
 import type { ChatMessage, ElicitationTaskHistory, ElicitationThread, ElicitationThreadReply, ReplyTiming } from "@/api";
-import      { formatMs                                                                              } from "@/pages/common/debug/useChatTimings";
-import      { Pill                                                                                  } from "../ui/Pill";
-import      { StatTile, StatTileRow                                                                 } from "../ui/StatTile";
+import      { MESSAGE_SOURCE_BACKCHANNEL                                                                  } from "@/api";
+import      { formatMs                                                                                    } from "@/pages/common/debug/useChatTimings";
+import      { Pill                                                                                        } from "../ui/Pill";
+import      { StatTile, StatTileRow                                                                       } from "../ui/StatTile";
 
 // How each reply on a thread reads (copied from `ThreadReply` in `backend/chat_app/websocket/harnesses/speech_elicitation/harness.py`)
 const THREAD_REPLY_LABELS: Record<ElicitationThreadReply, string> = {
@@ -49,8 +50,8 @@ export default function ElicitationDetails({view, messages}: {
     const replies   = (threads === null) ? [] : threads.flatMap((thread: ElicitationThread) => thread.replies);
     const followUps = replies.filter((reply: ElicitationThreadReply) => reply !== "wind_down").length;
 
-    // The participant's answers, in words
-    const answers = messages.filter((message: ChatMessage) => message.role === "user").map((message: ChatMessage) => countWords(message.content));
+    // The participant's answers, in words (a sign of listening over the avatar's voice answers nothing)
+    const answers = messages.filter((message: ChatMessage) => (message.role === "user") && (message.source !== MESSAGE_SOURCE_BACKCHANNEL)).map((message: ChatMessage) => countWords(message.content));
     const words   = answers.reduce((total: number, count: number) => total + count, 0);
 
     // The replies with saved timing, and the ones the reply gate held

@@ -24,8 +24,10 @@ where it was (a specified fallback, logged once).
 
 The intro's state lives in the chat type's own state (its `intro` field), so it
 moves on only once a reply's exchange is saved, like everything else a reply
-proposes. Whether the user had done one before, whether they heard how it works,
-and how many questions they asked go into the task history (`intro_record`).
+proposes. An opening the user heard none of (they spoke first) is said again
+(`intro_after_cut_off`). Whether the user had done one before, whether they
+heard how it works, and how many questions they asked go into the task history
+(`intro_record`).
 
 """
 from __future__  import annotations
@@ -127,6 +129,11 @@ class Intro:
         if step == "explain": return IntroTurn(replace(state, stage="ready_check", knew_task=knew, explained=True), f"{self.script.rules} {INTRO_READY}", "explain")
         if step == "answer":  return IntroTurn(replace(state, stage="ready_check", knew_task=knew, questions=state.questions + 1), f"{reading.answer} {INTRO_READY}", "answer")
         return IntroTurn(replace(state, knew_task=knew), INTRO_WAIT, "wait")
+
+
+# The intro after a reply was cut off: an opening nobody heard any of is said again
+def intro_after_cut_off(before: IntroState | None, after: IntroState | None, heard: str) -> IntroState | None:
+    return before if ((before is not None) and (before.stage == "opening") and (not heard)) else after
 
 
 # The intro's record in the task history (None for a chat that ran none)

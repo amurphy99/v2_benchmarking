@@ -18,20 +18,23 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import asyncio, json, tempfile, unittest
 
+from pydantic import ValidationError
+
 # From this project
-from chat_app.websocket.harnesses.base                                 import FinalUtterance, InterimSpeech, TurnAttempt
+from chat_app.websocket.harnesses.base                                 import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
 from chat_app.websocket.harnesses.cooperative_planning.behaviors       import PLANNING_SOUNDS, reply_plan
 from chat_app.websocket.harnesses.cooperative_planning.cues            import ItemGlance, PlanningBackchannels, QuietNudge
 from chat_app.websocket.harnesses.cooperative_planning.harness         import MSG_SAY_AGAIN, PLANNING_SCENARIOS, PlanningOutcome
 from chat_app.websocket.harnesses.cooperative_planning.pipelines       import PlanningTurn, reply_then_track, single_call, track_then_reply
 from chat_app.websocket.harnesses.cooperative_planning.plan_state      import PlanningState, Suggestion, apply_changes, card_frame, initial_state, planning_history, planning_reveal
-from chat_app.websocket.harnesses.cooperative_planning.planning_api    import PlanningAPIError
+from chat_app.websocket.harnesses.cooperative_planning.planning_api    import PlanningAPI, PlanningAPIError
 from chat_app.websocket.harnesses.cooperative_planning.prompts         import BEHAVIOR_FIELD, CLARIFY_TASK, COMBINED_TASK, PLANNING_REACTION_WHEN, QUICK_REPLY_TASK, REPLY_TASK, TRACK_EXCHANGE_TASK, TRACK_TASK, build_messages, directive_for, misheard_notes, plan_block, recap_line
-from chat_app.websocket.harnesses.cooperative_planning.response_models import Behavior, CardBehavior, ClarifyingQuestion, PlanningReaction, models_for_scenario
+from chat_app.websocket.harnesses.cooperative_planning.response_models import Behavior, CardBehavior, ClarifyingQuestion, HeardChanges, PlanningReaction, heard_model, models_for_scenario
 from chat_app.websocket.harnesses.cooperative_planning.scenarios       import PLANNING_SCENARIOS_DIR, load_scenario
 from chat_app.websocket.harnesses.features.intro.flow                  import IntroState
 from chat_app.websocket.harnesses.features.intro.intro_api             import IntroReading
 from chat_app.websocket.harnesses.features.intro.prompts               import INTRO_QUESTION
+from chat_app.websocket.harnesses.features.overlap.cue                 import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models  import CheckResult, Reply, check_model
 from chat_app.websocket.harnesses.reactions                            import REACTIONS
 from chat_app.websocket.harnesses.registry                             import build_harness
@@ -93,6 +96,10 @@ def spoken_turn(message: str, *changes: dict[str, object], behavior: str = "none
 def combined_turn(message: str, user: tuple[dict[str, object], ...] = (), avatar: tuple[dict[str, object], ...] = (), behavior: str = "none") -> object:
     return MODELS.combined_turn.model_validate({"basis": "both", "user_changes": list(user), "avatar_changes": list(avatar), "behavior": behavior, "about": None, "message": message})
 
+# Which of a cut-off reply's spoken changes the user heard, by number, as that call would return it
+def heard_changes(*numbers: int) -> HeardChanges:
+    return HeardChanges(basis="b", heard=list(numbers))
+
 # The plan with each listed item agreed: the avatar's idea, and the user's yes to it
 def agreed_on(*choices: tuple[str, str], stage: str = "planning") -> PlanningState:
     state = initial_state(SCENARIO)
@@ -115,7 +122,7 @@ def make_attempt(text: str, trigger: str = "automatic") -> TurnAttempt:
 
 # A connection with the parts the harness and its cues use
 def make_consumer() -> SimpleNamespace:
-    return SimpleNamespace(send_json=AsyncMock(), request_harness_turn=Mock(return_value=Mock()), streaming_active=True)
+    return SimpleNamespace(send_json=AsyncMock(), request_harness_turn=Mock(return_value=Mock()), streaming_active=True, use_backend_TTS=False)
 
 # The frame types a consumer was sent, in order
 def sent_types(consumer: SimpleNamespace) -> list[str]:
@@ -128,12 +135,13 @@ class StubPlanningAPI:
         self.calls     : list[tuple[str, object]] = []
 
     # Each call notes the plan it saw (and the directive, for the replies) and returns its fixed response
-    async def track         (self, turn: PlanningTurn                                     ) -> object: return self._answer("track",          turn.state)
-    async def reply         (self, turn: PlanningTurn, state: PlanningState, directive: str) -> object: return self._answer("reply",          (state, directive))
-    async def combined      (self, turn: PlanningTurn, directive: str                     ) -> object: return self._answer("combined",       directive)
-    async def quick_reply   (self, turn: PlanningTurn, directive: str                     ) -> object: return self._answer("quick_reply",    directive)
-    async def track_exchange(self, turn: PlanningTurn, reply: str                         ) -> object: return self._answer("track_exchange", reply)
-    async def clarify       (self, turn: PlanningTurn, misheard: str, check_question: str ) -> object: return self._answer("clarify",        (misheard, check_question))
+    async def track         (self, turn: PlanningTurn                                       ) -> object: return self._answer("track",          turn.state)
+    async def reply         (self, turn: PlanningTurn, state: PlanningState, directive: str  ) -> object: return self._answer("reply",          (state, directive))
+    async def combined      (self, turn: PlanningTurn, directive: str                       ) -> object: return self._answer("combined",       directive)
+    async def quick_reply   (self, turn: PlanningTurn, directive: str                       ) -> object: return self._answer("quick_reply",    directive)
+    async def track_exchange(self, turn: PlanningTurn, reply: str                           ) -> object: return self._answer("track_exchange", reply)
+    async def clarify       (self, turn: PlanningTurn, misheard: str, check_question: str   ) -> object: return self._answer("clarify",        (misheard, check_question))
+    async def heard         (self, turn: PlanningTurn, heard: str, unsaid: str, changes: list) -> object: return self._answer("heard",          (heard, unsaid, changes))
 
     # Record one call, then return (or raise) its response
     def _answer(self, name: str, seen: object) -> object:
@@ -358,6 +366,13 @@ class PromptTests(unittest.TestCase):
     def test_the_clarifying_question_must_be_a_question(self) -> None:
         with self.assertRaisesRegex(ValueError, "must end with a question"): ClarifyingQuestion(understood="They want tiramisu.", message="You want tiramisu.")
 
+    # The call that reads a cut-off reply again picks changes by their numbers in its list, so it can't add one
+    def test_the_heard_changes_are_picked_from_the_list(self) -> None:
+        model = heard_model(2)
+        self.assertEqual(model.model_validate({"basis": "b", "heard": [2]}).heard, [2])
+        for heard in ([3], [0], [1, 2, 1]):
+            with self.subTest(heard=heard), self.assertRaises(ValidationError): model.model_validate({"basis": "b", "heard": heard})
+
     # The plan block shows the avatar's own constraints, what is agreed, the ideas, and the refusals
     def test_the_plan_block_shows_each_items_state(self) -> None:
         state, _ = apply_changes(starter_settled(), [
@@ -525,8 +540,8 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         await harness.start()
         self.assertEqual(sent_types(consumer), ["avatar_setup", "task_card"])
         self.assertEqual(consumer.send_json.await_args_list[0].args[0]["data"]["sounds"], SOUNDS)
-        self.assertEqual([type(cue) for cue in harness.cues], [PlanningBackchannels])
-        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, {"backchannels": False, "turn_end": False, "misheard": False})
+        self.assertEqual([type(cue) for cue in harness.cues], [PlanningBackchannels, Overlap])
+        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, {"backchannels": False, "turn_end": False, "misheard": False, "overlap": False})
 
     # With the intro: what the scenario is first, then its first line once they're ready
     async def test_the_intro_opens_the_chat_then_the_scenarios_first_line(self) -> None:
@@ -656,6 +671,101 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(save_snapshot.await_args.args[1]["items"][0]["state"]["suggestions"], [{"choice": "soup", "by": "user"}])
         self.assertEqual([s.choice for s in harness.state.items["starter"].suggestions], ["soup"])
         self.assertIn("task_card", sent_types(consumer))
+
+    # A reply cut off partway: the user's change and the avatar's yes stand, and its idea stands only if they heard it
+    async def test_a_cut_off_reply_keeps_only_what_the_user_heard(self) -> None:
+        reply = combined_turn(
+            "Soup sounds good! And how about pasta for the main course?",
+            user   = ({"op": "suggest", "item": "starter", "choice": "soup"},),
+            avatar = ({"op": "agree", "item": "starter", "choice": "soup"}, {"op": "suggest", "item": "main", "choice": "pasta"}),
+        )
+        for heard, ideas in ((heard_changes(), []), (heard_changes(1), ["pasta"])):
+            with self.subTest(heard=heard.heard):
+                harness, consumer, api = self.make(pipeline="single_call", combined=reply, heard=heard)
+                consumer.session_id    = 1
+                attempt, save          = make_attempt("How about soup to start?"), AsyncMock()
+                outcome                = await harness.generate(attempt)
+                with patch(f"{HARNESS}.db_s2a", return_value=save), self.assertLogs(HARNESS, level="INFO"):
+                    harness.on_reply_saved(outcome)
+                    harness.on_reply_cut_off(CutOffReply(attempt=attempt, outcome=outcome, heard="Soup sounds good! And how", unsaid="about pasta for the main course?"))
+                    await harness._tracking
+
+                self.assertEqual(harness.state.items["starter"].agreed, "soup")
+                self.assertEqual([idea.choice for idea in harness.state.items["main"].suggestions], ideas)
+                self.assertEqual(api.calls[-1], ("heard", ("Soup sounds good! And how", "about pasta for the main course?", [outcome.results[-1].change])))
+                self.assertEqual(save.await_count, 0 if ideas else 1)
+
+    # A reply nobody heard any of: its ideas go without asking the model
+    async def test_a_reply_nobody_heard_drops_its_ideas_without_a_call(self) -> None:
+        reply = combined_turn("How about pasta for the main course?", avatar=({"op": "suggest", "item": "main", "choice": "pasta"},))
+        harness, consumer, api = self.make(pipeline="single_call", combined=reply)
+        consumer.session_id    = 1
+        attempt                = make_attempt("What should we have?")
+        outcome                = await harness.generate(attempt)
+        with patch(f"{HARNESS}.db_s2a", return_value=AsyncMock()):
+            harness.on_reply_saved(outcome)
+            harness.on_reply_cut_off(CutOffReply(attempt=attempt, outcome=outcome, heard="", unsaid=outcome.message))
+            await harness._tracking
+        self.assertEqual(harness.state, initial_state(SCENARIO))
+        self.assertEqual([name for name, _ in api.calls], ["combined"])
+
+    # A read-back that was cut off never asked its question, so the plan leaves its final check and is read back again
+    async def test_a_cut_off_read_back_is_said_again(self) -> None:
+        last_yes = combined_turn("Tiramisu it is!", user=({"op": "agree", "item": "dessert", "choice": "tiramisu"},), behavior="delighted")
+        harness, consumer, _ = self.make(pipeline="single_call", combined=last_yes)
+        consumer.session_id  = 1
+        harness.state, _     = apply_changes(agreed_on(("starter", "breadsticks"), ("main", "pasta")), [("avatar", avatar_change(op="suggest", item="dessert", choice="tiramisu"))])
+        attempt              = make_attempt("Sure, tiramisu.")
+        read_back            = await harness.generate(attempt)
+        with patch(f"{HARNESS}.db_s2a", return_value=AsyncMock()):
+            harness.on_reply_saved(read_back)
+            harness.on_reply_cut_off(CutOffReply(attempt=attempt, outcome=read_back, heard="Tiramisu it is! So that's", unsaid="breadsticks, pasta, and tiramisu. Anything you'd change?"))
+            await harness._tracking
+        self.assertEqual((harness.state.stage, harness.state.all_agreed), ("planning", True))
+
+        again = await harness.generate(make_attempt("", trigger="harness"))
+        self.assertEqual(again.message, recap_line(SCENARIO, harness.state))
+
+    # When the call that reads the reply again fails, the plan stays as it was saved
+    async def test_a_failed_reading_keeps_the_plan_as_saved(self) -> None:
+        reply = combined_turn("How about pasta for the main course?", avatar=({"op": "suggest", "item": "main", "choice": "pasta"},))
+        harness, _, _ = self.make(pipeline="single_call", combined=reply, heard=PlanningAPIError("down"))
+        attempt       = make_attempt("What should we have?")
+        outcome       = await harness.generate(attempt)
+        harness.on_reply_saved(outcome)
+        with self.assertLogs(HARNESS, level="ERROR"):
+            harness.on_reply_cut_off(CutOffReply(attempt=attempt, outcome=outcome, heard="How about", unsaid="pasta for the main course?"))
+            await harness._tracking
+        self.assertEqual(harness.state, outcome.state)
+
+    # With the intro: an opening the user heard none of (they spoke first) is said again
+    async def test_an_opening_nobody_heard_is_said_again(self) -> None:
+        harness, consumer, _ = self.make(intro=True)
+        consumer.session_id  = 1
+        opening              = make_attempt("", trigger="harness")
+        outcome              = await harness.generate(opening)
+        with patch(f"{HARNESS}.db_s2a", return_value=AsyncMock()):
+            harness.on_reply_saved(outcome)
+            self.assertEqual(harness.state.intro.stage, "asked")
+
+            harness.on_reply_cut_off(CutOffReply(attempt=opening, outcome=outcome, heard="", unsaid=outcome.message))
+            await harness._tracking
+        self.assertEqual(harness.state.intro.stage, "opening")
+
+    # The call that reads a cut-off reply again sees both parts of the reply, and its changes as a numbered list
+    async def test_the_heard_call_lists_the_replys_changes_by_number(self) -> None:
+        api          = PlanningAPI()
+        api._request = AsyncMock(return_value=heard_changes(2))
+        turn         = PlanningTurn(SCENARIO, MODELS, initial_state(SCENARIO), [{"role": "user", "content": "What should we have?"}], nudge=False)
+        changes      = [avatar_change(op="suggest", item="main", choice="pasta"), avatar_change(op="reveal", constraint=SCENARIO.avatar_constraint_ids[0])]
+        await api.heard(turn, "How about", "pasta for the main course?", changes)
+
+        request = api._request.await_args.kwargs
+        system  = request["messages"][0]["content"]
+        self.assertIn('They heard only this much: "How about"', system)
+        self.assertIn('They never heard the rest: "pasta for the main course?"', system)
+        self.assertIn(f"1. {changes[0].model_dump_json()}\n2. {changes[1].model_dump_json()}", system)
+        self.assertIs(request["response_model"], heard_model(2))
 
 
 # ================================================================================

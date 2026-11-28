@@ -16,6 +16,13 @@ frames, or a turn of its own). A reply proposes its effects in a
 saved, so a reply cancelled by newer speech never leaves the chat in a state the
 user never heard.
 
+A reply is saved before its audio plays, so its audio can still be cut off
+partway. The harness then hears how much of it the user heard
+(`on_reply_cut_off`), and can undo what the unsaid part proposed. A harness can
+also weigh the user's speech against the reply they are hearing
+(`weighs_speech`, `route_speech`): the pipeline asks before it cancels that
+reply, and before it answers what the user said over it.
+
 A chat type with state worth watching gives the admin listener a view of it
 (`monitor_view`): it goes to every listener whenever a saved reply changes the
 state, and to each listener as it joins. A chat type with something to show the
@@ -50,6 +57,9 @@ ChatContext = list[tuple[str, str, float]]
 
 # What asked for a reply: a finalized utterance, a `reply_now` command, or the harness itself
 ResponseTrigger = Literal["automatic", "reply_now", "harness"]
+
+# What the pipeline does with a finished utterance: answer it, hold it, or save it as a backchannel
+SpeechRoute = Literal["reply", "hold", "backchannel"]
 
 # Sends a robot mood before the reply (dropped if newer speech cancelled it)
 MoodPublisher = Callable[[ResponseMood], Awaitable[None]]
@@ -109,6 +119,14 @@ class ResponseOutcome:
     close_after     : bool              = False  # Send `chat_ended` and close once the reply has gone out
     avatar_plan     : AvatarPlan | None = None   # Plan sent just before the reply's text, so its reply moments mean this reply
 
+# One reply whose audio was cut off partway, and how much of it the user heard
+@dataclass(frozen=True, slots=True)
+class CutOffReply:
+    attempt : TurnAttempt     | None  # The attempt that made it (None for a reply an admin supplied)
+    outcome : ResponseOutcome | None  # What it proposed, already applied when it was saved (None for a supplied reply)
+    heard   : str                     # The words the user heard ("" when they heard none)
+    unsaid  : str                     # The rest of the reply, which was never said
+
 
 # ================================================================================
 # Chat Harness
@@ -143,6 +161,10 @@ class ChatHarness(ABC):
         self.features : dict[str, Feature] = {}  # Shared features this chat type uses, by name (`set_feature` switches them)
         self.turn_number                   = 0   # Reply attempts so far (avatar plans carry it as their `turn`)
 
+        # The latest reply saved, and the state it replaced (a cut-off can undo only that reply)
+        self.last_saved   : ResponseOutcome | None = None
+        self.state_before : object                 = None
+
     # --------------------------------------------------------------------------------
     # Replies
     # --------------------------------------------------------------------------------
@@ -152,6 +174,7 @@ class ChatHarness(ABC):
 
     # Enter the state a reply proposed, now that its exchange is saved (the listeners see it), then tell the cues
     def on_reply_saved(self, outcome: ResponseOutcome) -> None:
+        self.last_saved, self.state_before = outcome, self.state
         if outcome.state is not None:
             self.state = outcome.state
             self.publish_monitor_view()
@@ -160,6 +183,23 @@ class ChatHarness(ABC):
     # Ask for a reply of the harness's own (an opening line, a re-prompt); False while another reply owns the turn
     def request_turn(self) -> bool:
         return self.consumer.request_harness_turn() is not None
+
+    # --------------------------------------------------------------------------------
+    # Speech Over a Reply
+    # --------------------------------------------------------------------------------
+    # Whether the user's speech is being weighed against the reply they are hearing
+    # (while it is, newer speech doesn't cancel that reply: the chat type decides what stops it)
+    def weighs_speech(self) -> bool:
+        return False
+
+    # What a finished utterance is to the pipeline: a turn to answer, words to hold, or a backchannel
+    def route_speech(self, text: str) -> SpeechRoute:
+        return "reply"
+
+    # Whether a cut-off reply is the latest one this harness saved: the only one it can still undo
+    # (an admin's reply proposed nothing, and a reply saved since has built on what this one left)
+    def can_undo(self, cut: CutOffReply) -> bool:
+        return (cut.outcome is not None) and (cut.outcome is self.last_saved)
 
     # --------------------------------------------------------------------------------
     # Connection
@@ -199,6 +239,7 @@ class ChatHarness(ABC):
     def on_interim        (self, speech:      InterimSpeech           ) -> None: self._tell_cues("on_interim",         speech            )
     def on_final          (self, utterance:   FinalUtterance          ) -> None: self._tell_cues("on_final",           utterance         )
     def on_reply_cancelled(self, attempt:     TurnAttempt, saved: bool) -> None: self._tell_cues("on_reply_cancelled", attempt,     saved)
+    def on_reply_cut_off  (self, cut:         CutOffReply             ) -> None: self._tell_cues("on_reply_cut_off",   cut               )
     def on_playback       (self, response_id: int,         state: str ) -> None: self._tell_cues("on_playback",        response_id, state)
 
     # Number every reply attempt before the cues hear about it (their plans carry the number)
@@ -245,6 +286,10 @@ class Cue(ABC):
 
     # Newer speech or a command cancelled a reply (`saved`: its text had already gone out)
     def on_reply_cancelled(self, attempt: TurnAttempt, saved: bool) -> None:
+        pass
+
+    # A saved reply's audio stopped partway, and this much of it was heard (it is no longer playing)
+    def on_reply_cut_off(self, cut: CutOffReply) -> None:
         pass
 
     # A reply's exchange was saved, and its text goes out now

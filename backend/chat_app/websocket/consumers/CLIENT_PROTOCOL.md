@@ -226,7 +226,7 @@ error is returned.
 | `transcription`     | **Yes** | Send finalized user text |
 | `command`           | **Yes** | Run a control command (`robot_action`, `repeat_last`, ...) |
 | `end_chat`          | **Yes** | Ask the backend to close the session |
-| `tts_playback`      | Optional | Report when your TTS actually started/finished |
+| `tts_playback`      | Optional | Report when your TTS actually started/finished, or was cut off partway |
 | `audio_data`        | No      | Stream raw PCM for backend STT |
 | `overlapped_speech` | No      | Notify that the user talked over the assistant |
 | `avatar_feedback`   | No      | What happened to an avatar plan (harness chat types only, `HARNESS_PROTOCOL.md` §6) |
@@ -304,7 +304,7 @@ accepted from a primary client (the robot), not just from the admin page.
 | `pause_and_listen` | *(none)* | Shortcut: enters manual mode **and** cancels any response in progress. |
 | `resume_and_respond` | *(none)* | Shortcut: restores automatic mode **and** immediately replies. |
 | `set_recording` | `{"enabled": true}` | Sets whether the session audio recording is kept at the end of the chat. |
-| `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. |
+| `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard"\|"overlap", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. |
 | `get_control_state` | *(none)* | No-op that just returns current state in the ack. Useful as a "where am I?" probe after reconnecting. |
 
 **Every state-setting command requires an explicit value.** There is no "omit the body to
@@ -349,7 +349,7 @@ boundaries so the assistant message gets accurate `start_ts` / `end_ts` in the d
 | Field | Type | Notes |
 |---|---|---|
 | `responseId` | integer | Must be the exact integer from the `llm_response` message. Booleans are explicitly rejected; strings are rejected. |
-| `state` | string | Only `"started"` or `"finished"`. |
+| `state` | string | `"started"`, `"finished"`, or `"cut_off"` (below, for clients that play backend TTS). |
 
 Do **not** send a timestamp -- all timing is stamped on the backend so everything shares one
 clock. Skipping these messages entirely is fine and fully supported; it just means the
@@ -358,6 +358,47 @@ silence after a reply can only start timing it from the user's own speech.
 
 This is worth wiring up on Buddy eventually, since it is the only way the backend learns how
 long the robot actually spent speaking.
+
+**`cut_off`: a reply whose audio stopped partway.** A client that plays the backend's TTS
+(`audio_chunk`, section 3.8) sends a third state whenever it drops a reply's audio before
+that audio has finished: on `cancel_audio`, or by itself (the web app's pause button). It
+says how much of the reply reached the speakers:
+
+```json
+{"type": "tts_playback", "data": {"responseId": 123, "state": "cut_off", "heard_ms": 2840, "paused_ms": 620}}
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `heard_ms` | integer | How much of the reply's audio was heard, in milliseconds of that audio: gaps between chunks and time spent paused don't count. `0` for a reply dropped before any of it played. |
+| `paused_ms` | integer | How long the reply's audio had been paused (`pause_audio`, section 3.8) when it was dropped; `0` if it was playing. The voice is taken to have stopped that long before the report arrived. |
+
+Both are required with `cut_off`, as whole numbers from 0 to 3,600,000. A report without
+them is dropped with a warning. Send one report for each reply dropped, and no `finished`
+for it.
+
+The report is a position in the reply's audio, not a sentence or word number, so it does not
+depend on how the backend synthesized the reply. The backend works out the words heard from
+it (`websocket/services/reply_cut_off.py`; an estimate, rounded down to whole words) and
+makes every record match:
+
+- The saved message keeps the words heard and ends in "—", the rest moves to
+  `ChatMessage.unsaid`, and its `end_ts` is when the voice stopped.
+- The LLM's view of the chat is trimmed the same way, and the next reply is generated knowing
+  what the user never heard. A reply nobody heard any of leaves that view.
+- A `reply_cut_off` frame (section 3.8) goes to every page showing the reply.
+- The chat type's harness undoes what the reply never got to say
+  (`websocket/harnesses/README.md`, "A reply that was cut off").
+
+A reply with two or fewer words left counts as said in full, and is recorded as `finished`.
+
+After the backend itself cancels a reply (`cancel_audio`), the next reply waits up to 1 second
+for this report. If none comes, the reply stays as it was saved, whole. A reply none of whose
+audio was sent is recorded as unheard by the backend, with no report. A report for a reply
+that is not being tracked (it finished, or was reported already) is dropped with a warning.
+
+Only replies the backend speaks are tracked, so a client with its own TTS has nothing to
+report: its replies stay as saved, and a `cut_off` from it is dropped.
 
 ### 2.6 `audio_data` and `overlapped_speech` (not used by Buddy)
 
@@ -383,7 +424,8 @@ The four format fields default to the expected values if omitted, so a client th
 sends `data` still works -- but only if it really is 16 kHz mono s16le.
 
 `overlapped_speech` (`{"type": "overlapped_speech"}`) just increments a counter and is not
-currently used for anything.
+currently used for anything. The overlap feature (section 3.8) does not need it: the backend
+recognizes speech over its own reply from the audio stream.
 
 ### 2.7 `ping` (optional)
 
@@ -417,6 +459,8 @@ mode (section 3.9), and the admin listener sends the same frame on its own socke
 | `user_utt`         | No (webapp only) | Backend STT transcript of the user |
 | `audio_chunk`      | No (webapp only) | Streamed TTS audio |
 | `cancel_audio`     | No (webapp only) | Discard buffered TTS audio |
+| `pause_audio`, `resume_audio` | No (webapp only) | Hold the reply's audio where it is, then go on with it |
+| `reply_cut_off`    | No (webapp only) | A reply's audio stopped partway: its text, trimmed to the words heard |
 | `avatar_setup`, `avatar_plan`, `task_card`, `task_reveal` | No (harness chat types only) | Drive a capable avatar, show the participant's task card, and show them the rest of the task once the chat ends (`HARNESS_PROTOCOL.md`) |
 | `pong`             | Only if you ping | Echo of your `ping` (section 2.7) |
 | `reply_timing`, `control_state` | No (debug mode only) | How long each reply took, and control state an admin's command changed (section 3.9) |
@@ -474,15 +518,17 @@ of every message committed to the database -- both the user's and the assistant'
 listener receives this identical frame.
 
 ```json
-{"type": "message", "data": {"role": "user",      "content": "I went to the garden.", "ts": 1757433512.481}}
-{"type": "message", "data": {"role": "assistant", "content": "That sounds lovely!",   "ts": 1757433514.902}}
+{"type": "message", "data": {"id": 4470, "role": "user",      "content": "I went to the garden.", "ts": 1757433512.481}}
+{"type": "message", "data": {"id": 4471, "role": "assistant", "content": "That sounds lovely!",   "ts": 1757433514.902}}
 ```
 
 | Field | Type | Notes |
 |---|---|---|
+| `id`   | integer | Database ID of the saved `ChatMessage`. An assistant message's `id` is the `responseId` of its `llm_response`, and the `response_id` of a later `reply_cut_off` |
 | `role` | string | `"user"` or `"assistant"` |
 | `content` | string | The persisted text |
 | `ts`   | number | Unix epoch seconds (float) |
+| `source` | string | Only on a backchannel, where it is `"backchannel"`: words the user said over the avatar's voice just to show they were listening ("mm-hm"). They are saved on their own, get no reply, and stay out of the LLM's view of the chat (section 3.8). Absent on every other message |
 
 This is a **transcript feed**, useful if your client wants to display the conversation on a
 screen. It is entirely optional to handle -- the webapp only counts these, for the numbers it
@@ -571,7 +617,7 @@ Every command you send produces exactly one of these, on the same socket
       "listening"        : "active",
       "response_mode"    : "automatic",
       "recording_enabled": false,
-      "features"         : {"backchannels": true, "turn_end": true, "misheard": true}
+      "features"         : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}
     }
   }
 }
@@ -669,8 +715,11 @@ Buddy will never receive these, but for future interfaces:
 {"type": "cancel_audio"}
 ```
 
-`cancel_audio` means a TTS stream was interrupted mid-flight; the client should drop any
-audio it has buffered but not yet played. Note that `audio_chunk` carries its PCM format on
+`cancel_audio` means a reply's audio was stopped partway: newer speech cancelled it, or the
+user took the turn (below). The client drops any audio it has buffered but not yet played,
+and reports each reply it dropped with `tts_playback` `cut_off` (section 2.5). A client that
+drops a reply's audio by itself reports it the same way, and ignores any of that reply's
+chunks that arrive afterwards. Note that `audio_chunk` carries its PCM format on
 every chunk -- do not assume it matches the 16 kHz used for *inbound* microphone audio, since
 TTS is synthesized at a different rate.
 
@@ -680,6 +729,37 @@ Play each chunk as it arrives, right after the audio already queued. `sequence` 
 the whole response, and only the response's final chunk has `"last": true`. `sentence` is the
 1-based piece of the response the chunk's audio came from (a sentence shorter than 24
 characters joins the next one); avatar plans time steps to it, and other clients can ignore it.
+
+**Speech over a reply (the `overlap` feature).** In the chat types that have the feature, the
+backend weighs what the user says while they hear a reply (`websocket/harnesses/README.md`,
+"Shared features"), and may pause that reply's audio and go on with it:
+
+```json
+{"type": "pause_audio",  "data": {"responseId": 4471}}
+{"type": "resume_audio", "data": {"responseId": 4471}}
+```
+
+- `pause_audio`: hold the named reply's audio exactly where it is, playing and queued alike,
+  and keep accepting its chunks (they play after the resume). Ignore it when that reply has
+  no audio left to hold: it already played to its end, or was dropped.
+- `resume_audio`: go on from where the audio stopped. Ignore it when nothing is paused.
+
+Every pause the backend starts, it ends: with `resume_audio` (also when the reply reports
+`finished` because the pause arrived as its last audio played), or with `cancel_audio` when
+the user takes the turn. Report a reply dropped while paused with its `paused_ms` (section
+2.5). While a reply is paused the avatar is not speaking: the web app stops showing it as
+`speaking`, and the steps of an avatar plan timed to the reply wait with it
+(`HARNESS_PROTOCOL.md` §4.2).
+
+```json
+{"type": "reply_cut_off", "data": {"response_id": 4471, "content": "That sounds lovely! What did—"}}
+```
+
+`reply_cut_off` goes to the session's room (the primary client and the admin listeners) once
+a cut-off is recorded. `content` is the reply as it is now saved: the words the user heard,
+ending in "—" (just "—" when they heard none of it). Replace the text shown for that
+reply with it. The `message` frame for the reply has already gone out with the whole text,
+and is not sent again.
 
 ### 3.9 Debug-mode messages
 
@@ -704,7 +784,7 @@ same frames for every session, and the record is saved with the reply (`ChatMess
     "hold_ms"     : null,
     "tts_ms"      : 420,
     "delay_ms"    : 3100,
-    "features"    : {"backchannels": true, "turn_end": true, "misheard": true}
+    "features"    : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}
   }
 }
 ```
@@ -729,7 +809,7 @@ changes it, so a page showing the state stays current. The client's own commands
 their state back in their acks.
 
 ```json
-{"type": "control_state", "data": {"listening": "active", "response_mode": "automatic", "recording_enabled": false, "features": {"backchannels": false, "turn_end": true, "misheard": true}}}
+{"type": "control_state", "data": {"listening": "active", "response_mode": "automatic", "recording_enabled": false, "features": {"backchannels": false, "turn_end": true, "misheard": true, "overlap": true}}}
 ```
 
 <!-- -------------------------------------------------------------------------------- -->
@@ -900,6 +980,9 @@ Things most likely to trip up a new client:
     moment the user asks; there is nothing to wait for first. (Section 4.1)
 12. **`reply_now` can end in silence.** If nothing was heard, the ack is still `ok: true`
     and no `llm_response` follows. Do not wait for one forever. (Section 4.1)
+13. **A saved reply's text can change once.** A reply whose audio is cut off is trimmed to
+    the words the user heard, and a `reply_cut_off` frame carries the new text. This only
+    happens to replies the backend speaks. (Sections 2.5, 3.8)
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Source map                                                                       -->
@@ -917,8 +1000,10 @@ Things most likely to trip up a new client:
 | Listener-originated commands and acks | `consumers/handlers/ch_events.py` |
 | Command vocabulary, ack body, control state | `consumers/processing/commands.py` |
 | `robot_action` payload construction | `consumers/utils/groups.py` |
-| `message` broadcast shape | `consumers/processing/messages.py` |
+| `message` broadcast shape, and a backchannel's `source` | `consumers/processing/messages.py` |
 | `llm_response`, `cancel_audio`, `user_utt` | `websocket/services/chatHelpers.py` |
+| `pause_audio`, `resume_audio`, and what counts as speech over a reply | `websocket/harnesses/features/overlap/` |
+| `reply_cut_off`, and the words heard from a `cut_off` report | `websocket/services/reply_cut_off.py` |
 | `chat_ended`, `task_reveal`, and the normal close | `consumers/consumers.py` (`end_chat`); each chat type's reveal is its harness's `reveal_view` (`websocket/harnesses/`) |
 | `reply_now` coordination and wait times | `websocket/services/chatHelpers.py` |
 | `reply_now` recognition flush | `websocket/services/speech/stt/speechProvider.py` |

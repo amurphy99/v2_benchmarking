@@ -76,6 +76,9 @@ def make_consumer(*, debug_mode: bool) -> SimpleNamespace:
         send_json                 = AsyncMock(),
         _broadcast_monitor        = AsyncMock(),
         _reply_timings            = {},
+        _sent_replies             = {},
+        _cut_off_pending          = None,
+        _cut_off                  = None,
         _tts_streaming            = False,
         _close_scheduled          = False,
         _staged_utterances        = StagedUtteranceBuffer(),
@@ -100,7 +103,7 @@ def stage_turn(consumer: SimpleNamespace) -> None:
     consumer._staged_utterances.append(text="go left", words=words, timestamp=0.0)
 
 # Speech whose first sentence took a quarter of a second
-async def quick_tts(text: str, send: AsyncMock, response_id: int, on_first_audio: Callable[[float], None]) -> None:
+async def quick_tts(text: str, send: AsyncMock, response_id: int, on_first_audio: Callable[[float], None], on_piece: Callable[..., None]) -> None:
     on_first_audio(0.25)
 
 # The `reply_timing` frames one sender was handed, in order

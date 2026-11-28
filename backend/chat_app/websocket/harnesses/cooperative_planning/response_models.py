@@ -14,7 +14,9 @@ The responses are built once per scenario (`models_for_scenario`), with every
 item and constraint limited to that scenario's ids, so the schema the endpoint
 decodes against only allows names the plan has. The question asked about words
 the reply check thinks were misheard (`ClarifyingQuestion`) changes nothing on
-the plan, so it is the same for every scenario.
+the plan, so it is the same for every scenario. The call that decides which of
+a cut-off reply's changes the user heard picks them by number from a list, so it
+can only keep or drop changes the reply already made (`heard_model`).
 
 NOTE: In instructor's JSON_SCHEMA mode the model never sees the field
       descriptions; the schema only constrains its output. The prompts
@@ -152,6 +154,17 @@ class ClarifyingQuestion(_Response):
     def asks_a_question(self) -> Self:
         if not self.message.endswith("?"): raise ValueError("the message must end with a question")
         return self
+
+# Which of a cut-off reply's changes the user heard, by their numbers in the prompt's list
+class HeardChanges(_Response):
+    basis : Basis
+    heard : list[int]
+
+# That response for a reply that made `count` changes, limited to the numbers in its list
+@functools.cache
+def heard_model(count: int) -> type[HeardChanges]:
+    numbers = Literal[tuple(range(1, count + 1))]
+    return create_model("HeardChanges", __base__=HeardChanges, heard=(list[numbers], Field(max_length=count)))
 
 
 # ================================================================================

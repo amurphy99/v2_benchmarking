@@ -13,12 +13,14 @@ export interface LocalChatSession {
     started  : string; 
 };
 export interface LocalChatMessage {
-    id         : string;
-    role       : ChatRole;
-    content    : string;
-    ts         : string; // ISO string (?)
-    start_ts ? : string | null;
-    end_ts   ? : string | null;
+    id           : string;
+    role         : ChatRole;
+    content      : string;
+    ts           : string; // ISO string (?)
+    start_ts   ? : string | null;
+    end_ts     ? : string | null;
+    message_id ? : number;   // The saved message's ID (a `reply_cut_off` frame names it)
+    source     ? : string;   // "backchannel" for a sign of listening that got no reply
 };
 
 // TODO: Figure out what the backend is actually sending for this....
@@ -29,6 +31,8 @@ export type MessageInput = {
     ts         : unknown; // ISO string (?)
     start_ts ? : unknown; // optional ISO-ish
     end_ts   ? : unknown; // optional ISO-ish
+    id       ? : number;  // The saved message's ID
+    source   ? : string;  // "backchannel" for a sign of listening that got no reply
 };
 
 // ================================================================================
@@ -50,15 +54,17 @@ export function useLocalChatSession () {
     // --------------------------------------------------------------------------------
     // Handling the ChatListener WebSocket data
     // --------------------------------------------------------------------------------
-    const pushMessageObj = ({ role, content, ts, start_ts, end_ts }: MessageInput) => {
+    const pushMessageObj = ({ role, content, ts, start_ts, end_ts, id, source }: MessageInput) => {
         setSession((s) => ({
             ...s, messages: [...s.messages, { 
-                id       : crypto.randomUUID(), 
+                id         : crypto.randomUUID(), 
                 role, 
                 content, 
-                ts       : toIsoTs(ts), 
-                start_ts : (start_ts !== undefined ? toIsoTs(start_ts) : undefined),
-                end_ts   : (  end_ts !== undefined ? toIsoTs(  end_ts) : undefined),
+                ts         : toIsoTs(ts), 
+                start_ts   : (start_ts !== undefined ? toIsoTs(start_ts) : undefined),
+                end_ts     : (  end_ts !== undefined ? toIsoTs(  end_ts) : undefined),
+                message_id : id,
+                source,
             }],
         }));
     };
@@ -66,19 +72,26 @@ export function useLocalChatSession () {
     // Replace all messages at once (for loading history)
     const setMessages = (messages: MessageInput[]) => {
         setSession((s) => ({
-            ...s, messages: messages.map(({ role, content, ts, start_ts, end_ts }) => ({ 
-                id       : crypto.randomUUID(), 
+            ...s, messages: messages.map(({ role, content, ts, start_ts, end_ts, id, source }) => ({ 
+                id         : crypto.randomUUID(), 
                 role, 
                 content, 
-                ts       : toIsoTs(ts),  
-                start_ts : (start_ts !== undefined ? toIsoTs(start_ts) : undefined),
-                end_ts   : (  end_ts !== undefined ? toIsoTs(  end_ts) : undefined),
+                ts         : toIsoTs(ts),  
+                start_ts   : (start_ts !== undefined ? toIsoTs(start_ts) : undefined),
+                end_ts     : (  end_ts !== undefined ? toIsoTs(  end_ts) : undefined),
+                message_id : id,
+                source,
             })),
         }));
+    };
+
+    // A reply whose audio was cut off keeps only the words the user heard (`reply_cut_off`)
+    const cutOffMessage = (messageId: number, content: string) => {
+        setSession((s) => ({...s, messages: s.messages.map((message: LocalChatMessage) => (message.message_id === messageId) ? {...message, content} : message)}));
     };
 
     // Clear session
     const reset = () => setSession(makeEmpty());
 
-    return { session, pushMessage, pushMessageObj, setMessages, reset };
+    return { session, pushMessage, pushMessageObj, setMessages, cutOffMessage, reset };
 }

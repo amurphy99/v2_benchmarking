@@ -27,8 +27,8 @@ from chat_app.websocket.services.speech.stt.audio_queue     import AudioBarrier,
 from chat_app.websocket.services.speech.stt.speechProvider  import SpeechToTextProvider
 from chat_app.websocket.services.speech.stt.stream_state    import InterimProgressTracker
 
-# A chat type without shared features, for consumers whose commands don't touch any
-NO_FEATURES = SimpleNamespace(features={})
+# A chat type without shared features, for consumers whose commands don't touch any (every utterance gets a reply)
+NO_FEATURES = SimpleNamespace(features={}, route_speech=lambda text: "reply")
 
 # Where the STT provider looks up what these tests replace
 STT_PROVIDER = "chat_app.websocket.services.speech.stt.speechProvider"
@@ -643,11 +643,11 @@ class ClientProtocolFrameTests(unittest.IsolatedAsyncioTestCase):
     async def test_committed_message_uses_canonical_nested_data_shape(self) -> None:
         consumer = SimpleNamespace(context_buffer=[], MAX_CONTEXT=30, _broadcast_room=AsyncMock())
 
-        await _publish_chat_message(consumer, "user", "hello", 123.5)
+        await _publish_chat_message(consumer, "user", "hello", 123.5, 7)
 
         consumer._broadcast_room.assert_awaited_once_with({
             "type": "message",
-            "data": {"role": "user", "content": "hello", "ts": 123.5},
+            "data": {"id": 7, "role": "user", "content": "hello", "ts": 123.5},
         })
 
     # Robot actions always use kind/value/duration and normalize only surrounding whitespace

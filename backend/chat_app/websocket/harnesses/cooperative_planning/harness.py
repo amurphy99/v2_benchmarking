@@ -28,6 +28,15 @@ it says back what the user seems to mean, with the flagged words read as the
 avatar guesses, so their yes or no settles what they meant, not just the word.
 If that call fails, the check's own question goes out instead.
 
+What the user says over a reply is weighed by the shared overlap feature
+(`features/overlap/`): the avatar lets its reply play, pauses it, or gives up
+the turn. A reply cut off partway had already changed the plan, so the plan is
+worked out again from what the user heard of it: their own changes and the
+avatar's yeses stand, and one more planning call (`planning_api.heard`) decides
+which of the avatar's ideas, turn-downs, and constraints they had heard. A
+read-back that was cut off is said again. If that call fails, the plan stays as
+it was saved.
+
 With the `cues` condition the avatar holds its own card, reads it over while it
 works out each reply, every reply carries an avatar plan for the behavior it
 picked (`behaviors.py`), and the cues run (`cues.py`, and the shared
@@ -58,7 +67,8 @@ from  ...services.bg_helpers         import fire_and_log
 from   ..avatar                      import send_avatar_plan, send_avatar_setup
 from   ..base                        import ChatHarness, ResponseOutcome, TurnAttempt
 from   ..cues                        import BackToListening
-from   ..features.intro.flow         import Intro, intro_record
+from   ..features.intro.flow         import Intro, intro_after_cut_off, intro_record
+from   ..features.overlap.cue        import Overlap
 from   ..features.reply_gate.gate    import MisheardCheck, ReplyGate, TurnEndCheck
 from    .behaviors                   import PLANNING_INTRO_BEHAVIORS, reply_plan, setup_for, start_plan, thinking_plan, writing_plan
 from    .config                      import PLANNING_HOLD_SEC, PLANNING_PIPELINE
@@ -72,11 +82,11 @@ from    .scenarios                   import load_scenario
 
 if TYPE_CHECKING:
     from ...consumers.consumers                 import ChatConsumer
-    from  ..base                                import RevealView
+    from  ..base                                import CutOffReply, RevealView, SpeechRoute
     from  ..features.intro.flow                 import IntroState
     from  ..features.reply_gate.response_models import Clarify
     from   .pipelines                           import PlanningReply, ProposedChanges
-    from   .response_models                     import Behavior, ClarifyingQuestion
+    from   .response_models                     import Behavior, ClarifyingQuestion, HeardChanges
 
 # Scenarios a client can pick with `variant` (each one is `scenarios/<variant>.json`)
 PLANNING_VARIANTS = ("dinner_party", "day_trip", "birthday_party", "movie_night", "hotel_room", "weekend_activity", "club_event", "house_party", "apartment_hunt", "camping_trip", "flight_rebooking")
@@ -86,6 +96,9 @@ PLANNING_SCENARIOS = {variant: load_scenario(variant) for variant in PLANNING_VA
 
 # What the avatar says when no reply could be made (the plan stays as it was)
 MSG_SAY_AGAIN = "Sorry, could you say that again?"
+
+# The avatar's changes that count only once the user heard them (its yeses are on the card already)
+PLANNING_SPOKEN_OPS = frozenset({"suggest", "reject", "reveal"})
 
 # Work to start once a reply is saved
 FollowUp = Callable[[], Awaitable[None]]
@@ -125,8 +138,9 @@ class CooperativePlanningHarness(ChatHarness):
         self.state        = replace(initial_state(self.scenario), intro=self.intro.initial_state())
         self.with_cues    = (condition == "cues")
         self.backchannels = PlanningBackchannels(self)
-        self._tracking    : asyncio.Task[None] | None = None       # reply_then_track's work on the last saved exchange
-        self.cues         = [self.backchannels]
+        self.overlap      = Overlap(self)
+        self._tracking    : asyncio.Task[None] | None = None       # Work on the last saved exchange the next turn waits for (reply_then_track, or a cut-off reply)
+        self.cues         = [self.backchannels, self.overlap]
         if self.with_cues: self.cues += [BackToListening(self), ItemGlance(self), QuietNudge(self)]
 
         # Every reply to finished speech is checked first (each check runs in its switch's conditions;
@@ -139,7 +153,7 @@ class CooperativePlanningHarness(ChatHarness):
         )
 
         # The shared features a command can switch partway through the chat, by name
-        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks)}
+        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap)}
 
     # The connection is ready: set the avatar up (with the signs' sound, even while they are off), show the participant's card, and open the chat
     async def start(self) -> None:
@@ -152,7 +166,7 @@ class CooperativePlanningHarness(ChatHarness):
     # Answer one turn through the reply gate and the pipeline, and propose the plan its changes leave
     # --------------------------------------------------------------------------------
     async def generate(self, attempt: TurnAttempt) -> ResponseOutcome:
-        # Wait for the last exchange's tracking (reply_then_track), so this turn sees its plan
+        # Wait for work on the last exchange (tracking, or a cut-off's re-read), so this turn sees its plan
         if (self._tracking is not None) and (not self._tracking.done()): await asyncio.wait({self._tracking})
 
         # The intro answers until the user is ready (an answer offering an idea goes on to the planning)
@@ -275,6 +289,58 @@ class CooperativePlanningHarness(ChatHarness):
         # A turn of the avatar's own: the closing line once approved, or the read-back once finished
         if (state.stage == "approved") or ((state.stage == "planning") and state.all_agreed): self.request_turn()
 
+    # --------------------------------------------------------------------------------
+    # Speech Over a Reply
+    # --------------------------------------------------------------------------------
+    # The overlap feature answers the pipeline's questions about speech over a reply
+    def weighs_speech(self)            -> bool:        return self.overlap.weighing
+    def route_speech (self, text: str) -> SpeechRoute: return self.overlap.route()
+
+    # A reply cut off partway: work the plan out again from what the user heard (the next turn waits)
+    def on_reply_cut_off(self, cut: CutOffReply) -> None:
+        super().on_reply_cut_off(cut)
+        outcome = cut.outcome
+        if self.can_undo(cut) and (outcome.follow_up is None):
+            self._tracking = fire_and_log(self._keep_what_was_heard(cut, outcome, self.state_before), name="cooperative_planning::cut_off")
+
+    # The plan from before a cut-off reply, with only the changes that still stand
+    async def _keep_what_was_heard(
+        self,
+        cut     : CutOffReply,      # How much of the reply the user heard
+        outcome : PlanningOutcome,  # The reply, with every change its exchange made
+        before  : PlanningState,    # The plan the reply replaced
+    ) -> None:
+        """
+        The plan this leaves is never in its final check, so a read-back that was cut off
+        is said again. If the planning call fails, the plan stays as it was saved.
+        """
+        applied = [result for result in outcome.results if not result.refused]
+        spoken  = [result for result in applied if (result.by == "avatar") and (result.change.op in PLANNING_SPOKEN_OPS)]
+
+        # 1) Which of the avatar's spoken changes the user heard (none when they heard no words at all)
+        heard : set[int] = set()
+        if cut.heard and spoken:
+            started = time.monotonic()
+            turn    = PlanningTurn(self.scenario, self.models, before, prepare_LLM_messages(cut.attempt.context), nudge=not cut.attempt.user_text)
+            try: reading = await get_planning_api().heard(turn, cut.heard, cut.unsaid, [result.change for result in spoken])
+            except PlanningAPIError:
+                logger.exception(f"{LLM_MAIN}[Planning] Working out what the user heard of a cut-off reply failed; the plan stays as it was saved.{RESET}")
+                return
+            heard = set(reading.heard)
+            _log_heard(reading, len(spoken), time.monotonic() - started)
+
+        # 2) The plan as it was, with each change that still stands (an unheard opening is said again)
+        unheard  = {id(result) for number, result in enumerate(spoken, start=1) if number not in heard}
+        kept     = [(result.by, result.change) for result in applied if id(result) not in unheard]
+        state, _ = apply_changes(replace(before, intro=intro_after_cut_off(before.intro, self.state.intro, cut.heard)), kept)
+        if state == self.state: return
+
+        # 3) Save it, and show the card again when what is on it changed
+        card_changed = replace(state, intro=None) != replace(self.state, intro=None)
+        await db_s2a(ChatService.save_task_snapshot)(self.consumer.session_id, self.history_view(state))
+        self.state = state
+        if card_changed: await send_task_card(self.consumer, self.scenario, state)
+
 
 # The items whose choice went on the card between two plans, in order
 def _settled(before: PlanningState, after: PlanningState) -> list[str]:
@@ -299,6 +365,13 @@ def _log_clarify(question: ClarifyingQuestion, elapsed_sec: float) -> None:
     logger.info(
         f"{LLM_MAIN}[Planning] Clarifying question written in ({BOLD}{elapsed_sec:.2f}s{UNBOLD}):{RESET}\n"
         f"    {LLM_MAIN}{BOLD}Understood: {UNBOLD}{question.understood}{RESET}"
+    )
+
+# Log which of a cut-off reply's spoken changes the user heard, and the call's time
+def _log_heard(reading: HeardChanges, count: int, elapsed_sec: float) -> None:
+    logger.info(
+        f"{LLM_MAIN}[Planning] A cut-off reply's changes read again in ({BOLD}{elapsed_sec:.2f}s{UNBOLD}): the user heard {BOLD}{sorted(set(reading.heard))}{UNBOLD} of {BOLD}{count}{UNBOLD}{RESET}\n"
+        f"    {LLM_MAIN}{BOLD}Basis: {UNBOLD}{reading.basis}{RESET}"
     )
 
 # Log the changes worked out after a reply went out (reply_then_track)

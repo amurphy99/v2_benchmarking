@@ -175,6 +175,13 @@ class ChatMessage(models.Model):
     available. 
     * For user messages, those come from the min/max values of associated word timestamps
     * For assistant messages, we depend on the frontends to report when TTS started/finished
+
+    `source` is "backchannel" for words the user said over the avatar's voice only to
+    show they were listening ("mm-hm"). They got no reply, and the LLM never saw them.
+
+    An assistant reply whose audio was cut off keeps only the words the user heard in
+    `content`, ending with "—", and the rest of it in `unsaid`. Its `end_ts` is when
+    the voice stopped.
     """
     # Speaker
     ROLE_CHOICES   = [("user", "User"), ("assistant", "Assistant")]
@@ -195,6 +202,10 @@ class ChatMessage(models.Model):
     # How long an assistant reply took, stage by stage, and the features switched on for it
     # (`websocket/services/reply_timing.py`; null for user messages and supplied replies)
     timing = models.JSONField(null=True, blank=True, default=None)
+
+    # The rest of an assistant reply whose audio was cut off, which the user never heard
+    # (`websocket/services/reply_cut_off.py`; "" for a reply said in full)
+    unsaid = models.TextField(blank=True, default="")
 
     class Meta:
         ordering = ["ts", "id"]

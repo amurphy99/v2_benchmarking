@@ -12,7 +12,9 @@ is dropped with a warning. Command acks and the debug-mode frames
 (`control_state`, `reply_timing`, `pong`) are checked here too (`debugFrames`),
 and one that doesn't match is dropped with a warning. So is a committed message
 echo (`message`) without a role and text; the page counts the echoes, and plays
-replies from `llm_response`. `extraQuery` adds the chat type's parameters
+replies from `llm_response`. The frames about a reply's audio after it was sent
+(`pause_audio`, `resume_audio`, and `reply_cut_off`, which trims a reply to the
+words the user heard) are checked the same way. `extraQuery` adds the chat type's parameters
 (`chat_type`, `condition`, `variant`) to the socket URL. The URL carries the
 access token, so it is never logged.
 
@@ -51,6 +53,9 @@ export default function useChatSocket({
     onChatClosed       = (                            ) => {},
     onRecordingStatus  = (enabled   : boolean         ) => {},
     onCancelAudio      = (                            ) => {},
+    onPauseAudio       = (responseId: number          ) => {},  // The backend paused a reply's audio (the user is talking over it)
+    onResumeAudio      = (responseId: number          ) => {},  // ...and lets it go on from where it stopped
+    onReplyCutOff      = (responseId: number, content: string) => {},  // A reply was cut off partway: the words of it the user heard
     extraQuery         = "",                                  // More socket URL parameters, already encoded ("chat_type=map_task")
     onAvatarSetup      = (setup     : AvatarSetup     ) => {},  // A checked `avatar_setup` arrived
     onAvatarPlan       = (plan      : AvatarPlan      ) => {},  // A checked `avatar_plan` arrived
@@ -79,10 +84,10 @@ export default function useChatSocket({
     // --------------------------------------------------------------------------------
     // Callback props often receive a new identity on every parent render. Keep the WebSocket
     // message handler stable while still invoking the newest callback implementations.
-    const handlersRef = useRef({onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong});
+    const handlersRef = useRef({onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong});
     useEffect(() => {
-        handlersRef.current = {onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong};
-    }, [onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong]);
+        handlersRef.current = {onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong};
+    }, [onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong]);
 
     const onMessage = useCallback((event: MessageEvent) => {
         // One malformed backend frame should not break handling of later socket messages
@@ -109,6 +114,22 @@ export default function useChatSocket({
 
         // Cancel audio already buffered by the browser when continued speech invalidates a response
         else if (type === "cancel_audio"    ) { console.log("Backend cancelled audio"      ); handlers.onCancelAudio(); }
+
+        // Pause a reply's audio while the user talks over it, or go on with it (`CLIENT_PROTOCOL.md` §3.8)
+        else if ((type === "pause_audio") || (type === "resume_audio")) {
+            const responseId: unknown = data?.responseId;
+            if      ((typeof responseId !== "number") || !Number.isInteger(responseId)) { console.warn(`Dropped a malformed ${type} frame`); }
+            else if (type === "pause_audio")                                           { handlers.onPauseAudio (responseId); }
+            else                                                                       { handlers.onResumeAudio(responseId); }
+        }
+
+        // A reply whose audio was cut off, trimmed to the words the user heard
+        else if (type === "reply_cut_off"   ) {
+            const responseId: unknown = data?.response_id;
+            const content   : unknown = data?.content;
+            if ((typeof responseId === "number") && Number.isInteger(responseId) && (typeof content === "string")) { handlers.onReplyCutOff(responseId, content); }
+            else                                                                                                  { console.warn("Dropped a malformed reply_cut_off frame"); }
+        }
 
         // A chat type driving the avatar with plans: each frame is checked here, and a malformed one is sent back rejected
         else if (type === "avatar_setup"    ) {

@@ -63,8 +63,11 @@ finalized user text
 ```
 
 Newer speech can cancel a reply at any point, like in every chat type. The move is entered
-only when the reply's exchange is saved, so the avatar never moves for a reply the user never
-heard. Consecutive repeated points are removed. A path that never leaves the current spot
+only when the reply's exchange is saved, so the avatar never moves for a reply that was never
+saved. A saved reply whose audio is then cut off keeps its move: its text is trimmed to the
+words the user heard, the next reply reads what they never heard, and a finish question it
+never got to ask no longer counts as asked (the harnesses README, "A reply that was cut
+off"). Consecutive repeated points are removed. A path that never leaves the current spot
 adds nothing to the path; a loop returning to its start still records all its bends. Every
 saved reply also joins the state's record of replies (the route, the act, and the waypoints
 it added), which the task history keeps.
@@ -290,6 +293,9 @@ left.
   `harnesses/features/backchannels/`): a nod, a tilt of the head, or "mm-hm" when the user
   pauses partway through a direction. They stay neutral: "yeah" would sound like the avatar
   had found the landmark just named, and "right" like a direction.
+- **Speech over a reply** (the shared overlap feature, `harnesses/features/overlap/`): the
+  avatar lets its reply play through the user's signs of listening or a single word, pauses
+  at a second word, and stops when they take the turn.
 - **The reply check** (the shared reply gate, `harnesses/features/reply_gate/`) runs beside
   every reply to finished speech. When a direction breaks off before where it stops ("go down
   past the"), the reply waits up to 2 s for the rest, with a sign of listening. A word that

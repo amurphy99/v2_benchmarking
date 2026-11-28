@@ -68,8 +68,8 @@ which copies each chat type's `VARIANTS`). It offers `unguided`, `cooperative_pl
 avatar with plans (`consumers/HARNESS_PROTOCOL.md`); the first two also show the
 participant their task materials (`task_card`), and open with the shared intro: what the
 task is, and how it works for anyone new to it (Shared features, below). With cues, all three give signs of
-listening at the user's pauses and check each reply before it goes out (Shared
-features, below). The others send `robot_action` moods. `map_task` also gives the admin
+listening at the user's pauses, check each reply before it goes out, and weigh what the
+user says over a reply (Shared features, below). The others send `robot_action` moods. `map_task` also gives the admin
 live chat page a view of its state (Monitoring, below), and all three show the participant
 something once the chat ends: the avatar's side of the task, or the threads it followed
 (The end of a chat, below).
@@ -108,6 +108,9 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
  │   │   ├── prompts.py           # The fixed lines every chat type shares, and the prompt that reads an answer
  │   │   ├── intro_api.py         # IntroAPI: the one reading call, on the shared StructuredAPI, and its response
  │   │   └── config.py            # The reading call's settings
++│   ├── overlap/                 # Speech over the avatar's voice: let the reply play, pause it, or give up the turn
+ │   │   ├── cue.py               # Overlap, which weighs each word against the reply being heard and answers the pipeline's two questions
+ │   │   └── config.py            # The word counts, the quiet that gives the turn back, and the listening words
 +│   └── reply_gate/              # The check before each reply to finished speech: let it out, hold it, or ask about a word
  │       ├── gate.py              # ReplyGate, and the checks a chat type picks (TurnEndCheck, MisheardCheck)
  │       ├── prompts.py           # What each check looks for, and every field its response fills in
@@ -187,13 +190,15 @@ A harness subclasses `ChatHarness` (`base.py`):
 | `features` | The shared features this chat type uses, by name (`{}` for none); the `set_feature` command switches each one's `on` (Shared features, below) |
 | `generate(attempt)` | Required. Returns one `ResponseOutcome` for the staged user turn |
 | `on_reply_saved(outcome)` | Called once that reply's exchange is saved. Enters `outcome.state`, unless it is `None` (then sends the listeners the new `monitor_view`), and tells the cues |
+| `last_saved`, `state_before`, `can_undo(cut)` | The latest reply saved (its outcome), the state it replaced, and whether a cut-off reply is that one: what `on_reply_cut_off` goes back to (A reply that was cut off, below) |
+| `weighs_speech()`, `route_speech(text)` | The pipeline's two questions about speech over a reply (Shared features, below). The defaults, `False` and `"reply"`, keep the pipeline's own behavior |
 | `start()`, `stop()` | The connection is ready, or closing (`stop` stops every cue). A plan-driven harness sends its `avatar_setup` from `start()` |
 | `request_turn()` | Asks for a reply of the harness's own (next section); `False` while another reply owns the turn |
 | `turn_number` | Reply attempts so far, counted in `on_reply_started` (avatar plans carry it as their `turn`) |
 | `history_view()` | Private task materials and current state for the initial session snapshot; `None` for chat types without archived materials |
 | `monitor_view()` | What the admin listener's task panel shows about this chat now; `None` (the default) for a chat type without one (Monitoring, below) |
 | `reveal_view()` | What the participant's client is shown about the task once the chat ends (`task_reveal`); `None` (the default) for a chat type with nothing to show (The end of a chat, below) |
-| `on_interim`, `on_final`, `on_reply_started`, `on_reply_cancelled`, `on_playback` | Turn events (next section), passed on to each cue |
+| `on_interim`, `on_final`, `on_reply_started`, `on_reply_cancelled`, `on_reply_cut_off`, `on_playback` | Turn events (next section), passed on to each cue |
 
 `generate` runs inside the reply attempt. When newer speech arrives, any reply but
 a `reply_now` one is cancelled at whatever `await` it has reached, and the staged
@@ -238,6 +243,7 @@ every event on to each of its cues:
 | `on_reply_started(attempt)` | A reply attempt begins: the avatar is preparing to speak | `ChatHandler._execute_response_locked` |
 | `on_reply_cancelled(attempt, saved)` | Newer speech or a command cancelled it. `saved`: its text had already gone out, so its audio was cut short | `ChatHandler._execute_response_locked` |
 | `on_reply_saved(outcome)` | Its exchange was saved, and its text goes out now | `ChatHandler._commit_response` |
+| `on_reply_cut_off(cut)` | A saved reply's audio stopped partway, and the words heard are known (next section) | `websocket/services/reply_cut_off.py` |
 | `on_playback(response_id, state)` | The client heard the reply's audio `"started"` or `"finished"` | `consumers/processing/playback.py` (`tts_playback`) |
 
 Interims and finals arrive in the order Google returned them. `InterimSpeech` has
@@ -246,8 +252,10 @@ automatic reply), `stability`, and `ended_at` (when the recognized audio ends, o
 the word timestamps' clock). `FinalUtterance` has `text` and `words`.
 
 Only the web app sends `tts_playback`, and never `"finished"` for a reply whose
-audio was cancelled. The reply events cover replies the harness generates;
-replies an admin sends (`send_custom`, `repeat_last`) show up only through playback.
+audio was cancelled: it reports that reply as cut off instead (next section). The
+reply events cover replies the harness generates; replies an admin sends
+(`send_custom`, `repeat_last`) show up only through playback, and through
+`on_reply_cut_off` with no `attempt` or `outcome`.
 
 **Cues** subclass `Cue` and override just the events they need. A cue reacts with
 side effects only (avatar frames, or a turn of its own), never by changing the
@@ -302,6 +310,75 @@ The harness switches its cues on for one condition only, in its `__init__`:
 <br>
 
 <!-- -------------------------------------------------------------------------------- -->
+<!-- A Reply That Was Cut Off                                                         -->
+<!-- -------------------------------------------------------------------------------- -->
+## A reply that was cut off
+
+A reply is saved before its audio goes out, so its message, the LLM context, and the
+harness's state all say the whole reply was heard. Its audio can still stop partway:
+newer speech cancels a reply whose later sentences are still being synthesized, the
+overlap feature stops it because the user took the turn (Shared features, below), or
+the client drops it by itself (the chat page's pause button). Wherever the backend
+speaks the reply, `websocket/services/reply_cut_off.py` then makes every record match
+what the user heard:
+
+1. **The words heard.** The client reports how much of the reply's audio reached the
+   speakers (`tts_playback` with `cut_off`, `CLIENT_PROTOCOL.md` §2.5). Text-to-speech
+   returns no word times, so each piece of text synthesized on its own is kept with
+   where the voice is in its audio (the 20 ms frames at least 5% as loud as the piece's
+   loudest), and its text is taken to be spoken evenly across those frames. That turns
+   the position into a count of whole words, rounded down. A reply with two or fewer
+   words left counts as said, and is recorded as finished.
+2. **The saved message** keeps the words heard and ends in "—". The rest moves to
+   `ChatMessage.unsaid`, and `end_ts` is when the voice stopped.
+3. **The LLM context** keeps the same words, or loses the reply when the user heard none
+   of it. Until the next reply is saved, each attempt's context also carries a note on
+   it: `[Your voice was cut off here. The user never heard: "..."]`. The note sits on
+   the avatar's own turn, so every chat type and the reply check read it with no prompt
+   changes, and it can't be taken for the user's words.
+4. **The pages** showing the reply get a `reply_cut_off` frame with the trimmed text.
+5. **The harness** hears `on_reply_cut_off(cut)` and passes it on to its cues. `cut` is
+   a `CutOffReply`: the reply's `attempt` and `outcome`, and the `heard` and `unsaid`
+   words. A chat type overrides the event to undo what the unsaid part proposed, and
+   only when `self.can_undo(cut)`: the reply is still the latest one the harness saved
+   (an admin's reply proposed nothing, and a reply saved since has built on this one).
+   `self.state_before` is the state that reply replaced. When the override puts a new
+   state in place, the pipeline saves the task history again and sends the listeners
+   the new `monitor_view`.
+
+| Chat type | What a cut-off undoes |
+|---|---|
+| `speech_elicitation` | `threads` and `clarifications` go back to what they were: the reply's question comes last, so it was never asked |
+| `map_task` | `finish_asked` is off again. The avatar's move stays |
+| `cooperative_planning` | The avatar's ideas, turn-downs, and constraints the user never heard. Its yeses stay, since they are on the card already, and so do the user's own changes. A read-back that was cut off is said again |
+| The intro (`map_task`, `cooperative_planning`) | An opening the user heard none of is said again |
+
+`cooperative_planning` can't tell in code which of the avatar's changes the words
+heard had already said, so one more planning call decides (`planning_api.heard`). It
+gets the words heard, the words never said, and the avatar's changes as a numbered
+list, and returns the numbers the user heard, so it can only keep or drop changes the
+reply already made. Code then applies the changes that stand to the plan from before
+the reply, saves it, and sends the card again if it changed. The call runs in the
+background, and the next turn waits for it. With no words heard there is no call, and
+none of those changes stand. If the call fails, the plan stays as it was saved (a
+specified fallback; the failure is logged once).
+
+**Waiting for the report.** When the backend itself cuts a reply off, the next reply
+attempt first waits for the client's report (`settle_cut_off`), for at most
+`CUT_OFF_REPORT_WAIT_SEC` (1 s), so it never starts from the uncorrected records. The
+report normally arrives long before the user's next utterance is finalized, so the
+wait is rare. If no report comes, the reply stays as it was saved, whole (a specified
+fallback, logged once as a warning). A reply none of whose audio went out, including
+one cancelled between its save and its first audio, is recorded as unheard without a
+report.
+
+None of this depends on a reply being synthesized a sentence at a time: the report is
+a position in the reply's audio, and a piece is any text synthesized on its own.
+Replies a client speaks with its own TTS are never tracked, so they stay as saved.
+
+<br>
+
+<!-- -------------------------------------------------------------------------------- -->
 <!-- Shared Features                                                                  -->
 <!-- -------------------------------------------------------------------------------- -->
 ## Shared features
@@ -322,6 +399,7 @@ reply's timing records which were on.
 | Signs of listening at pauses (`backchannels/`) | `FEATURE_BACKCHANNELS_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
 | Holding a reply while the user seems mid-thought (`reply_gate/`, `TurnEndCheck`) | `FEATURE_TURN_END_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
 | Asking about a likely misheard word instead of replying (`reply_gate/`, `MisheardCheck`) | `FEATURE_MISHEARD_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
+| Pausing, going on, or giving up the turn when the user talks over a reply (`overlap/`) | `FEATURE_OVERLAP_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
 | Opening with what the task is, and how it works for anyone new to it (`intro/`) | `FEATURE_INTRO_CONDITIONS` (both conditions) | `map_task`, `cooperative_planning` |
 
 **Signs of listening.** `Backchannels` is a `SilenceWatcher` that gives a sign (a
@@ -389,6 +467,66 @@ self.features     = {feature.NAME: feature for feature in (self.backchannels, *s
 # In generate, after any scripted turns (`_reply` is the chat type's own reply; `_clarify` is awaited with the
 # check's verdict, and returns the outcome for its question about the misheard words)
 return await self.reply_gate.run(attempt, self._reply, self._clarify)
+```
+
+**Speech over a reply.** While the user hears a reply, `Overlap` (`overlap/cue.py`)
+weighs what they say over it, word by word as the interims arrive:
+
+| The user says, over the avatar's voice | The avatar | Their words |
+|---|---|---|
+| Only listening words ("yeah", "mm-hm", "oh okay", "I see") | Keeps talking | Saved as a backchannel: no reply, and not in the LLM context |
+| One other word | Keeps talking | Answered once the reply has played |
+| 2 or 3 words | Pauses at the second (`pause_audio`), and goes on from where it stopped (`resume_audio`) after 0.5 s with no new word, or when the utterance ends | Answered once the reply has played |
+| 4 or more words | Stops (`cancel_audio`), and the reply is trimmed to the words heard (A reply that was cut off, above) | A turn of their own, answered as usual |
+| Any new word before the avatar's voice is heard | Drops the reply | Joined to the turn they were still in |
+
+The counts, the quiet, and the listening words are in `overlap/config.py`
+(`OVERLAP_PAUSE_WORDS`, `OVERLAP_CLAIM_WORDS`, `OVERLAP_YIELD_SEC`,
+`OVERLAP_LISTENING_PHRASES`). Words are counted within one utterance, and going on
+doesn't reset the count, so a reply that went on too early is paused again by the next
+word. A listening phrase that is still arriving ("oh I", on its way to "oh I see") counts
+as listening until a word breaks it, so "yeah I think" pauses the avatar at its third word. The avatar's turn starts when its voice is heard (the client's `started`
+report): speech recognized as ending within `OVERLAP_ONSET_SEC` (0.4 s) of that was
+still the user's own turn, and drops the reply like a word before it. Each decision
+logs one `[Overlap]` line with the words and the timing, so the numbers can be tuned
+from real chats.
+
+The pipeline asks the harness two questions, and a chat type answers both with the
+cue. `weighs_speech()` is true while the reply is playing or paused: an interim then
+doesn't cancel that reply (`consumers/processing/speech.py`), and the cue decides what
+stops it. `route_speech(text)` says what a finished utterance is as it is staged
+(`ChatHandler.stage_and_schedule`):
+
+| Route | What the pipeline does |
+|---|---|
+| `"reply"` | Stages it and starts a reply, as for any utterance (the default) |
+| `"hold"` | Stages it and starts nothing. The cue asks for its reply once the reply being heard has played (`consumer.answer_staged()`) |
+| `"backchannel"` | Saves it on its own (`commit_backchannel`): `ChatMessage.source` is `"backchannel"`, its word times are kept, and listeners see it, but it never joins the LLM context and gets no reply |
+
+The feature weighs only replies the backend speaks, and never a `reply_now` reply, an
+admin's reply, or one that ends the chat. Switched off partway through a reply, it
+lets that reply play on. Its limits:
+
+- The pause comes once the second word is recognized, so the avatar talks over the
+  user for about a second first.
+- Going on starts exactly where the audio stopped, which can be mid-word.
+- Listening words over the very end of a reply arrive after its audio has finished (an
+  utterance is finalized about a second after it ends), so they are answered as a turn
+  of their own.
+- If the microphone picks up the avatar's own voice, the avatar interrupts itself.
+  Nothing here guards against that: it depends on the browser's echo cancellation.
+
+A chat type builds the cue in every condition (its switch decides whether it is on,
+and `set_feature` can flip it), and answers the two questions with it:
+
+```python
+self.overlap  = Overlap(self)
+self.cues     = [QuietPrompt(self), self.backchannels, self.overlap]
+self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap)}
+
+# The overlap feature answers the pipeline's questions about speech over a reply
+def weighs_speech(self)            -> bool:        return self.overlap.weighing
+def route_speech (self, text: str) -> SpeechRoute: return self.overlap.route()
 ```
 
 **The intro.** A task chat type can open with the shared intro (`intro/flow.py`). The

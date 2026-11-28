@@ -56,14 +56,17 @@ session through Channels groups and can relay canonical commands to the primary.
  │   │   Validates and ingests small audio chunk payloads.
 +│   ├── messages.py
  │   │   Commits messages to the database, updates LLM context, and broadcasts them.
+ │   │   Saves a sign of listening said over the avatar's voice on its own (a backchannel).
 +│   ├── playback.py
- │   │   Validates optional assistant playback timestamps from primary frontends.
+ │   │   Validates optional assistant playback timestamps from primary frontends, and
+ │   │   the report of a reply whose audio was cut off partway.
 +│   ├── avatar_feedback.py
  │   │   Validates and logs what a capable avatar's client reports about each plan.
 +│   ├── commands.py
  │   │   Defines canonical commands, applies their behavior, and builds ack bodies.
 +│   ├── speech.py
- │   │   Hands each interim and final result to reply cancellation and the chat type's harness.
+ │   │   Hands each interim and final result to reply cancellation and the chat type's harness
+ │   │   (a harness weighing speech over its reply decides for itself what stops that reply).
 +│   └── stream.py
  │       Starts/stops backend STT and publishes the confirmed listening state.
  │
@@ -82,6 +85,9 @@ Related code outside this directory:
 - `services/reply_timing.py` times each reply's stages (with the model calls and holds
   `chat_app/services/step_timing.py` collects), saves the record with the reply, and sends
   it to listeners and debug-mode clients.
+- `services/reply_cut_off.py` tracks each reply the backend speaks. When its audio is cut
+  off partway, it trims the saved message, the LLM context, and the pages showing the
+  reply to the words the user heard, and tells the harness.
 - `services/speech/stt/` owns the ordered audio queue, Google stream, audio barriers,
   and interim-progress tracking.
 - `services/speech/tts/` synthesizes and streams assistant speech.
@@ -135,7 +141,7 @@ Frontend JSON
 | `audio_data` | `processing.audio.ingest_audio_payload` | Ingest one small PCM audio chunk |
 | `transcription` | `processing.speech.handle_final`, then `ChatHandler.stage_and_schedule` | Let the harness hear direct frontend text, then stage it |
 | `command` | `processing.commands.dispatch_command` | Execute a canonical control command |
-| `tts_playback` | `processing.playback.handle_playback_event` | Store optional assistant playback timing (a "started" report completes the reply's timing) |
+| `tts_playback` | `processing.playback.handle_playback_event` | Store optional assistant playback timing (a "started" report completes the reply's timing), or record a reply cut off partway (`cut_off`) |
 | `overlapped_speech` | `ws_events.handle_overlap` | Track a frontend overlap notification |
 | `ping` | `ws_events.handle_ping` | Echo the client's timestamp in a `pong`, so it can time the round trip |
 | `end_chat` | `ChatConsumer.end_chat` | Send the chat type's reveal (`task_reveal`, if it has one), then close the primary socket and session |
@@ -209,6 +215,16 @@ reply's timing record (`ChatMessage.timing`, `services/reply_timing.py`), which 
 and sent again (`reply_timing`, `CLIENT_PROTOCOL.md` §3.9). Both use the moment the event
 arrived, taken before its database save, which can wait.
 
+A client that plays the backend's TTS also reports a reply whose audio it dropped partway
+(`"state": "cut_off"`, with how much of the reply's audio was heard). A reply is saved
+before its audio goes out, so `services/reply_cut_off.py` then corrects every record: the
+saved message keeps the words heard and ends in "—", the rest moves to
+`ChatMessage.unsaid`, `end_ts` is when the voice stopped, the `context_buffer` entry is
+trimmed the same way (or removed when the user heard none of it), the room gets a
+`reply_cut_off` frame, and the harness hears `on_reply_cut_off`. A reply with two or fewer
+words left is recorded as finished instead. See `../harnesses/README.md`, "A reply that
+was cut off".
+
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Staged Text and Automatic Responses                                              -->
 <!-- -------------------------------------------------------------------------------- -->
@@ -238,6 +254,21 @@ Nothing new starts while listening is paused. Google returns the last finals for
 sent before a pause just after it, and a reply to them then would go unheard, so they
 stay staged. When `set_listening` resumes listening, `ChatHandler.answer_staged()`
 answers them, unless the chat is in manual mode or another reply owns the turn.
+
+A chat type's harness can weigh what the user says over the reply they are hearing
+(`../harnesses/README.md`, "Speech over a reply"). The pipeline asks it two questions, and
+the defaults leave everything above unchanged:
+
+- `harness.weighs_speech()`, as each interim arrives (`processing/speech.py`). While it is
+  true the interim doesn't cancel the reply being heard; the harness stops that reply itself
+  when the user takes the turn (`ChatConsumer.cut_off_reply`).
+- `harness.route_speech(text)`, as each finished utterance is staged. `"reply"` is the path
+  above. `"hold"` stages the words and starts nothing: the harness asks for their reply once
+  its own has played (`answer_staged()`). `"backchannel"` saves a sign of listening on its
+  own (`commit_backchannel`), with no reply.
+
+Each reply attempt starts by waiting for the cut-off record of a reply the backend has just
+cut off (`settle_cut_off`, at most 1 s), so it reads the conversation as the user heard it.
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Chat Types and Intent Detection                                                  -->
@@ -401,8 +432,13 @@ passthroughs.
   manual assistant responses use this path.
 - `commit_chat_exchange()` calls transactional `ChatService.add_exchange()` for the
   matched user/assistant pair produced by a successful response.
+- `commit_backchannel()` persists words the user said over the avatar's voice only to
+  show they were listening, with `source="backchannel"`. They are broadcast, but never
+  join the `context_buffer`.
 - `_publish_chat_message()` updates the bounded `context_buffer` and broadcasts a message
-  only after its database write succeeds.
+  (with its database `id`) only after its database write succeeds.
+- `ChatService.cut_off_reply()` trims a saved reply whose audio was cut off, in one
+  transaction (`services/reply_cut_off.py` calls it, then trims the context to match).
 
 Word timestamps and biomarker work run after the associated user message commits.
 Biomarker work runs only when the profile's `run_biomarkers` was on as the chat connected.

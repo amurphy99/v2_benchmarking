@@ -20,7 +20,7 @@ import asyncio, re, time
 # From this project
 from ..services.bg_helpers import fire_and_log
 from  .avatar              import listening_plan, send_avatar_plan
-from  .base                import ChatHarness, Cue, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
+from  .base                import ChatHarness, Cue, CutOffReply, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
 
 
 # --------------------------------------------------------------------------------
@@ -70,10 +70,11 @@ class KeywordCue(Cue):
         self._check(utterance.text, quiet=self.QUIET_WHILE_REPLYING)
         self._fired.clear()
 
-    # A reply owns the avatar from when it starts being prepared until its audio finishes, or it is cancelled
+    # A reply owns the avatar from when it is prepared until its audio ends, is cut off, or is cancelled
     def on_reply_started  (self, attempt: TurnAttempt             ) -> None: self._preparing = True
     def on_reply_saved    (self, outcome: ResponseOutcome         ) -> None: self._preparing = False
     def on_playback       (self, response_id: int,     state: str ) -> None: self._playing   = (state == "started")
+    def on_reply_cut_off  (self, cut: CutOffReply                 ) -> None: self._playing   = False
     def on_reply_cancelled(self, attempt: TurnAttempt, saved: bool) -> None: self._preparing, self._playing = False, False
 
     # Fire once for each occurrence beyond those already fired (a revision never lowers the count)
@@ -140,6 +141,10 @@ class SilenceWatcher(Cue):
     def on_reply_cancelled(self, attempt: TurnAttempt, saved: bool) -> None:
         self._preparing = False
         if saved: self._playing = False
+
+    # A reply the client dropped partway (a pause) is no longer playing either
+    def on_reply_cut_off(self, cut: CutOffReply) -> None:
+        self._playing = False
 
     # The clock runs only once the reply's audio has finished
     def on_playback(self, response_id: int, state: str) -> None:

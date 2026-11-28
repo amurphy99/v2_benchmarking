@@ -36,6 +36,7 @@ export default function useChatListener({
     onRecordingStatus = noopAny, // Relay recording toggle changes from the primary consumer
     onTaskMonitor     = noopAny, // The chat type's task panel view (as we join, and after each change)
     onReplyTiming     = noopAny, // One reply's timing (when it is saved, and again once its audio started)
+    onReplyCutOff     = (_messageId: number, _content: string) => {}, // A reply's audio was cut off: the words of it the user heard
 }) {
     // --------------------------------------------------------------------------------
     // Timing (header UI)
@@ -69,9 +70,9 @@ export default function useChatListener({
     }, [setSessionInfo, setHistMessages, setHistBiomarkers, addNewMessage, addNewBiomarkers]);
 
     // Acks (command success/failure confirmation communications with the backend)
-    const controlHandlersRef = useRef(            { onCommandAck, onControlState, onStreamStatus, onRecordingStatus, onTaskMonitor, onReplyTiming });
-    useEffect(() => {controlHandlersRef.current = { onCommandAck, onControlState, onStreamStatus, onRecordingStatus, onTaskMonitor, onReplyTiming };
-    },                                            [ onCommandAck, onControlState, onStreamStatus, onRecordingStatus, onTaskMonitor, onReplyTiming ]);
+    const controlHandlersRef = useRef(            { onCommandAck, onControlState, onStreamStatus, onRecordingStatus, onTaskMonitor, onReplyTiming, onReplyCutOff });
+    useEffect(() => {controlHandlersRef.current = { onCommandAck, onControlState, onStreamStatus, onRecordingStatus, onTaskMonitor, onReplyTiming, onReplyCutOff };
+    },                                            [ onCommandAck, onControlState, onStreamStatus, onRecordingStatus, onTaskMonitor, onReplyTiming, onReplyCutOff ]);
 
     // --------------------------------------------------------------------------------
     // Message Handling
@@ -88,6 +89,7 @@ export default function useChatListener({
             onRecordingStatus : (st ) => controlHandlersRef.current.onRecordingStatus(st ),
             onTaskMonitor     : (vw ) => controlHandlersRef.current.onTaskMonitor    (vw ),
             onReplyTiming     : (tm ) => controlHandlersRef.current.onReplyTiming    (tm ),
+            onReplyCutOff     : (id: number, content: string) => controlHandlersRef.current.onReplyCutOff(id, content),
         });
     }, []);
 

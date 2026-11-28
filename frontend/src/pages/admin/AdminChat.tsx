@@ -76,7 +76,7 @@ export function AdminChat() {
     const [sessionInfo, setSessionInfo] = useState<SessionInfo | null>(null);
 
     // Chat Messages & Biomarker Scores
-    const { session, setMessages, pushMessageObj } = useLocalChatSession();
+    const { session, setMessages, pushMessageObj, cutOffMessage } = useLocalChatSession();
     const { series,  setScores,   pushScoreObj   } = useLocalBiomarkers ();
 
     // The chat type's task view (the Map Task's maps), null until one arrives
@@ -117,6 +117,7 @@ export function AdminChat() {
         },
         onTaskMonitor     : setTaskMonitor,
         onReplyTiming     : noteReplyTiming,
+        onReplyCutOff     : cutOffMessage,
     });
 
     // [DEBUGGING] Sample Data Methods

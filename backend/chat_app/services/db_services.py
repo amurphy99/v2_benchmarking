@@ -240,6 +240,26 @@ class ChatService:
     def save_reply_timing(session_id: int, message_id: int, timing: dict[str, object]) -> None:
         ChatMessage.objects.filter(id=message_id, session_id=session_id, role="assistant").update(timing=timing)
 
+    # Keep only the words the user heard of a reply whose audio was cut off
+    @staticmethod
+    @transaction.atomic
+    def cut_off_reply(
+        session_id : int,       # Session the reply belongs to
+        message_id : int,       # The assistant message whose audio was cut off
+        content    : str,       # The words the user heard, marked as cut off
+        unsaid     : str,       # The rest of the reply, which was never said
+        at         : datetime,  # When the voice stopped
+    ) -> None:
+        """
+        The reply was saved whole before its audio went out. One that had started playing
+        ends when its voice stopped; one nobody heard keeps no playback times.
+        """
+        message = ChatMessage.objects.select_for_update().get(id=message_id, session_id=session_id, role="assistant")
+        message.content = content
+        message.unsaid  = unsaid
+        if (message.start_ts is not None) and (message.end_ts is None): message.end_ts = at
+        message.save(update_fields=["content", "unsaid", "end_ts"])
+
     # --------------------------------------------------------------------------------
     # Set post-chat analysis fields for the session (summary, topics, sentiment)
     # --------------------------------------------------------------------------------
@@ -335,9 +355,10 @@ class ChatService:
         end_ts        : datetime | None = None,  # Optional speech boundary
         task_snapshot : dict | None     = None,  # Private task state for this reply
         timing        : dict | None     = None,  # How long this reply took (`reply_timing.py`)
+        source        : str             = "",    # How the message came about ("backchannel"; "" for an ordinary one)
     ) -> ChatMessage:
         session = ChatSession.objects.get(id=session_id)
-        message = ChatMessage.objects.create(session=session, role=role, content=text, start_ts=start_ts, end_ts=end_ts, timing=timing)
+        message = ChatMessage.objects.create(session=session, role=role, content=text, start_ts=start_ts, end_ts=end_ts, timing=timing, source=source)
         if task_snapshot is not None: ChatService.save_task_snapshot(session_id, task_snapshot)
         return message
 

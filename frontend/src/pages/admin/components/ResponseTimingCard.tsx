@@ -16,10 +16,11 @@ import type { ReactElement } from "react";
 import      { useMemo      } from "react";
 
 // From this project
-import type { ChatMessage, ChatSession, ReplyTiming                         } from "@/api";
-import      { TIMING_LABELS                                                } from "@/pages/common/debug/debugLabels";
+import type { ChatMessage, ChatSession, ReplyTiming                       } from "@/api";
+import      { MESSAGE_SOURCE_BACKCHANNEL                                  } from "@/api";
+import      { TIMING_LABELS                                               } from "@/pages/common/debug/debugLabels";
 import      { featuresOff, formatMs, replyCheckMs, replyLlmMs, timingStat } from "@/pages/common/debug/useChatTimings";
-import      { Pill                                                         } from "./ui/Pill";
+import      { Pill                                                        } from "./ui/Pill";
 
 // One reply's row: its place among the chat's replies, its text, and each stage (null where it wasn't timed)
 type TimingRow = {
@@ -62,8 +63,10 @@ function timingRows(messages: ChatMessage[]): TimingRow[] {
         if (message.role !== "assistant") return;
         number += 1;
 
-        // The delay needs the participant's own message just before it (a turn the avatar started has none)
-        const before   = (index > 0) ? messages[index - 1] : null;
+        // The delay needs the participant's own message just before it (a turn the avatar started has none,
+        // and a sign of listening said over an earlier reply isn't the turn this one answers)
+        const turns    = messages.slice(0, index).filter((earlier: ChatMessage) => earlier.source !== MESSAGE_SOURCE_BACKCHANNEL);
+        const before   = (turns.length > 0) ? turns[turns.length - 1] : null;
         const lastWord = ((before !== null) && (before.role === "user")) ? before.end_ts : null;
         const delay    = ((typeof lastWord === "string") && (typeof message.start_ts === "string")) ? (Date.parse(message.start_ts) - Date.parse(lastWord)) : null;
 

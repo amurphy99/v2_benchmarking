@@ -23,9 +23,10 @@ from pydantic import ValidationError
 
 # From this project
 from chat_app.websocket.harnesses.avatar                              import synthesize_sounds
-from chat_app.websocket.harnesses.base                                import FinalUtterance, InterimSpeech, TurnAttempt
+from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
 from chat_app.websocket.harnesses.cues                                import BackToListening
 from chat_app.websocket.harnesses.features.backchannels.config        import BACKCHANNEL_MIN_WORDS, BACKCHANNEL_PAUSE_SEC
+from chat_app.websocket.harnesses.features.overlap.cue                import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Reply, check_model
 from chat_app.websocket.harnesses.reactions                           import REACTIONS
 from chat_app.websocket.harnesses.registry                            import build_harness
@@ -68,7 +69,7 @@ def make_attempt(text: str) -> TurnAttempt:
 
 # A connection with the parts the harness and its cues use
 def make_consumer() -> SimpleNamespace:
-    return SimpleNamespace(send_json=AsyncMock(), request_harness_turn=Mock(return_value=Mock()), streaming_active=True)
+    return SimpleNamespace(send_json=AsyncMock(), request_harness_turn=Mock(return_value=Mock()), streaming_active=True, use_backend_TTS=False)
 
 # One interim result: the utterance so far
 def interim(text: str) -> InterimSpeech:
@@ -160,7 +161,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
                 await harness.start()
                 self.assertEqual([call.args[0]["type"] for call in consumer.send_json.await_args_list], frames)
                 self.assertEqual(consumer.send_json.await_args_list[0].args[0]["data"]["sounds"], SOUNDS)
-                self.assertEqual({name: feature.on for name, feature in harness.features.items()}, dict.fromkeys(("backchannels", "turn_end", "misheard"), condition == "cues"))
+                self.assertEqual({name: feature.on for name, feature in harness.features.items()}, dict.fromkeys(("backchannels", "turn_end", "misheard", "overlap"), condition == "cues"))
                 consumer.request_harness_turn.assert_called_once()
 
     # Every sound a sign of listening plays at a pause is one the setup carries
@@ -269,6 +270,38 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
                 state   = (await harness.generate(attempt)).state
                 self.assertEqual((state.threads, state.wound_down), ((Thread(message),), move == "wind_down"))
 
+    # A reply cut off partway never got to its question, so its place on the thread is undone
+    async def test_a_cut_off_reply_leaves_the_thread_as_it_was(self) -> None:
+        harness, _, _ = self.make(reply=turn("Fair enough! What about plants?", move="new_angle"))
+        harness.state = opened("follow_up")
+        attempt       = make_attempt("I have nothing more to say about dogs.")
+        outcome       = await harness.generate(attempt)
+        harness.on_reply_saved(outcome)
+        self.assertEqual(len(harness.state.threads), 2)
+
+        harness.on_reply_cut_off(CutOffReply(attempt=attempt, outcome=outcome, heard="Fair enough!", unsaid="What about plants?"))
+        self.assertEqual(harness.state.threads, opened("follow_up").threads)
+
+    # Only the latest reply saved can be undone: a late cut-off of an older one changes nothing
+    async def test_a_cut_off_of_an_older_reply_changes_nothing(self) -> None:
+        harness, _, _ = self.make(reply=turn("Ha! Which dog?"))
+        harness.state = opened()
+        older_attempt = make_attempt("Dogs.")
+        older         = await harness.generate(older_attempt)
+        harness.on_reply_saved(older)
+        latest = await harness.generate(make_attempt("Our old beagle, Rusty."))
+        harness.on_reply_saved(latest)
+
+        harness.on_reply_cut_off(CutOffReply(attempt=older_attempt, outcome=older, heard="Ha!", unsaid="Which dog?"))
+        self.assertEqual(harness.state, latest.state)
+
+    # A reply an admin supplied proposed nothing, so its cut-off undoes nothing, even before any reply of the harness's own
+    async def test_a_cut_off_of_a_supplied_reply_changes_nothing(self) -> None:
+        harness, _, _ = self.make(reply=turn("Ha! Which dog?"))
+        harness.state = opened()
+        harness.on_reply_cut_off(CutOffReply(attempt=None, outcome=None, heard="Let's", unsaid="take a short break."))
+        self.assertEqual(harness.state, opened())
+
 
 # ================================================================================
 # Cues
@@ -312,7 +345,7 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
         plain = build_harness(make_consumer(), "speech_elicitation", "no_cues", None)
         self.addCleanup(plain.stop)
         self.assertFalse(plain.backchannels.on)
-        self.assertEqual([type(cue) for cue in plain.cues], [QuietPrompt, ElicitationBackchannels])
+        self.assertEqual([type(cue) for cue in plain.cues], [QuietPrompt, ElicitationBackchannels, Overlap])
         self.assertNotIn(BackToListening, [type(cue) for cue in plain.cues])
 
 

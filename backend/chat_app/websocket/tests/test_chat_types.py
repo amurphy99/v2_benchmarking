@@ -198,6 +198,8 @@ class ReplyEffectTests(unittest.IsolatedAsyncioTestCase):
             send                   = AsyncMock(),
             _broadcast_monitor     = AsyncMock(),
             _reply_timings         = {},
+            _cut_off_pending       = None,
+            _cut_off               = None,
             _staged_utterances     = StagedUtteranceBuffer(),
             _stt_progress_revision = 0,
             _response_lock         = asyncio.Lock(),

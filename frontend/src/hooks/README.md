@@ -21,8 +21,8 @@ TODO:
  ├── live-chat/                  # The main chat page for users
  │   ├── useLocalChatSessions.tx # Frontend compatible models for chat objects
  │   ├── useChatSocket.ts        # Hook for connecting to backend ChatConsumer
- │   ├── useAudioPlayer.ts       # Plays streamed TTS; loudness for the avatar's mouth; reply timing for plans
- │   ├── replyMoments.ts         # When each reply's audio is heard (start, sentences, end)
+ │   ├── useAudioPlayer.ts       # Plays streamed TTS; loudness for the avatar's mouth; reply timing for plans; pauses a reply, and reports one cut off
+ │   ├── replyMoments.ts         # When each reply's audio is heard (start, sentences, end), and how much of a cut-off reply was heard
  │   ├── avatarPlanFrames.ts     # Avatar plan frame types (`pages/common/avatar/README.md`)
  │   ├── avatarPlanChecks.ts     # Checks avatar plan and setup frames on arrival
  │   ├── taskCardFrame.ts        # The participant's task card frame (`task_card`: a planning card or a Map Task map), checked on arrival

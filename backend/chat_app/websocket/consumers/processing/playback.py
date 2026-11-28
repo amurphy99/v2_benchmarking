@@ -31,6 +31,11 @@ the delay the user heard to its timing (`services/reply_timing.py`). Both the
 message's timestamp and that delay use the moment the event arrived, so a save that
 waits for the database never makes them late.
 
+A client that plays backend TTS also reports a reply whose audio it dropped
+partway (`"state": "cut_off"`), with how much of the reply's audio was heard
+(`heard_ms`) and how long it had been paused first (`paused_ms`). That reply is
+trimmed to the words heard (`services/reply_cut_off.py`).
+
 """
 from __future__  import annotations
 from datetime    import datetime, timezone
@@ -44,12 +49,16 @@ logger = logging.getLogger(__name__)
 from ....services.db_services   import ChatService
 from ....services.logging_utils import RESET, CC_MAIN
 from  ...services.bg_helpers    import fire_and_log
+from  ...services.reply_cut_off import forget_sent_reply, record_cut_off
 from  ...services.reply_timing  import finish_reply_timing
 
 if TYPE_CHECKING: from ..consumers import ChatConsumer
 
 # Accepted assistant playback lifecycle events
-PLAYBACK_STATES = {"started", "finished"}
+PLAYBACK_STATES = {"started", "finished", "cut_off"}
+
+# Longest audio position or pause a cut-off report may carry
+PLAYBACK_MAX_REPORT_MS = 3_600_000
 
 
 # ================================================================================
@@ -70,18 +79,34 @@ async def handle_playback_event(consumer: ChatConsumer, data: dict[str, object])
         logger.warning(f"{CC_MAIN} Ignoring invalid assistant playback event.{RESET}")
         return
 
-    # 4) Persist the playback transition in the database for this active session
+    # 4) A reply dropped partway is trimmed to the words heard, from its audio position
+    if state == "cut_off":
+        heard_ms, paused_ms = payload.get("heard_ms"), payload.get("paused_ms")
+        if not (_is_report_ms(heard_ms) and _is_report_ms(paused_ms)):
+            logger.warning(f"{CC_MAIN} Ignoring a cut-off report without a valid audio position.{RESET}")
+            return
+        await record_cut_off(consumer, response_id, heard_ms, paused_ms, received_at)
+        return
+
+    # 5) Persist the playback transition in the database for this active session
     updated = await db_s2a(ChatService.mark_assistant_playback)(
         consumer.session_id, response_id, state, received_at,
     )
 
-    # 5) Log a warning if the response ID did not match any entry for this session
+    # 6) Log a warning if the response ID did not match any entry for this session
     if not updated:
         logger.warning(f"{CC_MAIN} Ignoring playback event for an unrelated assistant response.{RESET}")
         return
 
-    # 6) Let the chat type's harness hear that the reply's audio started or finished
+    # 7) Let the chat type's harness hear that the reply's audio started or finished
     consumer.harness.on_playback(response_id, state)
 
-    # 7) Audio that started completes the reply's timing (saved and sent off the receive loop)
+    # 8) Audio that started completes the reply's timing (saved and sent off the receive loop),
+    #    and a reply that finished can no longer be cut off
     if state == "started": fire_and_log(finish_reply_timing(consumer, response_id, received_at), name="playback::reply_timing")
+    else:                  forget_sent_reply(consumer, response_id)
+
+
+# A whole number of milliseconds a cut-off report may carry (`bool` is an `int`, so it never counts)
+def _is_report_ms(value: object) -> bool:
+    return isinstance(value, int) and (not isinstance(value, bool)) and (0 <= value <= PLAYBACK_MAX_REPORT_MS)

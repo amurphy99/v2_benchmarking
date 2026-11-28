@@ -190,14 +190,20 @@ export interface ReplyTiming {
   features    : Record<string, boolean>;                       // The chat type's shared features, as switched for this reply
 }
 
+// `ChatMessage.source` of words said over the avatar's voice only to show the user was listening
+// (copied from `MESSAGE_SOURCE_BACKCHANNEL` in the backend's `consumers/processing/messages.py`)
+export const MESSAGE_SOURCE_BACKCHANNEL = "backchannel";
+
 export interface ChatMessage {
   id         : number;
   role       : ChatRole;
-  content    : string;
+  content    : string;               // An assistant reply whose audio was cut off holds only the words heard, ending with "—"
   ts         : string;
   start_ts ? : string | null;
   end_ts   ? : string | null;
   timing   ? : ReplyTiming | null;   // Assistant replies only (null for supplied replies and before timing was saved)
+  source   ? : string;               // "backchannel" for a sign of listening that got no reply ("" for an ordinary message)
+  unsaid   ? : string;               // The rest of a reply whose audio was cut off ("" for one said in full)
   words    ? : ChatWord[];
 }
 

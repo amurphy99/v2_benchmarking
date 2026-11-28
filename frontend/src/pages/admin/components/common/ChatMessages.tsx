@@ -10,8 +10,8 @@ import { parseTs, formatElapsedMessage } from "@/utils/styling/numFormatting";
 import { collapseConsecutiveMessages   } from "../../utils/collapseMessages";
 
 // Two different possible types that we can get ChatMessages as
-import { LocalChatMessage } from "@/hooks/live-chat";
-import { ChatMessage      } from "@/api";
+import { LocalChatMessage                        } from "@/hooks/live-chat";
+import { ChatMessage, MESSAGE_SOURCE_BACKCHANNEL } from "@/api";
 
 
 // --------------------------------------------------------------------------------
@@ -31,11 +31,19 @@ function MessageBubble({ msg, elapsed }: { msg: LocalChatMessage | ChatMessage, 
     const messageTextStyle   = `${bubbleColor} px-2.5 py-1.5 rounded-md leading-snug m-0 text-sm`;
     const messageTimeStyle   = `${marginFar} text-admin-subtext text-[11px] leading-none mt-1 mb-1.5 font-mono tabular-nums`;
 
+    // What a turn that wasn't an ordinary one adds: a sign of listening (it got no reply), or the rest
+    // of a reply whose audio was cut off (only a completed chat's messages carry it)
+    const backchannel = (msg.source === MESSAGE_SOURCE_BACKCHANNEL);
+    const unsaid      = ("unsaid" in msg) ? msg.unsaid : undefined;
+
     // UI elment for a text bubble & timestamp
     return (
         <div key={msg.id} className={messageBubbleStyle}>
-            <p className={messageTextStyle}> <b>{sender}:</b> {msg.content} </p>
-            <p className={messageTimeStyle}>                  {elapsed    } </p>
+            <p className={messageTextStyle}>
+                <b>{sender}:</b> {msg.content}
+                {unsaid ? <span className="opacity-50 line-through" title="Never said: the reply's audio was cut off"> {unsaid}</span> : null}
+            </p>
+            <p className={messageTimeStyle}>{backchannel ? "while the avatar spoke · " : ""}{elapsed}</p>
         </div>
     );
 }

@@ -14,6 +14,10 @@ it. We don't want to commit user utterances to the DB until we are sure that
 this won't happen. Once we know that the assistant's response went through, then
 we can go ahead and save both together.
 
+Words the user says over the avatar's voice only to show they are listening
+("mm-hm") are saved on their own as a backchannel: they get no reply, and they
+never join the LLM context (`commit_backchannel`).
+
 """
 from __future__  import annotations
 from channels.db import database_sync_to_async as db_s2a
@@ -29,6 +33,9 @@ from ....services.logging_utils import RESET, CC_MAIN, CC_H, CC_R, ROBO_MSG, USE
 if TYPE_CHECKING:
     from ....models  import ChatMessage
     from ..consumers import ChatConsumer
+
+# `ChatMessage.source` of words said only to show the user was listening (`api/models.ts` copies it)
+MESSAGE_SOURCE_BACKCHANNEL = "backchannel"
 
 
 # ================================================================================
@@ -49,7 +56,7 @@ async def commit_chat_message(
     with no user speech.
     """
     message = await db_s2a(ChatService.add_message)(consumer.session_id, role, text, task_snapshot=task_snapshot, timing=timing)
-    await _publish_chat_message(consumer, role, text, timestamp)
+    await _publish_chat_message(consumer, role, text, timestamp, message.id)
     return message
 
 # --------------------------------------------------------------------------------
@@ -70,18 +77,32 @@ async def commit_chat_exchange(
     this path only after response generation succeeds.
     """
     user_message, assistant_message = await db_s2a(ChatService.add_exchange)(consumer.session_id, user_text, assistant_text, task_snapshot=task_snapshot, timing=timing)
-    await _publish_chat_message(consumer, "user",           user_text,      user_timestamp)
-    await _publish_chat_message(consumer, "assistant", assistant_text, assistant_timestamp)
+    await _publish_chat_message(consumer, "user",           user_text,      user_timestamp,      user_message.id)
+    await _publish_chat_message(consumer, "assistant", assistant_text, assistant_timestamp, assistant_message.id)
     return user_message, assistant_message
+
+
+# Save words the user said over the avatar's voice only to show they were listening
+async def commit_backchannel(consumer: ChatConsumer, text: str, timestamp: float) -> ChatMessage:
+    """
+    It gets no reply and never joins the LLM context: a "yeah" over the avatar's voice must
+    not read as an answer to its next question. Listeners still see it, marked by `source`.
+    """
+    message = await db_s2a(ChatService.add_message)(consumer.session_id, "user", text, source=MESSAGE_SOURCE_BACKCHANNEL)
+    logger.info(f"{CC_MAIN} Saved a {CC_H}backchannel{CC_R} (no reply, and not in the context): {USER_MSG}\"{text}\"{RESET}")
+    await _broadcast_chat_message(consumer, {"id": message.id, "role": "user", "content": text, "ts": timestamp, "source": MESSAGE_SOURCE_BACKCHANNEL})
+    return message
+
 
 # --------------------------------------------------------------------------------
 # Update local context & listeners for a message already saved to the database
 # --------------------------------------------------------------------------------
 async def _publish_chat_message(
-    consumer  : ChatConsumer,  # Active chat connection that owns the context and groups
-    role      : str,           # Message author used by the context and client payload
-    text      : str,           # Persisted message text
-    timestamp : float,         # Timestamp included with the published message
+    consumer   : ChatConsumer,  # Active chat connection that owns the context and groups
+    role       : str,           # Message author used by the context and client payload
+    text       : str,           # Persisted message text
+    timestamp  : float,         # Timestamp included with the published message
+    message_id : int,           # The saved message (a later frame about it names this id)
 ) -> None:
     # Update the fixed-size in-memory context used for later responses
     consumer.context_buffer.append((role, text, timestamp))
@@ -96,7 +117,12 @@ async def _publish_chat_message(
     ))
 
     # Broadcast the final client-facing frame; both the primary and the listeners relay it as-is
+    await _broadcast_chat_message(consumer, {"id": message_id, "role": role, "content": text, "ts": timestamp})
+
+
+# Send one saved message's frame to the primary client and every listener
+async def _broadcast_chat_message(consumer: ChatConsumer, data: dict[str, object]) -> None:
     # A listener failure must not invalidate a message already saved to the database
-    try: await consumer._broadcast_room({"type": "message", "data": {"role": role, "content": text, "ts": timestamp}})
-    except Exception: logger.exception(f"{CC_MAIN} Failed to broadcast saved {role} message.{RESET}")
+    try: await consumer._broadcast_room({"type": "message", "data": data})
+    except Exception: logger.exception(f"{CC_MAIN} Failed to broadcast saved {data['role']} message.{RESET}")
 

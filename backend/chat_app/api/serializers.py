@@ -246,7 +246,7 @@ class ChatMessageSerializer(serializers.ModelSerializer):
     words = ChatWordSerializer(many=True, read_only=True)
     class Meta:
         model  = ChatMessage
-        fields = ("id", "role", "content", "ts", "start_ts", "end_ts", "timing", "words")
+        fields = ("id", "role", "content", "ts", "start_ts", "end_ts", "timing", "source", "unsaid", "words")
         read_only_fields = fields
 
 class SessionAudioSerializer(serializers.ModelSerializer):

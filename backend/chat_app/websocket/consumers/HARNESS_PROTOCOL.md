@@ -274,6 +274,11 @@ asks.
 A step waiting for a sentence that never comes (the reply ends first, or its chunks carry no
 sentence numbers) is dropped and reported (`dropped`, §6).
 
+**A paused reply's moments wait with it.** While the backend holds a reply's audio
+(`pause_audio`, `CLIENT_PROTOCOL.md` §3.8) its timeline stands still, so each of its moments
+that has not come yet moves later by as long as the pause lasts, and a step waiting on one
+waits too. `expire_ms` keeps counting through the pause.
+
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Cancelling                                                                       -->
 <!-- -------------------------------------------------------------------------------- -->
@@ -288,6 +293,10 @@ sentence numbers) is dropped and reported (`dropped`, §6).
    runs out or something replaces them. Clear them with `"rest"`, `"release"`, or `reset`.
 4. **`cancel_audio` doesn't touch plans.** When the backend cancels a reply it sends a fresh
    plan for what the avatar should do now; `expire_ms` is only a safety net.
+5. **`pause_audio` and `resume_audio` don't touch plans either,** and the backend sends no
+   plan for a pause: a new plan would drop the reply plan's waiting steps, which the reply
+   still needs once it goes on. The client stops showing `speaking` while the audio is held,
+   as it does at a reply's end (§12).
 
 Because a new plan drops older waiting steps, put everything that should still happen into
 the new plan.

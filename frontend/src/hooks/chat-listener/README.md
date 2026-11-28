@@ -27,6 +27,18 @@ Live Chat Messages:
 { "type": "message", "role": "user", "content": "…", "ts": "…" }
 ```
 
+Each message, live or in the history, also carries its database `id`, and a `source` that is
+`"backchannel"` for words the user said over the avatar's voice only to show they were
+listening (saved on their own, with no reply). The live transcript tags a backchannel and
+never merges it into the turns around it.
+
+Reply Cut Off (a reply's audio stopped partway, so its saved text was trimmed; `content` is the
+words the user heard, ending in "—", and the live transcript swaps it in for the message with
+that `id`; see `backend/chat_app/websocket/consumers/CLIENT_PROTOCOL.md` §3.8):
+```JSON
+{ "type": "reply_cut_off", "data": { "response_id": 4471, "content": "That sounds lovely! What did—" } }
+```
+
 Live Biomarker Scores:
 ```JSON
 { "type": "biomarker_scores", "data": { "prosody": 0.71, "grammar": 0.42 } }
@@ -61,7 +73,7 @@ once the participant's page reports its audio started, which replaces the first;
 in `backend/chat_app/websocket/consumers/CLIENT_PROTOCOL.md` §3.9). The live chat page shows
 them in its Timing tab, and the latest delay as a header pill:
 ```JSON
-{ "type": "reply_timing", "data": { "response_id": 4471, "stt_ms": 640, "generate_ms": 1980, "calls": [ { "label": "reply", "at_ms": 3, "ms": 1340 } ], "hold_ms": null, "tts_ms": 420, "delay_ms": 3100, "features": { "backchannels": true, "turn_end": true, "misheard": true } } }
+{ "type": "reply_timing", "data": { "response_id": 4471, "stt_ms": 640, "generate_ms": 1980, "calls": [ { "label": "reply", "at_ms": 3, "ms": 1340 } ], "hold_ms": null, "tts_ms": 420, "delay_ms": 3100, "features": { "backchannels": true, "turn_end": true, "misheard": true, "overlap": true } } }
 ```
 
 The control state in `command_ack` and `control_state` frames also carries `features`: the chat
