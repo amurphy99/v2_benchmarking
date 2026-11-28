@@ -16,7 +16,8 @@ can observe.
 > avatar demo page (`/avatar-demo`) plays the backend's part with example plans. The existing
 > pathway (`robot_action`, `CLIENT_PROTOCOL.md` §3.1) is unchanged, and every client and chat
 > type that doesn't use plans works exactly as before. How the frontend runs a plan is in
-> `frontend/src/pages/common/avatar/README.md`.
+> `frontend/src/pages/common/avatar/README.md`. The `light` action (§3.3) is new: the client
+> runs it, and no chat type sends one yet (the avatar demo page does).
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Overview                                                                         -->
@@ -43,7 +44,7 @@ what keeps the face alive, plus anything timed to its own audio.
 |---|---|
 | The conversation state (`idle`, `listening`, `thinking`), including after a cancelled reply | Showing `speaking` while reply audio plays |
 | Where the avatar looks, and when | Blinks, breathing, easing between targets, idle glances (if on) |
-| Faces, movements, the head's pose, the map | Lip sync |
+| Faces, movements, the head's pose, the map, the color of its lights | Lip sync |
 | Every sequence and its timing relative to the reply | Timing steps to the moment the audio is actually heard |
 
 **Ordering:** the backend sends every avatar frame on the client's own socket, through one
@@ -159,8 +160,9 @@ same parts of the face).
 | `breath` | `{"in_ms", "depth"?, "hold_ms"?, "out_ms"?}` | One deliberate breath |
 | `blink` | `true` or `{"ms"}` | One blink now |
 | `sound` | `{"name", "volume"?}` | Plays one of the setup's `sounds` (§2) once, beside any reply's audio |
+| `light` | `{"color", "zones"?, "strength"?, "hold_ms"?, "in_ms"?, "out_ms"?}` or `"rest"` | Puts a color on some of the avatar's lights (§9.5) |
 | `state` | `"idle"` \| `"listening"` \| `"thinking"` | The conversation state (the client owns `"speaking"`) |
-| `reset` | `true` | Face back to rest, the movement stops, pose and gaze released, breathing back to its rhythm (the prop and state stay, and a sound already playing finishes) |
+| `reset` | `true` | Face back to rest, the movement stops, pose and gaze released, breathing back to its rhythm, the lights back to their own color (the prop and state stay, and a sound already playing finishes) |
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -184,6 +186,18 @@ same parts of the face).
 | `blink.ms` | integer, 80-1000 | `160` | One close-and-open |
 | `sound.name` | string | required | A name from the latest setup's `sounds` |
 | `sound.volume` | number, 0-1 | `1` | How loud it plays (a reply's audio plays at 1) |
+| `light.color` | a color name (§9.5), or `"#rrggbb"` | required | The color. A name is shown in the avatar's own shade of it |
+| `light.zones` | list of `"antennas"`, `"face"`, `"glow"` | all three | Which lights take the color (§9.5). The others go back to the avatar's own color |
+| `light.strength` | number, 0-1 | `1` | How far from the avatar's own color |
+| `light.hold_ms` | integer or `null` | `null` | Once fully shown, how long it holds before fading back (`null`: until replaced, `"rest"`, or `reset`) |
+| `light.in_ms`, `light.out_ms` | integer, 0-5000 | `300`, `600` | How long it takes to fade in, and to fade back |
+
+**Lights.** Each `light` replaces the one before it whole, fading from whatever each zone
+shows now. `"rest"` fades every zone back to the avatar's own color. A flash is a `light` with
+short times, and two flashes are two steps. A face with a color of its own (angry, cold, sick)
+tints the lights too, and a `light` shows over that tint on the zones it names. An avatar
+drawn without lights takes the action and shows nothing, and the action still takes its
+natural length, so one plan runs on any avatar at the same pace.
 
 #### 3.3.1 Gaze
 
@@ -208,7 +222,7 @@ doesn't count; only its move-in time does.
 
 | Action | Natural length |
 |---|---|
-| `face`, held `animation` | `in_ms` + `hold_ms` |
+| `face`, held `animation`, `light` | `in_ms` + `hold_ms` |
 | `move` | The movement's length (§9.2) ÷ `speed` |
 | Timed `animation` | Its length (§9.3) |
 | `pose` | `move_ms` + `hold_ms` |
@@ -315,6 +329,7 @@ of it, and rejects it (always sending `rejected` with the reason) for:
 * a wrong type, or a value outside its range
 * a name not in the avatar's catalog (§9)
 * a `sound` whose name the latest setup's `sounds` doesn't carry
+* a `light` color that is neither a color name (§9.5) nor `"#rrggbb"`, or a zone named twice
 * a negative `wait_ms` on `previous` or `reply_text`
 * `hold_audio_ms` anywhere but on `reply_audio` with a negative wait
 * `response_id` on a step with no reply moment
@@ -415,6 +430,26 @@ and Hand Over Mouth) fade out.
 |---|---|
 | `prop.hold` | `"map"`, `"card"` |
 | `gaze.on` | `"user"`, `"screen"`, `"map"`, `"card"` |
+
+### 9.5 Lights (`light`)
+
+Only the Robot (`robot`) is drawn with lights. It is the Smiley's face drawn as a robot, so it
+runs every name above, and it shows a `light`. `smiley` and `smiley-brows` take a `light` and
+show nothing.
+
+| Zone | What takes the color |
+|---|---|
+| `"antennas"` | The antenna tips, and the halo around each |
+| `"face"` | The eyes, brows, and mouth drawn on the screen |
+| `"glow"` | The soft light the face throws on the glass behind it |
+
+| What | Values |
+|---|---|
+| `light.color` names | `"red"`, `"orange"`, `"yellow"`, `"green"`, `"teal"`, `"blue"`, `"purple"`, `"pink"`, `"white"` (lowercase, matched exactly) |
+
+The Robot's own color is lilac. Its shade of each name is in `ROBOT_LIGHT_COLORS`
+(`frontend/src/pages/common/avatar/robot/render_2d/robotColors.ts`); `"#rrggbb"` is shown as
+given.
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Backend                                                                          -->
@@ -533,6 +568,17 @@ back at the user 0.4 s before the end (a turn-yielding cue).
 ]}}
 ```
 
+**A color with a face and a movement:** a smile and a nod with every light yellow for 2 s,
+then the antenna tips alone green until the next `light`.
+
+```json
+{"type": "avatar_plan", "data": {"id": "t20-glad", "steps": [
+  {"face": {"name": "Smiling Face with Smiling Eyes", "strength": 0.8, "hold_ms": 2000},
+   "move": {"name": "Nod", "strength": 0.5}, "light": {"color": "yellow", "hold_ms": 2000}},
+  {"light": {"color": "green", "zones": ["antennas"]}}
+]}}
+```
+
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Gotchas                                                                          -->
 <!-- -------------------------------------------------------------------------------- -->
@@ -542,8 +588,8 @@ back at the user 0.4 s before the end (a turn-yielding cue).
    This includes a `robot_action` sent to the same client.
 2. **Steps run in order.** A step can't start before the one above it has lasted its `ms`;
    give a step a short `ms` (even 0) to let later steps go while its actions keep playing.
-3. **Holds outlive their plan.** A held face, gaze, or pose stays until replaced, released,
-   or reset.
+3. **Holds outlive their plan.** A held face, gaze, pose, or light stays until replaced,
+   released, rested, or reset.
 4. **The client owns `speaking`.** Send `listening`/`thinking`/`idle`; the client shows
    `speaking` while the reply's audio plays, then returns to the last state you sent.
 5. **About 200 ms is all the lead `reply_audio` has** unless a step sets `hold_audio_ms`,

@@ -11,15 +11,15 @@ name not found here is a bug, and fails loudly. Each lever starts its action and
 says how long it takes; the step's natural length is the longest of them.
 
 */
-import type { BreathAction, GazeAction, MoveAction, PlanState } from "@/hooks/live-chat/avatarPlanFrames";
-import type { PoseAction, PropAction, StepActions             } from "@/hooks/live-chat/avatarPlanFrames";
-import type { FaceAnimation                                   } from "../actions/faceAnimations";
-import      { animationFor                                    } from "../actions/faceAnimations";
-import type { FaceVariants                                    } from "../actions/faceExpressions";
-import      { expressionFace                                  } from "../actions/faceExpressions";
-import type { FaceMotion, MotionOffsets                       } from "../actions/faceMotions";
-import      { motionFor, scaleOffsets                         } from "../actions/faceMotions";
-import type { FaceState                                       } from "../state/faceState";
+import type { BreathAction, GazeAction, LightAction, MoveAction } from "@/hooks/live-chat/avatarPlanFrames";
+import type { PlanState, PoseAction, PropAction, StepActions    } from "@/hooks/live-chat/avatarPlanFrames";
+import type { FaceAnimation                                     } from "../actions/faceAnimations";
+import      { animationFor                                      } from "../actions/faceAnimations";
+import type { FaceVariants                                      } from "../actions/faceExpressions";
+import      { expressionFace                                    } from "../actions/faceExpressions";
+import type { FaceMotion, MotionOffsets                         } from "../actions/faceMotions";
+import      { motionFor, scaleOffsets                           } from "../actions/faceMotions";
+import type { FaceState                                         } from "../state/faceState";
 
 
 // --------------------------------------------------------------------------------
@@ -37,6 +37,7 @@ export type SmileyLevers = {
     prop      : (action: PropAction) => number;
     breathe   : (action: BreathAction) => number;
     blink     : (ms: number | null) => number;
+    light     : (action: LightAction) => number;
     state     : (state: PlanState) => number;
 };
 
@@ -49,7 +50,7 @@ export function runSmileyStep(actions: StepActions, levers: SmileyLevers, varian
     if (actions.reset === true) levers.reset();
 
     // One length per action, from its lever
-    const {face, move, animation, pose, gaze, prop, breath, blink, state} = actions;
+    const {face, move, animation, pose, gaze, prop, breath, blink, light, state} = actions;
     const lengths: number[] = [0];
     if (face      !== undefined) lengths.push((face === "rest") ? levers.restFace() : levers.face(namedFace(face.name, variants), face.strength, face.hold_ms, face.in_ms, face.out_ms));
     if (move      !== undefined) lengths.push(levers.motion(scaledMotion(namedMotion(move.name), move)));
@@ -59,6 +60,7 @@ export function runSmileyStep(actions: StepActions, levers: SmileyLevers, varian
     if (prop      !== undefined) lengths.push(levers.prop(prop));
     if (breath    !== undefined) lengths.push(levers.breathe(breath));
     if (blink     !== undefined) lengths.push(levers.blink(blink.ms));
+    if (light     !== undefined) lengths.push(levers.light(light));
     if (state     !== undefined) lengths.push(levers.state(state));
     return Math.max(...lengths);
 }

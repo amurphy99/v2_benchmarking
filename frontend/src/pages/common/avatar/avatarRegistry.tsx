@@ -142,13 +142,14 @@ const SMILEY_BROWS_AVATAR: AvatarEntry = {
     render         : (props: AvatarProps): ReactElement => <SmileyAvatar browsAlways {...props} />,
 };
 
-// The smiley's face controller drawn as a silver robot with a screen for a face (the same actions, resting faces, and plans)
+// The smiley's face controller drawn as a silver robot with a screen for a face (the same actions, resting faces, and plans,
+// and lights that a plan can color)
 const ROBOT_AVATAR: AvatarEntry = {
     id             : "robot",
     label          : "Robot (2D)",
     features       : ["gaze", "conversationState", "speechLevel", "speechGaze", "sleep"],
     restingOptions : SMILEY_RESTING_OPTIONS,
-    plans          : SMILEY_PLAN_CATALOG,
+    plans          : {...SMILEY_PLAN_CATALOG, lights: true},
     render         : (props: AvatarProps): ReactElement => <RobotAvatar {...props} />,
 };
 

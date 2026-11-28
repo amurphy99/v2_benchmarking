@@ -21,6 +21,8 @@ export const PLAN_STATES         = ["idle", "listening", "thinking"] as const;
 export const GAZE_FRAMES         = ["user", "screen", "map", "card"] as const;
 export const PROP_NAMES          = ["map", "card"] as const;
 export const AUTO_BEHAVIORS      = ["idle_glances", "thinking_look", "speech_gaze", "listening_motions"] as const;
+export const LIGHT_COLORS        = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "white"] as const;
+export const LIGHT_ZONES         = ["antennas", "face", "glow"] as const;
 
 
 // --------------------------------------------------------------------------------
@@ -31,9 +33,14 @@ export type PlanFeedbackMode = typeof PLAN_FEEDBACK_MODES[number];
 export type PlanState        = typeof PLAN_STATES[number];
 export type GazeFrame        = typeof GAZE_FRAMES[number];
 export type PropName         = typeof PROP_NAMES[number];
+export type LightColor       = typeof LIGHT_COLORS[number];
+export type LightZone        = typeof LIGHT_ZONES[number];
 
 // An [x, y] pair (`HARNESS_PROTOCOL.md` §8)
 export type PlanPoint = [number, number];
+
+// A `light` color given as "#rrggbb": its red, green, and blue channels, 0-255 each
+export type PlanRgb = [number, number, number];
 
 // A gaze frame on a held prop: its points run 0 to 1 across and down it (§8.2), where the others run -1 to 1
 export function isPropFrame(on: GazeFrame): boolean {
@@ -52,6 +59,9 @@ export type PropAction      = {hold?: PropName | null; raise: number | null; mov
 export type BreathAction    = {in_ms: number; depth: number | null; hold_ms: number | null; out_ms: number | null};
 export type BlinkAction     = {ms: number | null};
 export type SoundAction     = {name: string; volume: number};                                              // One of the setup's sounds, played once beside any reply's audio
+
+// A color on some of the avatar's lights (a name each avatar draws in its own shade, or the plan's own color), or "rest"
+export type LightAction = "rest" | {color: LightColor | PlanRgb; zones: LightZone[]; strength: number; hold_ms: number | null; in_ms: number | null; out_ms: number | null};
 
 // Where a gaze goes in its frame: one point (`at`, or a user `offset`), a scan around a point, or a trace along a path
 export type GazeLook =
@@ -72,6 +82,7 @@ export type StepActions = {
     breath?    : BreathAction;
     blink?     : BlinkAction;
     sound?     : SoundAction;
+    light?     : LightAction;
     state?     : PlanState;
 };
 
@@ -116,13 +127,15 @@ export type PlanFeedbackEvent =
     | {event: "ended";   how: "finished" | "cancelled"};
 export type AvatarFeedback = PlanFeedbackEvent & {id: string | null; turn?: number};
 
-// What an avatar can run: its names by category (matched ignoring case), its props, and its gaze frames
+// What an avatar can run: its names by category (matched ignoring case), its props, its gaze frames, and whether it
+// is drawn with lights (one that isn't takes a `light` action and shows nothing)
 export type PlanCatalog = {
     expressions : string[];
     movements   : string[];
     animations  : {name: string; kind: "held" | "timed"}[];
     props       : PropName[];
     gazeFrames  : GazeFrame[];
+    lights      : boolean;
 };
 
 

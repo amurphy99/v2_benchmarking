@@ -9,8 +9,8 @@ the bottom edge, because silver stands out from a pale page far less than yellow
 does. The ear pads and antennas are behind the shell, and each ear pad's end is
 in front of it, showing only on the side that swings toward the viewer.
 
-The antenna tips are lit in the robot's light color, as bright as the face's
-`glow`.
+The antenna tips are lit in their zone of the robot's lights, as bright as the
+face's `glow`, and their halos swell and fade a little with each breath.
 
 */
 import type { ReactElement } from "react";
@@ -21,6 +21,7 @@ import      { mixRgb, rgbString, verticalGradient  } from "@/pages/common/avatar
 import type { FaceState, RGB                       } from "@/pages/common/avatar/smiley/state/faceState";
 import        RobotAntenna2D                         from "./RobotAntenna2D";
 import type { ShellShades                          } from "./robotColors";
+import      { breathPulse                          } from "./robotColors";
 import type { EarPadGeometry                       } from "./robotDrawing2D";
 import      { earPadGeometry, headBox, ROBOT_EAR_R } from "./robotDrawing2D";
 import      { ROBOT_HEAD_TOP, ROBOT_HEAD_W         } from "./robotDrawing2D";
@@ -56,6 +57,10 @@ const ROBOT_TIP_SHINE_MIX    = 0.75;   // How far the ball's lit spot mixes towa
 const ROBOT_TIP_SHADE        = 0.5;    // Share of every channel kept at the ball's dark edge
 const ROBOT_TIP_HALO_OPACITY = 0.6;
 
+// Shares of the halo's brightness and reach that a full breath adds (and the bottom of one takes away)
+const ROBOT_TIP_HALO_BREATH_GLOW  = 0.35;
+const ROBOT_TIP_HALO_BREATH_REACH = 0.2;
+
 
 // ================================================================================
 // Robot Shell (2D)
@@ -64,7 +69,7 @@ const ROBOT_TIP_HALO_OPACITY = 0.6;
 export default function RobotShell2D({face, shades, lightRgb}: {
     face     : FaceState;     // Combined face for this frame
     shades   : ShellShades;   // The shell's color this frame, from its lit top to its outline
-    lightRgb : RGB;           // The robot's light color this frame (the antenna tips)
+    lightRgb : RGB;           // The antenna tips' light color this frame
 }): ReactElement {
     // Gradient ids, unique per avatar on the page (React's ids may hold characters `url(#...)` rejects)
     const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -84,6 +89,11 @@ export default function RobotShell2D({face, shades, lightRgb}: {
     const tipRgb   : RGB = mixRgb([...ROBOT_TIP_OFF_RGB], lightRgb, ROBOT_TIP_OFF_SHARE + ((1 - ROBOT_TIP_OFF_SHARE) * face.glow));
     const tipShine : RGB = mixRgb(tipRgb, [255, 255, 255], ROBOT_TIP_SHINE_MIX);
     const tipShade : RGB = [tipRgb[0] * ROBOT_TIP_SHADE, tipRgb[1] * ROBOT_TIP_SHADE, tipRgb[2] * ROBOT_TIP_SHADE];
+
+    // Their halos: as bright as the lights, swelling and reaching further with the breath
+    const pulse     = breathPulse(face);
+    const haloGlow  = ROBOT_TIP_HALO_OPACITY * face.glow * (1 + (ROBOT_TIP_HALO_BREATH_GLOW * pulse));
+    const haloReach = 1 + (ROBOT_TIP_HALO_BREATH_REACH * pulse);
 
     // Both ear pads, turned with the head
     const ears: EarPadGeometry[] = [earPadGeometry(-1, face), earPadGeometry(1, face)];
@@ -121,8 +131,8 @@ export default function RobotShell2D({face, shades, lightRgb}: {
                     <stop offset="100%" stopColor={rgbString(tipShade)} />
                 </radialGradient>
                 <radialGradient id={id("halo")}>
-                    <stop offset="0%"   stopColor={rgbString(lightRgb)} stopOpacity={ROBOT_TIP_HALO_OPACITY * face.glow} />
-                    <stop offset="100%" stopColor={rgbString(lightRgb)} stopOpacity={0}                                  />
+                    <stop offset="0%"   stopColor={rgbString(lightRgb)} stopOpacity={haloGlow} />
+                    <stop offset="100%" stopColor={rgbString(lightRgb)} stopOpacity={0}        />
                 </radialGradient>
             </defs>
 
@@ -132,8 +142,8 @@ export default function RobotShell2D({face, shades, lightRgb}: {
             {ears.map((ear: EarPadGeometry, i: number) => (
                 <rect key={i} x={ear.x} y={ear.y} width={ear.width} height={2 * ROBOT_EAR_R} rx={ROBOT_EAR_CORNER_R} fill={url("pad")} stroke={deep} strokeWidth={ROBOT_EAR_OUTLINE_W} strokeOpacity={ROBOT_OUTLINE_OPACITY} />
             ))}
-            <RobotAntenna2D side={-1} face={face} edge={deep} ball={url("ball")} halo={url("halo")} />
-            <RobotAntenna2D side={ 1} face={face} edge={deep} ball={url("ball")} halo={url("halo")} />
+            <RobotAntenna2D side={-1} face={face} edge={deep} ball={url("ball")} halo={url("halo")} haloReach={haloReach} />
+            <RobotAntenna2D side={ 1} face={face} edge={deep} ball={url("ball")} halo={url("halo")} haloReach={haloReach} />
 
             {/* -------------------------------------------------------------------------------- */}
             {/* Shell, Sheen, and Rim Light */}

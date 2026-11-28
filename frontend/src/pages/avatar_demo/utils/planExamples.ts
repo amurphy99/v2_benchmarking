@@ -22,6 +22,9 @@ The card examples copy what the cooperative planning chat sends with cues
 reply is worked out, then the reply's own plan for the behavior the reply
 picked. Their spots are on the dinner party card (`sampleCard`).
 
+The light examples put a color on some of the avatar's lights beside a look, a
+face, or a movement. They are shown for avatars drawn with lights (the Robot).
+
 */
 import type { PlanPoint                                                    } from "@/hooks/live-chat/avatarPlanFrames";
 import      { DEMO_CARD_CONSTRAINTS_AT, DEMO_CARD_LINES, DEMO_CARD_READ_AT } from "./sampleCard";
@@ -315,3 +318,40 @@ export const DEMO_CARD_CONTROLS = {
     raise   : {name: "Raise the Card",    blurb: "Raises the card all the way, as when it reads its constraints.", reply: null, frames: [plan(0, "card-raise", [{prop: {raise: 1}}])]},
     lower   : {name: "Lower the Card",    blurb: "Lowers the card to its chin.",                                   reply: null, frames: [plan(0, "card-lower", [{prop: {raise: 0}}])]},
 } satisfies Record<string, PlanExample>;
+
+
+// --------------------------------------------------------------------------------
+// Light Examples
+// --------------------------------------------------------------------------------
+// One quick flash of pink (two of them in a row are two steps)
+const DEMO_LIGHT_FLASH = {color: "pink", in_ms: 120, hold_ms: 180, out_ms: 220};
+
+// A color on some of the lights, beside a look, a face, or a movement (the colors by hand are in `LightsGroup`)
+export const DEMO_LIGHT_EXAMPLES: PlanExample[] = [
+    {
+        name   : "Thinking Light",
+        blurb  : "Its antenna tips turn green while its eyes search up and away for 2 s, then both go back. The face keeps its own color.",
+        reply  : null,
+        frames : [plan(0, "light-thinking", [
+            {gaze: {on: "user", scan: {around: [0.4, -0.45], radius: 0.2, fix_ms: [350, 600]}, hold_ms: 2_000}, light: {color: "green", zones: ["antennas"], hold_ms: 1_700}},
+            {gaze: "release"},
+        ])],
+    },
+    {
+        name   : "Happy Glow",
+        blurb  : "A smile and a nod with every light turned yellow for 2 s: a face, a movement, and a color in one step.",
+        reply  : null,
+        frames : [plan(0, "light-happy", [
+            {face: {name: "Smiling Face with Smiling Eyes", strength: 0.8, hold_ms: 2_000}, move: {name: "Nod", strength: 0.5}, light: {color: "yellow", hold_ms: 2_000}},
+        ])],
+    },
+    {
+        name   : "Double Flash",
+        blurb  : "Heart eyes with two quick pink flashes half a second apart: each flash is its own step.",
+        reply  : null,
+        frames : [plan(0, "light-flash", [
+            {face: {name: "Smiling Face with Heart-Eyes", strength: 0.8, hold_ms: 1_600}, light: DEMO_LIGHT_FLASH, ms: 500},
+            {light: DEMO_LIGHT_FLASH},
+        ])],
+    },
+];

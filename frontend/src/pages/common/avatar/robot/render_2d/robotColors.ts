@@ -1,4 +1,4 @@
-/* The robot's own colors, and how an emotion tints them.
+/* The robot's own colors, and how an emotion or a plan's light changes them.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/common/avatar/robot/render_2d/robotColors`
 
@@ -11,10 +11,19 @@ An emotion that colors the smiley's whole face (angry, cold, sick) tints the
 robot instead: its lights take the emotion's color, and its shell only a little
 of it. `faceTint` says how much of the face state's `faceRgb` is such a color.
 
+Its lights are three zones: the antenna tips, the face on the screen, and the
+glow that face throws on the glass. A plan's `light` action puts a color on some
+of them (`smiley/behavior/lights.ts`), over an emotion's tint. A color name
+means the robot's own shade of it, in `ROBOT_LIGHT_COLORS`. The lights also
+swell and fade a little with each breath (`breathPulse`).
+
 */
-import      { mixRgb           } from "@/pages/common/avatar/smiley/render_2d/gradients2D";
-import type { FaceState, RGB   } from "@/pages/common/avatar/smiley/state/faceState";
-import      { SMILEY_BASE_FACE } from "@/pages/common/avatar/smiley/state/faceState";
+import type { LightZone                 } from "@/hooks/live-chat/avatarPlanFrames";
+import      { clampRange                } from "@/pages/common/avatar/smiley/actions/faceMotions";
+import type { LightPalette              } from "@/pages/common/avatar/smiley/behavior/lights";
+import      { mixRgb                    } from "@/pages/common/avatar/smiley/render_2d/gradients2D";
+import type { FaceState, RGB, ZoneLight } from "@/pages/common/avatar/smiley/state/faceState";
+import      { SMILEY_BASE_FACE          } from "@/pages/common/avatar/smiley/state/faceState";
 
 // Shell: silver, shaded like the smiley's face (the edge keeps a cool share of each red, green, and blue channel)
 const ROBOT_SHELL_RGB      = [200, 206, 216] as const;
@@ -27,6 +36,22 @@ const ROBOT_SHELL_TINT     = 0.2;                          // Share of an emotio
 // Lights: the face on the screen and the antenna tips (lilac)
 const ROBOT_LIGHT_RGB = [192, 170, 255] as const;
 
+// The breath at which the lights swell or fade the most (a sleeping breath; a waking one is well under half of it)
+const ROBOT_BREATH_FULL = 0.03;
+
+// The robot's shade of each color a plan's `light` can name (bright enough to read as light on the dark glass)
+export const ROBOT_LIGHT_COLORS: LightPalette = {
+    red    : [255,  98,  98],
+    orange : [255, 160,  72],
+    yellow : [255, 216,  86],
+    green  : [112, 232, 140],
+    teal   : [ 80, 222, 214],
+    blue   : [ 98, 168, 255],
+    purple : [168, 118, 255],
+    pink   : [255, 130, 190],
+    white  : [240, 244, 255],
+};
+
 
 // --------------------------------------------------------------------------------
 // Color Types
@@ -36,31 +61,40 @@ export type ShellShades = {top: RGB; base: RGB; edge: RGB; deep: RGB};
 
 // The robot's colors for one frame
 export type RobotColors = {
-    light : RGB;           // The face on the screen and the antenna tips
-    shell : ShellShades;   // The shell, ear pads, and hands
+    lights : Record<LightZone, RGB>;   // Each zone of lights: the antenna tips, the face on the screen, and its glow on the glass
+    shell  : ShellShades;              // The shell, ear pads, and hands
 };
 
 
 // --------------------------------------------------------------------------------
 // Robot Colors
 // --------------------------------------------------------------------------------
-// This frame's colors: the robot's own, with the face's emotion color mixed in
+// This frame's colors: the robot's own, with the face's emotion color and a plan's light mixed in
 export function robotColors(face: FaceState): RobotColors {
     // The lights take all of an emotion's color, the shell a little
     const light = tintedRgb(ROBOT_LIGHT_RGB, face, 1);
     const base  = tintedRgb(ROBOT_SHELL_RGB, face, ROBOT_SHELL_TINT);
 
+    // A plan's color takes over each zone by that zone's amount (its `rgb` is already scaled by it)
+    const zone = ({rgb, amount}: ZoneLight): RGB => [(light[0] * (1 - amount)) + rgb[0], (light[1] * (1 - amount)) + rgb[1], (light[2] * (1 - amount)) + rgb[2]];
+
     // Shell shading: a near-white top, and a cool edge darkening to the outline color
     const edge: RGB = [base[0] * ROBOT_SHELL_EDGE[0], base[1] * ROBOT_SHELL_EDGE[1], base[2] * ROBOT_SHELL_EDGE[2]];
     return {
-        light : light,
-        shell : {
+        lights : {antennas: zone(face.lights.antennas), face: zone(face.lights.face), glow: zone(face.lights.glow)},
+        shell  : {
             top  : mixRgb(base, [255, 255, 255], ROBOT_SHELL_TOP_MIX),
             base : base,
             edge : edge,
             deep : mixRgb(edge, [...ROBOT_SHELL_DEEP_RGB], ROBOT_SHELL_DEEP_MIX),
         },
     };
+}
+
+// How far the lights swell (above 0) or fade (below it) with this frame's breath, -1 to 1
+// (a breath deeper than a sleeping one, like a yawn's, swells them no further)
+export function breathPulse(face: FaceState): number {
+    return clampRange(face.breath / ROBOT_BREATH_FULL, -1, 1);
 }
 
 // One of the robot's own colors with `share` of the face's emotion color mixed in

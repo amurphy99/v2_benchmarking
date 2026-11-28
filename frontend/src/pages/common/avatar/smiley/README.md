@@ -47,7 +47,8 @@ own renderer (see [The Robot](#the-robot)).
  │   ├── breathing.ts          # Breathing rhythm, deliberate breaths (yawn), and the breath before speaking
  │   ├── gaze.ts               # Where the eyes and head point: automatic looks, and plans' looks and poses
  │   ├── mapTask.ts            # The held prop (the Map Task map or the planning card): picked up or put away, raised or lowered
- │   └── antenna.ts            # How far antenna tips trail the head (for avatars drawn with antennas: the Robot)
+ │   ├── antenna.ts            # How far antenna tips trail the head (for avatars drawn with antennas: the Robot)
+ │   └── lights.ts             # A plan's color on the lights, fading in and back (for avatars drawn with lights: the Robot)
  │
  ├── plans/
  │   └── smileyStepRunner.ts   # One backend plan step, each action through the face controller's levers
@@ -112,7 +113,10 @@ Outside this folder:
       voice level the page reports.
    7. **Antenna sway** (`behavior/antenna.ts`): how far antenna tips trail
       the head this frame, for avatars drawn with antennas.
-   8. **Combine** into one `FaceState`, including the objects (with any
+   8. **Lights** (`behavior/lights.ts`): the color a plan's `light` put on
+      each zone of the lights, partway through its fade, for avatars drawn
+      with lights.
+   9. **Combine** into one `FaceState`, including the objects (with any
       animation offsets applied).
 
    Backend plans (`backend/chat_app/websocket/consumers/HARNESS_PROTOCOL.md`)
@@ -145,6 +149,9 @@ the Smiley's renderer ignores them: `glow` (how bright its lights are),
 `antennaPerk` (drooping to perked up), the antenna sway the controller fills
 in, and `faceTint`. `faceTint` says how much of `faceRgb` is an emotion's
 color, so the Robot can tint its lights with that color while keeping its own.
+The controller also fills in `lights` (a plan's color on each zone of the
+lights) and `breath` (this frame's breath, so lights can swell with it). No
+named face sets either, and neither blends between faces.
 
 Every named face is written as **changes to the base face** (`FaceChanges`):
 only the fields that differ, plus an optional `objects` list. `fullFace()`
@@ -307,11 +314,11 @@ expressions** below).
      ├── RobotFace2D.tsx       # The whole avatar: shadow, head, screen, the face on it, objects, held prop
      ├── RobotShell2D.tsx      # The head: silver shell, ear pads, antennas
      ├── RobotAntenna2D.tsx    # One antenna: stalk and lit ball
-     ├── RobotGlass2D.tsx      # The screen without the face: bezel, glass, reflections, and the fear shade and frost on the glass
+     ├── RobotGlass2D.tsx      # The screen without the face: bezel, glass, the face's light on it, reflections, and the fear shade and frost
      ├── RobotOverlays2D.tsx   # Looks that cover the shell: fearful shading, frost, icicles
      ├── RobotEye2D.tsx        # One eye (a pill with a shine) and its brow
      ├── RobotMouth2D.tsx      # The mouth in light: an even line, or an outlined opening with a tongue or a grille of teeth
-     ├── robotColors.ts        # The shell and light colors, and how an emotion tints them
+     ├── robotColors.ts        # The shell and light colors, how an emotion tints them, and each light zone's color from a plan
      └── robotDrawing2D.ts     # Head and screen sizes, the feature layout, ear pad and antenna geometry
 ```
 
@@ -341,11 +348,26 @@ expressions** below).
   conversation state does not drive them.
 * **Emotion color:** a face that colors the whole Smiley (angry, cold, sick)
   tints the Robot's lights fully and its shell a little.
+* **Lights:** three zones share its lilac: the antenna tips (`antennas`), the
+  eyes, brows, and mouth on the screen (`face`), and the soft light they throw
+  on the glass (`glow`). A plan's `light` action puts a color on some of them
+  for a hold, fading in and back (`behavior/lights.ts`,
+  `HARNESS_PROTOCOL.md` §3.3). It shows over an emotion's tint. Nothing but a
+  plan colors them: no expression or conversation state does. `reset` and
+  falling asleep put them back.
+* **Breathing glow:** the antenna halos and the light on the glass swell and
+  fade a little with each breath, beside the head's change in size. Asleep the
+  breath is deeper, so the pulse is stronger.
+* **A dim face leaves the glass dark:** the light on the glass is as bright as
+  `glow`, so the sleeping face (and the sad ones) show on dark glass.
 * **To tune it:**
 
 | To tune… | Look in |
 |---|---|
 | Shell and light colors, and how strongly an emotion tints the shell | `robot/render_2d/robotColors.ts` |
+| Its shade of each color a plan's `light` can name | `ROBOT_LIGHT_COLORS` in `robot/render_2d/robotColors.ts` |
+| How long a `light` takes to fade in and back when the plan doesn't say | `behavior/lights.ts` |
+| How much the lights swell with a breath | `ROBOT_BREATH_FULL` in `robot/render_2d/robotColors.ts`, then the halo's share in `RobotShell2D.tsx` and the glass's in `RobotGlass2D.tsx` |
 | Eye, brow, mouth, and heart-eye sizes and positions | `ROBOT_FACE_LAYOUT` in `robot/render_2d/robotDrawing2D.ts` |
 | One expression's shapes on the Robot only | `ROBOT_FACE_VARIANTS` in `robot/robotExpressions.ts` |
 | Head, screen, ear pad, and antenna sizes | `robot/render_2d/robotDrawing2D.ts` |

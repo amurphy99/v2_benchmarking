@@ -25,7 +25,7 @@ export default function SmileyAvatar({ref, browsAlways = false}: {
     zoom         : AvatarZoom;          // Not used (the face always fills its box)
     browsAlways? : boolean;             // Keep the eyebrows showing on every expression
 }): ReactElement {
-    const {face, handle} = useFaceController(browsAlways, SMILEY_NO_VARIANTS);
+    const {face, handle} = useFaceController(browsAlways, SMILEY_NO_VARIANTS, null);
     useImperativeHandle(ref, (): AvatarHandle => handle, [handle]);
 
     return (

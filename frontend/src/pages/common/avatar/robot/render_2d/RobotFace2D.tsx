@@ -12,7 +12,8 @@ then the face on the glass, in light: the eyes (`RobotEye2D`) and the mouth
 the face's `glow`.
 
 The robot's colors for the frame come from `robotColors`, which also tints them
-with an emotion's color.
+with an emotion's color and gives each zone of lights (the antenna tips, the
+face here, and its glow on the glass) the color a plan's `light` put on it.
 
 The face's objects (hearts, then hands in front of the features) and the held
 prop are the smiley's parts, with silver hands. The prop is held by the body, so
@@ -110,9 +111,10 @@ export default function RobotFace2D({face}: {
     // --------------------------------------------------------------------------------
     // Colors
     // --------------------------------------------------------------------------------
-    // The robot's own colors this frame, tinted by any emotion's color
-    const colors = robotColors(face);
-    const light  = rgbString(colors.light);
+    // The robot's own colors this frame, tinted by any emotion's color (`light` is the face's zone of the lights)
+    const colors   = robotColors(face);
+    const lightRgb = colors.lights.face;
+    const light    = rgbString(lightRgb);
 
     // Fills handed to the robot's features and the smiley's parts (hands, hearts, and held prop)
     const paint: SmileyPaint = {
@@ -159,8 +161,8 @@ export default function RobotFace2D({face}: {
             {/* -------------------------------------------------------------------------------- */}
             <defs>
                 {/* Features and extras */}
-                {verticalGradient(id("eye"),    [rgbString(mixRgb(colors.light, [...ROBOT_EYE_TOP_RGB], ROBOT_EYE_TOP_MIX)), rgbString(mixRgb(colors.light, [255, 255, 255], ROBOT_EYE_BOTTOM_MIX))])}
-                {verticalGradient(id("zzz"),    [rgbString(mixRgb(colors.light, [255, 255, 255], ROBOT_ZZZ_PALE_MIX)), light])}
+                {verticalGradient(id("eye"),    [rgbString(mixRgb(lightRgb, [...ROBOT_EYE_TOP_RGB], ROBOT_EYE_TOP_MIX)), rgbString(mixRgb(lightRgb, [255, 255, 255], ROBOT_EYE_BOTTOM_MIX))])}
+                {verticalGradient(id("zzz"),    [rgbString(mixRgb(lightRgb, [255, 255, 255], ROBOT_ZZZ_PALE_MIX)), light])}
                 {verticalGradient(id("tongue"), ROBOT_TONGUE_HEXES)}
                 {verticalGradient(id("heart"),  ROBOT_HEART_HEXES )}
                 {verticalGradient(id("tear"),   ROBOT_TEAR_HEXES  )}
@@ -210,9 +212,9 @@ export default function RobotFace2D({face}: {
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Head, the Looks That Cover It, and the Screen */}
                 {/* -------------------------------------------------------------------------------- */}
-                <RobotShell2D    face={face} shades={colors.shell} lightRgb={colors.light} />
+                <RobotShell2D    face={face} shades={colors.shell} lightRgb={colors.lights.antennas} />
                 <RobotOverlays2D face={face} ice={paint.ice} />
-                <RobotGlass2D    face={face} light={light} bezel={paint.skinEdge} lip={rgbString(colors.shell.edge)} />
+                <RobotGlass2D    face={face} light={rgbString(colors.lights.glow)} bezel={paint.skinEdge} lip={rgbString(colors.shell.edge)} />
 
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Features (drawn in light on the glass; they slide with the head turn) */}
@@ -227,7 +229,7 @@ export default function RobotFace2D({face}: {
                             {/* Eyes and mouth */}
                             <RobotEye2D   side={-1} face={face} paint={paint} fill={url("eye")} />
                             <RobotEye2D   side={ 1} face={face} paint={paint} fill={url("eye")} />
-                            <RobotMouth2D           face={face} paint={paint} teeth={rgbString(mixRgb(colors.light, [255, 255, 255], ROBOT_TEETH_PALE_MIX))} />
+                            <RobotMouth2D           face={face} paint={paint} teeth={rgbString(mixRgb(lightRgb, [255, 255, 255], ROBOT_TEETH_PALE_MIX))} />
 
                             {/* Tear running down the glass under the right eye */}
                             {(face.tear > 0) ? (

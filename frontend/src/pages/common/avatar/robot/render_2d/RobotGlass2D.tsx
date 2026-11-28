@@ -4,9 +4,14 @@
 
 The screen is set into the front of the head, and slides a share of the head
 turn (`screenCenter`). A dark bezel and a lighter lip frame the glass. On the
-glass are the soft light the face throws on it, in the robot's light color, and
-two faint reflections: a curve across the top and a slanted streak down the
-left side. `RobotFace2D` draws the face itself over this.
+glass are the soft light the face throws on it and two faint reflections: a
+curve across the top and a slanted streak down the left side. `RobotFace2D`
+draws the face itself over this.
+
+The face's light on the glass is one zone of the robot's lights (`glow`), so a
+plan can color it apart from the face. It is as bright as the face's `glow`: a
+dim face (asleep, or sad) leaves the glass dark instead of hazy. It also swells
+and fades a little with each breath.
 
 The glass also shows the looks that cover the shell (`RobotOverlays2D`), its own
 way: a blue shade down from its top edge (fearful), and frost creeping in from
@@ -20,6 +25,7 @@ import      { useId        } from "react";
 import type { Point                                                            } from "@/pages/common/avatar/smiley/render_2d/faceDrawing2D";
 import      { topOverlayGradient, verticalGradient                             } from "@/pages/common/avatar/smiley/render_2d/gradients2D";
 import type { FaceState                                                        } from "@/pages/common/avatar/smiley/state/faceState";
+import      { breathPulse                                                      } from "./robotColors";
 import      { headBox, ROBOT_SCREEN_H, ROBOT_SCREEN_W, screenBox, screenCenter } from "./robotDrawing2D";
 
 // Frame around the glass
@@ -31,11 +37,14 @@ const ROBOT_GLASS_HEXES = ["#0a1019", "#1c293c"] as const;
 
 // On the glass, as shares of its half-width and half-height from its center: the light the face throws on it, and a
 // curved reflection across its top (both ellipses), then the corners of a slanted streak down its left side
-const ROBOT_AMBIENT         = {y:  0.25, rx: 0.95, ry: 0.9, opacity: 0.2 };
+const ROBOT_AMBIENT         = {y:  0.25, rx: 0.95, ry: 0.9, opacity: 0.2 };   // `opacity` is at a full `glow`
 const ROBOT_ARC             = {y: -1.12, rx: 0.86, ry: 0.5, opacity: 0.06};
 const ROBOT_STREAK: Point[] = [[-0.5, -1], [0.02, -1], [-0.62, 1], [-1, 1], [-1, 0.3]];
 const ROBOT_STREAK_OPACITY  = 0.04;
 const ROBOT_REFLECTION_HEX  = "#ffffff";
+
+// Share of the face's light on the glass that a full breath adds (and the bottom of one takes away)
+const ROBOT_AMBIENT_BREATH = 0.4;
 
 // Fearful shade down the glass (strong at its top edge and gone by `END`)
 const ROBOT_GLASS_FEAR_HEX     = "#5a74ff";
@@ -54,7 +63,7 @@ const ROBOT_GLASS_FROST_OPACITY = 0.75;  // At the edge, at a full `frost`
 // The screen's bezel, glass, and reflections, in the head group's coordinates
 export default function RobotGlass2D({face, light, bezel, lip}: {
     face  : FaceState;   // Combined face for this frame (the screen slides with its head turn, and shows its fear shade and frost)
-    light : string;      // The robot's light color this frame
+    light : string;      // Color of the light the face throws on the glass this frame
     bezel : string;      // Outer bezel color
     lip   : string;      // Color of the lip between the bezel and the glass
 }): ReactElement {
@@ -68,13 +77,16 @@ export default function RobotGlass2D({face, light, bezel, lip}: {
     const halfW = ROBOT_SCREEN_W / 2;
     const halfH = ROBOT_SCREEN_H / 2;
 
+    // The face's light on the glass: as bright as the lights, swelling with the breath
+    const ambient = ROBOT_AMBIENT.opacity * face.glow * (1 + (ROBOT_AMBIENT_BREATH * breathPulse(face)));
+
     return (
         <g clipPath={url("head")}>
             <defs>
                 {verticalGradient(id("glass"), ROBOT_GLASS_HEXES)}
                 <radialGradient id={id("ambient")}>
-                    <stop offset="0%"   stopColor={light} stopOpacity={ROBOT_AMBIENT.opacity} />
-                    <stop offset="100%" stopColor={light} stopOpacity={0}                     />
+                    <stop offset="0%"   stopColor={light} stopOpacity={ambient} />
+                    <stop offset="100%" stopColor={light} stopOpacity={0}       />
                 </radialGradient>
                 {topOverlayGradient(id("fear"), ROBOT_GLASS_FEAR_HEX, ROBOT_GLASS_FEAR_END)}
                 <radialGradient id={id("frost")}>

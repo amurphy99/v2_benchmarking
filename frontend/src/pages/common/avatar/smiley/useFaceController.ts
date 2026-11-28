@@ -26,6 +26,8 @@ Each animation frame combines several layers into one `FaceState`:
   6) the mouth following the voice level the page reports
   7) how far the antenna tips trail the head (`antenna.ts`), for avatars drawn
      with antennas
+  8) a plan's color on the lights (`lights.ts`), and the breath they swell with,
+     for avatars drawn with lights
 
 Actions arrive two ways. A `robot_action` comes through `performAction` and is
 played by its name's category (`smileyActions.ts`): an expression, a movement,
@@ -49,7 +51,7 @@ the breathing rhythm in `behavior/breathing.ts`.
 import { useEffect, useMemo, useRef, useState } from "react";
 
 // From this project
-import type { AutoBehaviors, AvatarSetup, BreathAction, GazeAction                    } from "@/hooks/live-chat/avatarPlanFrames";
+import type { AutoBehaviors, AvatarSetup, BreathAction, GazeAction, LightAction       } from "@/hooks/live-chat/avatarPlanFrames";
 import type { PlanState, PoseAction, PropAction, StepActions                          } from "@/hooks/live-chat/avatarPlanFrames";
 import type { AvatarHandle, ConversationState, RobotAction, SpeechPhase               } from "../avatarRegistry";
 import type { FaceAnimation                                                           } from "./actions/faceAnimations";
@@ -62,6 +64,8 @@ import      { resolveSmileyAction                                               
 import      { createAntennaSway                                                       } from "./behavior/antenna";
 import      { createBreathing, SMILEY_SPEECH_BREATH_PEAK, SMILEY_SPEECH_EXHALE_MS     } from "./behavior/breathing";
 import      { createGaze                                                              } from "./behavior/gaze";
+import type { LightPalette                                                            } from "./behavior/lights";
+import      { createLights                                                            } from "./behavior/lights";
 import      { createMapTask                                                           } from "./behavior/mapTask";
 import      { createPassiveScheduler                                                  } from "./behavior/passiveMotions";
 import      { applyObjectOffsets, fadeHands                                           } from "./objects/faceObjects";
@@ -118,8 +122,9 @@ type AnimationFace = {face: FaceState; amount: (t: number) => number; startMs: n
 // ================================================================================
 // Run the face's frame loop and return the latest face plus the avatar handle that steers it
 export function useFaceController(
-    browsAlways : boolean,        // Keep the eyebrows showing on every expression (the "Smiley + eyebrows" avatar)
-    variants    : FaceVariants,   // What this avatar changes about the named expressions (one constant for its whole life)
+    browsAlways : boolean,               // Keep the eyebrows showing on every expression (the "Smiley + eyebrows" avatar)
+    variants    : FaceVariants,          // What this avatar changes about the named expressions (one constant for its whole life)
+    lightColors : LightPalette | null,   // Its shade of each light color (null for an avatar with no lights; one constant too)
 ): {face: FaceState; handle: AvatarHandle} {
     // Face every layer starts on: the default resting expression, as this avatar draws it
     const startFace = useMemo((): FaceState => defaultRestingFace(variants), [variants]);
@@ -162,8 +167,9 @@ export function useFaceController(
     const mapTask   = useMemo(createMapTask,   []);
     const gaze      = useMemo(() => createGaze(performance.now()), []);
 
-    // How far the antenna tips trail the head (for avatars drawn with antennas)
+    // How far the antenna tips trail the head, and a plan's color on the lights (for avatars drawn with them)
     const antennaSway = useMemo(createAntennaSway, []);
+    const lights      = useMemo(() => createLights(lightColors), [lightColors]);
 
     // Inputs from the page
     const conversationRef = useRef<ConversationState>("idle");
@@ -228,8 +234,8 @@ export function useFaceController(
             else                                          playAnimation(resolved.animation, durationMs, nowMs);
         };
 
-        // Back to the resting face now: the movement and an animation's face stop, a plan's look and pose release, and a
-        // held breath lets go (the map and the conversation state stay)
+        // Back to the resting face now: the movement and an animation's face stop, a plan's look and pose release, a
+        // held breath lets go, and the lights go back to their own color (the map and the conversation state stay)
         const reset = (): void => {
             const nowMs = performance.now();
             startTransition(restingRef.current, SMILEY_EXPRESSION_OUT_MS, nowMs);
@@ -238,6 +244,7 @@ export function useFaceController(
             animationFaceRef.current = null;
             gaze.release(nowMs);
             breathing.release(nowMs);
+            lights.rest(nowMs);
         };
 
         // Pick the face Neutral means while awake (an unknown name keeps the current one), moving to it if resting
@@ -284,6 +291,7 @@ export function useFaceController(
                 blinkRequestRef.current = blinkMs;
                 return blinkMs;
             },
+            light: (action: LightAction): number => lights.command(action, performance.now()),
             state: (state: PlanState): number => {
                 backendStateRef.current = state;
                 return 0;
@@ -295,15 +303,18 @@ export function useFaceController(
             reset,
             setRestingExpression,
 
-            // Doze off: Neutral means the sleeping face until `wake` (the face settles there after any emotion), breathing slow and deep
+            // Doze off: Neutral means the sleeping face until `wake` (the face settles there after any emotion), breathing slow
+            // and deep, with the lights back on their own color
             sleep: (): void => {
+                const nowMs = performance.now();
                 asleepRef       .current = true;
                 restingRef      .current = sleepingFace(variants);
                 releaseAtRef    .current = null;
                 motionRef       .current = null;
                 animationFaceRef.current = null;
                 breathing.setAsleep(true);
-                startTransition(restingRef.current, SMILEY_EXPRESSION_OUT_MS, performance.now());
+                lights.rest(nowMs);
+                startTransition(restingRef.current, SMILEY_EXPRESSION_OUT_MS, nowMs);
             },
 
             // Yawn awake, then settle on the page's resting face (an awake face is left alone)
@@ -340,7 +351,7 @@ export function useFaceController(
             setSpeechLevel : (level: number       ): void => { speechTargetRef.current = level; },
             setSpeechPhase : (phase: SpeechPhase  ): void => { speechPhaseRef .current = phase; },
         };
-    }, [breathing, gaze, mapTask, variants]);
+    }, [breathing, gaze, lights, mapTask, variants]);
 
     // --------------------------------------------------------------------------------
     // Frame Loop
@@ -354,9 +365,14 @@ export function useFaceController(
         let blinkMs      : number        = SMILEY_BLINK_DURATION_MS;
         let listening    : number        = 0;
         let speech       : number        = 0;
+        let breath       : number        = 0;
 
-        // Passive motions: listening sways and head cocks (resting between plays), and the breathing (always on)
-        const passive = createPassiveScheduler(lastMs, {breath: (nowMs: number, dtSec: number): MotionOffsets => ({grow: breathing.step(nowMs, dtSec)})});
+        // Passive motions: listening sways and head cocks (resting between plays), and the breathing (always on, and
+        // kept each frame for lights that swell with it)
+        const passive = createPassiveScheduler(lastMs, {breath: (nowMs: number, dtSec: number): MotionOffsets => {
+            breath = breathing.step(nowMs, dtSec);
+            return {grow: breath};
+        }});
 
         // Build one frame of the face from every layer
         const tick = (nowMs: number): void => {
@@ -448,6 +464,8 @@ export function useFaceController(
                 gazeY         : clampRange(expression.gazeY + look.eyes.y + (offsets.gazeY ?? 0), -1, 1),
                 antennaSwayX  : sway.x,
                 antennaSwayY  : sway.y,
+                lights        : lights.step(nowMs),
+                breath        : breath,
                 objects       : fadeHands(applyObjectOffsets(expression.objects, offsets.objects ?? {}), 1 - map.held),
                 eyeOpen       : expression.eyeOpen * blink,
                 eyeScale      : expression.eyeScale + (listening * SMILEY_LISTENING_EYE_BOOST),
@@ -466,7 +484,7 @@ export function useFaceController(
         // Run until the avatar unmounts
         frameId = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(frameId);
-    }, [browsAlways, breathing, gaze, mapTask, antennaSway]);
+    }, [browsAlways, breathing, gaze, mapTask, antennaSway, lights]);
 
     return {face, handle};
 }

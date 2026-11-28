@@ -12,11 +12,11 @@ runs.
 
 */
 import type { AnimationAction, AutoBehaviors, AvatarFeedback, AvatarPlan, AvatarSetup, BlinkAction, BreathAction } from "./avatarPlanFrames";
-import type { FaceAction, GazeAction, GazeFrame, GazeLook, MoveAction, PlanCatalog, PlanMoment                   } from "./avatarPlanFrames";
-import type { PlanPoint, PlanState, PlanStep, PoseAction, PropAction, StepActions                                } from "./avatarPlanFrames";
-import type { SetupSound, SoundAction                                                                           } from "./avatarPlanFrames";
-import      { AUTO_BEHAVIORS, GAZE_FRAMES, PLAN_FEEDBACK_MODES, PLAN_MOMENT_NAMES, PLAN_STATES, PROP_NAMES       } from "./avatarPlanFrames";
-import      { isPropFrame                                                                                        } from "./avatarPlanFrames";
+import type { FaceAction, GazeAction, GazeFrame, GazeLook, LightAction, LightColor, LightZone, MoveAction        } from "./avatarPlanFrames";
+import type { PlanCatalog, PlanMoment, PlanPoint, PlanRgb, PlanState, PlanStep, PoseAction, PropAction           } from "./avatarPlanFrames";
+import type { SetupSound, SoundAction, StepActions                                                               } from "./avatarPlanFrames";
+import      { AUTO_BEHAVIORS, GAZE_FRAMES, LIGHT_COLORS, LIGHT_ZONES, PLAN_FEEDBACK_MODES, PLAN_MOMENT_NAMES     } from "./avatarPlanFrames";
+import      { PLAN_STATES, PROP_NAMES, isPropFrame                                                               } from "./avatarPlanFrames";
 
 // Limits a plan stays within (`HARNESS_PROTOCOL.md` §7)
 const PLAN_MAX_STEPS         = 64;
@@ -46,13 +46,16 @@ const PLAN_BLINK_MS_RANGE     = [80,   1_000] as const;
 // How far a scan's circle may reach, in its frame's units (map coordinates run 0 to 1, the others -1 to 1)
 const PLAN_SCAN_MAX_RADIUS = {map: 1, other: 2};
 
+// A `light` color the plan picks itself, instead of one of the names
+const PLAN_HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
 // Waiting steps are dropped this long after their plan arrives, unless the plan says otherwise
 export const PLAN_DEFAULT_EXPIRE_MS = 15_000;
 
 // Fields each object may hold
 const PLAN_KEYS   = ["id", "turn", "feedback", "expire_ms", "steps"] as const;
 const TIMING_KEYS = ["start_on", "wait_ms", "hold_audio_ms", "response_id", "ms"] as const;
-const ACTION_KEYS = ["reset", "face", "move", "animation", "pose", "gaze", "prop", "breath", "blink", "sound", "state"] as const;
+const ACTION_KEYS = ["reset", "face", "move", "animation", "pose", "gaze", "prop", "breath", "blink", "sound", "light", "state"] as const;
 const SETUP_KEYS  = ["rest", "auto", "sounds"] as const;
 
 // Each automatic behavior when a setup leaves it out (today's chat page)
@@ -203,6 +206,7 @@ function readActions(step: Record<string, unknown>, path: string): StepActions {
     if (step.breath    !== undefined) actions.breath    = readBreath   (step.breath,    `${path}.breath`   );
     if (step.blink     !== undefined) actions.blink     = readBlink    (step.blink,     `${path}.blink`    );
     if (step.sound     !== undefined) actions.sound     = readSound    (step.sound,     `${path}.sound`    );
+    if (step.light     !== undefined) actions.light     = readLight    (step.light,     `${path}.light`    );
     if (step.state     !== undefined) actions.state     = readStateName(step.state,     `${path}.state`    );
     if ((actions.animation !== undefined) && ((actions.face !== undefined) || (actions.move !== undefined))) reject(`${path}.animation`, "can't share a step with face or move");
     return actions;
@@ -338,6 +342,37 @@ function readBlink(value: unknown, path: string): BlinkAction {
     if (value === true) return {ms: null};
     const blink = readObject(value, path, ["ms"]);
     return {ms: readRequiredNumber(blink, "ms", path, PLAN_BLINK_MS_RANGE[0], PLAN_BLINK_MS_RANGE[1], true)};
+}
+
+// A color to show on some of the avatar's lights (every zone when `zones` is left out), or "rest"
+function readLight(value: unknown, path: string): LightAction {
+    if (value === "rest") return "rest";
+    const light = readObject(value, path, ["color", "zones", "strength", "hold_ms", "in_ms", "out_ms"]);
+    return {
+        color    : readLightColor(light.color, `${path}.color`),
+        zones    : (light.zones === undefined) ? [...LIGHT_ZONES] : readLightZones(light.zones, `${path}.zones`),
+        strength : readNumber(light, "strength", path, 0, 1) ?? 1,
+        hold_ms  : readNullableWhole(light, "hold_ms", path, 0, PLAN_MAX_MS) ?? null,
+        in_ms    : readWhole(light, "in_ms",  path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+        out_ms   : readWhole(light, "out_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+    };
+}
+
+// A light's color: one of the names, or "#rrggbb" as its three channels
+function readLightColor(value: unknown, path: string): LightColor | PlanRgb {
+    if (isOneOf(value, LIGHT_COLORS)) return value;
+    if ((typeof value !== "string") || !PLAN_HEX_COLOR.test(value)) reject(path, `must be one of ${LIGHT_COLORS.join(", ")}, or "#rrggbb"`);
+    return [Number.parseInt(value.slice(1, 3), 16), Number.parseInt(value.slice(3, 5), 16), Number.parseInt(value.slice(5, 7), 16)];
+}
+
+// The zones a light shows on: at least one, each named once
+function readLightZones(value: unknown, path: string): LightZone[] {
+    const zones = readList(value, path, 1, LIGHT_ZONES.length).map((zone: unknown, i: number): LightZone => {
+        if (!isOneOf(zone, LIGHT_ZONES)) reject(`${path}[${i}]`, `must be one of ${LIGHT_ZONES.join(", ")}`);
+        return zone;
+    });
+    if (new Set(zones).size !== zones.length) reject(path, "names a zone twice");
+    return zones;
 }
 
 // A conversation state the backend may set

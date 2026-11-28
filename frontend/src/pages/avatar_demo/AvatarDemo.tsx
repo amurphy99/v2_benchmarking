@@ -10,7 +10,8 @@ behavior that works here works in a chat. Avatars with optional features (gaze,
 conversation state, speech level, sleep) also get the face controls. Avatars
 that run backend plans get example plans to try, sent through the same checks
 and scheduler a chat uses (`utils/usePlanExamples`), and the Smiley gets the
-Map Task's map and the planning card, each with its examples. The log shows
+Map Task's map and the planning card, each with its examples. An avatar drawn
+with lights (the Robot) also gets controls for their color. The log shows
 everything sent, and how each example plan ended.
 
 The avatar always stays in view. Side by side, the page fills the screen and
@@ -46,6 +47,7 @@ import        DemoSetupGroup                                              from "
 import        DemoSetupModal                                              from "./components/DemoSetupModal";
 import        FaceControlsGroup                                           from "./components/FaceControlsGroup";
 import type { GazePoint                                                 } from "./components/GazePad";
+import        LightsGroup                                                 from "./components/LightsGroup";
 import        MapTaskGroup                                                from "./components/MapTaskGroup";
 import        PlanExamplesGroup                                           from "./components/PlanExamplesGroup";
 import        PlanningCardGroup                                           from "./components/PlanningCardGroup";
@@ -295,6 +297,9 @@ export function AvatarDemo(): ReactElement {
                                 onAsleepChange      = {changeAsleep}
                             />
                         ) : null}
+
+                        {/* Light colors by hand, with their examples (avatars drawn with lights) */}
+                        {(entry.plans?.lights === true) ? <LightsGroup onRun={runExample} /> : null}
 
                         {/* Map Task map and planning card, with their examples (avatars whose plans can hold each) */}
                         {(entry.plans?.props.includes("map" ) === true) ? <MapTaskGroup      onRun={runExample} onClearSetup={clearSetup} setupOn={examples.setupOn} /> : null}

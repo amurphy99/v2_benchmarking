@@ -76,13 +76,15 @@ export const SMILEY_ACTION_SECTIONS: ActionSection[] = [
     {category: "Animations",  kind: "animation", actions: SMILEY_ANIMATION_LIST .map(({name, emoji}) => ({label: (emoji === null) ? name : `${emoji} ${name}`, name}))},
 ];
 
-// What a backend plan can ask of the smiley: every public name by category, the map, and every gaze frame (`HARNESS_PROTOCOL.md` §9)
+// What a backend plan can ask of the smiley: every public name by category, the map, and every gaze frame (`HARNESS_PROTOCOL.md` §9).
+// It has no lights (the Robot, drawn from the same names, has: `avatarRegistry.tsx`)
 export const SMILEY_PLAN_CATALOG: PlanCatalog = {
     expressions : SMILEY_EXPRESSION_LIST.map(({name}: {name: string}) => name),
     movements   : SMILEY_MOVEMENT_NAMES,
     animations  : SMILEY_ANIMATION_LIST.map(({name, kind}: {name: string; kind: "held" | "timed"}) => ({name, kind})),
     props       : [...PROP_NAMES],
     gazeFrames  : [...GAZE_FRAMES],
+    lights      : false,
 };
 
 // A public name, or a mood (a random one of its names), ignoring case and kind (null for anything else).
