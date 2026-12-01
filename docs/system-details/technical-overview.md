@@ -2,7 +2,7 @@
 
 Models and services used in the proposed joint English, German, and Greek speech study
 
-Prepared by Andrew Murphy, DePaul University · PI: Dr. Casey C. Bennett  
+Prepared by Andrew Murphy, DePaul University | PI: Dr. Casey C. Bennett  
 Last updated: December 2026
 
 ---
