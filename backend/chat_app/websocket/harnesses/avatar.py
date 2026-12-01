@@ -14,7 +14,7 @@ from the avatar's own names, and the client rejects any plan it can't run whole.
 
 A setup can also carry a few short sounds in the avatar's own voice ("mm-hm",
 "yeah") for plans to play by name. `synthesize_sounds` makes them with the same
-text-to-speech voice the replies use, once per process.
+text-to-speech voice the chat's replies use, once per process for each voice.
 
 """
 from __future__ import annotations
@@ -25,7 +25,9 @@ import asyncio, base64
 # From this project
 from ..consumers.utils.groups import format_send_actions_command
 
-if TYPE_CHECKING: from ..consumers.consumers import ChatConsumer
+if TYPE_CHECKING:
+    from ..consumers.consumers import ChatConsumer
+    from  .languages           import ChatLanguage
 
 # Moods the LLM may choose (`frontend/src/pages/admin/capabilities/profiles.ts` copies them)
 # TODO: Add these to the response model
@@ -38,8 +40,8 @@ AvatarPlan  = dict[str, object]
 # A setup's `sounds`: each name's clip as base64 PCM (16-bit mono) and its sample rate (§2)
 AvatarSounds = dict[str, dict[str, object]]
 
-# Clips synthesized so far, by the words spoken (every chat in the process shares one voice)
-_sound_clips: AvatarSounds = {}
+# Clips synthesized so far, by voice and words spoken (every chat in one language shares a voice)
+_sound_clips: dict[tuple[str, str], dict[str, object]] = {}
 
 
 # --------------------------------------------------------------------------------
@@ -61,22 +63,23 @@ async def send_avatar_plan(consumer: ChatConsumer, plan: AvatarPlan) -> None:
 # --------------------------------------------------------------------------------
 # Setup Sounds
 # --------------------------------------------------------------------------------
-# Synthesize a setup's sounds in the avatar's own voice (`words`: the name a plan uses -> the words spoken)
-async def synthesize_sounds(words: dict[str, str]) -> AvatarSounds:
+# Synthesize a setup's sounds in the chat's voice (`words`: the name a plan uses -> the words said)
+async def synthesize_sounds(words: dict[str, str], language: ChatLanguage) -> AvatarSounds:
     # Imported here so the harness modules still load where the Google client isn't installed
     from ..services.speech.tts.tts_google import TextToSpeechProvider
 
-    # Each clip is made once, off the event loop (the provider's call blocks)
-    missing  = [text for text in words.values() if text not in _sound_clips]
-    provider = TextToSpeechProvider() if missing else None
+    # Each voice's clip is made once, off the event loop (the provider's call blocks)
+    voice    = language.tts_voice
+    missing  = [text for text in words.values() if (voice, text) not in _sound_clips]
+    provider = TextToSpeechProvider(language) if missing else None
     for text in missing:
         pcm, sample_rate, _, _ = await asyncio.to_thread(provider.synthesize_speech, text)
 
         # A session saved with a cue set must have run with that set's sounds
         if not pcm: raise RuntimeError(f"No audio was synthesized for the avatar sound {text!r}")
-        _sound_clips[text] = {"audio": base64.b64encode(pcm).decode("ascii"), "sample_rate": sample_rate}
+        _sound_clips[(voice, text)] = {"audio": base64.b64encode(pcm).decode("ascii"), "sample_rate": sample_rate}
 
-    return {name: _sound_clips[text] for name, text in words.items()}
+    return {name: _sound_clips[(voice, text)] for name, text in words.items()}
 
 
 # --------------------------------------------------------------------------------

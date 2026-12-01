@@ -76,8 +76,12 @@ PLANNING_INTRO_BEHAVIORS = {
 # The nod while "writing" a settled choice in
 PLANNING_WRITE_NOD = {"name": "Nod", "strength": 0.3}
 
-# The sound the avatar makes while listening: the name a sign plays, and the words its voice says
-PLANNING_SOUNDS = {"mm_hm": "Mm-hm."}
+# The avatar's listening sound by content language: the name a sign plays -> the words it says
+PLANNING_SOUNDS = {
+    "en" : {"mm_hm": "Mm-hm."},
+    "de" : {"mm_hm": "Mhm."},
+    "el" : {"mm_hm": "Αχά."},
+}
 
 # The signs of listening at pauses, in turn
 PLANNING_SIGNS: tuple[dict[str, object], ...] = (

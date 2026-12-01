@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of hotel_room.json: a hotel guest with a list of complaints, and a receptionist with one free room and no discounts to give.",
+    "title"          : "Ihr Hotelzimmer klären",
+    "event"          : "eine Lösung für die Beschwerden eines Hotelgastes über sein Zimmer",
+    "opening_line"   : "Guten Tag und willkommen an der Rezeption. Wie kann ich Ihnen heute helfen?",
+    "intro"          : "Heute spiele ich eine Person an der Hotelrezeption, und Sie sind ein Gast, der einige Probleme mit seinem Zimmer hat.",
+    "start_line"     : "Guten Tag und willkommen an der Rezeption. Wie kann ich Ihnen heute helfen?",
+    "closing_line"   : "Damit ist alles geregelt. Vielen Dank für Ihre Geduld, und genießen Sie Ihren weiteren Aufenthalt!",
+    "items": [
+        {"id": "new_room",     "label": "Neues Zimmer",   "also_called": ["anderes zimmer", "neuen zimmer", "anderen zimmer", "zimmerwechsel"]},
+        {"id": "move_time",    "label": "Umzugszeit",     "also_called": ["wann ich umziehe", "zeitpunkt des umzugs", "uhrzeit für den umzug", "umzug"]},
+        {"id": "compensation", "label": "Entschädigung",  "also_called": ["ausgleich", "wiedergutmachung", "etwas als ausgleich"]}
+    ],
+    "participant": {
+        "brief": "Sie wohnen in einem Luxushotel, aber Ihr Zimmer hat Mängel: Die Bettwäsche und die Handtücher sind schmutzig, das Bad ist zu klein, die Straße ist laut, die Klimaanlage lässt sich nur auf kalt stellen, und das WLAN bricht ständig ab. Sprechen Sie mit der Rezeption und lassen Sie das klären.",
+        "constraints": [
+            {"id": "after_meeting", "text": "Wegen einer Besprechung können Sie nicht vor 15 Uhr umziehen."},
+            {"id": "no_extra_cost", "text": "Für ein besseres Zimmer zahlen Sie keinen Aufpreis."},
+            {"id": "early_flight",  "text": "Sie fahren morgen früh um 6 Uhr zum Flughafen."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie arbeiten an der Rezeption eines Luxushotels. Ihr Gegenüber ist ein Gast, der wegen seines Zimmers an die Rezeption gekommen ist. Dieser Gast beschwert sich über alles, auch wenn es kein echtes Problem gibt. Bleiben Sie also höflich und geduldig, ohne jeder Forderung nachzugeben, und finden Sie gemeinsam eine Lösung. Statt eines Rabatts können Sie ein Extra anbieten, zum Beispiel ein kostenloses Frühstück, ein Freigetränk oder einen späten Check-out.",
+        "constraints": [
+            {"id": "fixed_price",   "text": "Sie können den Gast umziehen lassen, aber den Preis nicht ändern: keine Rabatte und keine Erstattungen."},
+            {"id": "one_room",      "text": "Nur ein anderes Zimmer ist frei, und es liegt neben dem Aufzug."},
+            {"id": "ready_at_four", "text": "Der Zimmerservice braucht bis 16 Uhr, um dieses Zimmer herzurichten."}
+        ]
+    }
+}

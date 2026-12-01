@@ -116,7 +116,7 @@ export interface AdminProfile {
     save_audio_by_default : boolean;             // Whether each new chat starts with its audio set to be saved
     run_biomarkers        : boolean;             // Whether their chats are scored for biomarkers (read as each chat starts)
     debug_mode            : boolean;             // Their chat page opens in debug mode, and their chats are marked as debug sessions
-    language              : LanguageChoice;      // Language their chats will use (not read by the backend yet)
+    language              : LanguageChoice;      // Language their chats run in, where the chat type has it (US English otherwise)
     modelChoice           : AvatarModelChoice;   // Avatar their web chat page shows
     chat_count            : number;              // Chats so far (demo sessions left out)
     last_chat_at          : string | null;       // Start of the latest of those chats (null before the first)
@@ -288,7 +288,7 @@ export interface ChatSessionSummary {
 export interface ChatSession extends ChatSessionSummary {
   avatar     : string;               // Avatar it started with (`ChatRun.AVATAR_CHOICES`; "" when not recorded)
   subtitles  : boolean | null;       // Subtitles on at the start (null when not recorded)
-  language   : LanguageChoice | "";  // The account's language at the start ("" when not recorded)
+  language   : LanguageChoice | "";  // The language the chat ran in ("" when not recorded)
   audio      : SessionAudio | null;
   messages   : ChatMessage[];
   biomarkers : ChatBiomarkerScore[];

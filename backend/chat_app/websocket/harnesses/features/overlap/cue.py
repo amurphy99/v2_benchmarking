@@ -42,6 +42,7 @@ NOTE: Listening words count as a backchannel only when their final result
 """
 from __future__  import annotations
 from collections import deque
+from dataclasses import dataclass
 from typing      import Literal, TYPE_CHECKING
 
 import asyncio, logging, re, time
@@ -51,6 +52,7 @@ logger = logging.getLogger(__name__)
 from .....services.logging_utils import RESET, CC_MAIN, CC_H, CC_R, USER_MSG
 from  ....services.bg_helpers    import fire_and_log
 from   ...base                   import Cue
+from   ...languages              import matching_text
 from    ..config                 import FEATURE_OVERLAP_CONDITIONS
 from     .config                 import OVERLAP_CLAIM_WORDS, OVERLAP_LISTENING_PHRASES, OVERLAP_ONSET_SEC, OVERLAP_PAUSE_WORDS, OVERLAP_YIELD_SEC
 
@@ -60,17 +62,29 @@ if TYPE_CHECKING:
 # Where the reply the user may talk over is: none, audio on its way, voice playing, or voice paused
 OverlapPhase = Literal["idle", "sent", "speaking", "paused"]
 
-# One word of an utterance, without case or punctuation ("Mm-hmm." is "mm" and "hmm")
-OVERLAP_WORD = re.compile(r"[a-z0-9']+")
+# One word of an utterance in any script, without case or punctuation ("Mm-hmm." is "mm" and "hmm")
+OVERLAP_WORD = re.compile(r"[\w']+")
 
-# Each listening phrase, and each way one can start ("i see" also gives "i"), longest first
-OVERLAP_PHRASES  = sorted(OVERLAP_LISTENING_PHRASES, key=len, reverse=True)
-OVERLAP_OPENINGS = sorted({" ".join(phrase.split()[:count]) for phrase in OVERLAP_PHRASES for count in range(1, len(phrase.split()) + 1)}, key=len, reverse=True)
 
-# Listening phrases and nothing else, over an utterance's words joined by single spaces:
-# a finished utterance's, and one still arriving (its last phrase may be only started)
-OVERLAP_LISTENING_ONLY   = re.compile("(?:(?:" + "|".join(map(re.escape, OVERLAP_PHRASES)) + ")(?: |$))+")
-OVERLAP_LISTENING_SO_FAR = re.compile("(?:(?:" + "|".join(map(re.escape, OVERLAP_PHRASES)) + ") )*(?:" + "|".join(map(re.escape, OVERLAP_OPENINGS)) + ")")
+# What tells one language's listening phrases, over an utterance's words joined by single spaces
+@dataclass(frozen=True, slots=True)
+class ListeningPatterns:
+    only   : re.Pattern[str]  # Listening phrases and nothing else: a finished utterance's
+    so_far : re.Pattern[str]  # The same for one still arriving (its last phrase may be only started)
+
+# One language's patterns, from its phrases as code compares text
+def _listening_patterns(phrases: tuple[str, ...]) -> ListeningPatterns:
+    # Each listening phrase, and each way one can start ("i see" also gives "i"), longest first
+    phrases  = sorted({matching_text(phrase) for phrase in phrases}, key=len, reverse=True)
+    openings = sorted({" ".join(phrase.split()[:count]) for phrase in phrases for count in range(1, len(phrase.split()) + 1)}, key=len, reverse=True)
+    either   = "|".join(map(re.escape, phrases))
+    return ListeningPatterns(
+        only   = re.compile(f"(?:(?:{either})(?: |$))+"),
+        so_far = re.compile(f"(?:(?:{either}) )*(?:" + "|".join(map(re.escape, openings)) + ")"),
+    )
+
+# Every content language's listening patterns
+OVERLAP_LISTENING = {content: _listening_patterns(phrases) for content, phrases in OVERLAP_LISTENING_PHRASES.items()}
 
 
 # ================================================================================
@@ -84,8 +98,9 @@ class Overlap(Cue):
     def __init__(self, harness: ChatHarness) -> None:
         super().__init__(harness)
 
-        # This connection's switch (the `set_feature` command flips it)
-        self._on = (harness.condition in FEATURE_OVERLAP_CONDITIONS)
+        # This connection's switch (`set_feature` flips it), and its language's listening phrases
+        self._on        = (harness.condition in FEATURE_OVERLAP_CONDITIONS)
+        self._listening = OVERLAP_LISTENING[harness.language.content]
 
         # The reply the user may talk over, and what they have said over it
         self._phase     : OverlapPhase               = "idle"   # Where the reply the user may talk over is
@@ -163,7 +178,7 @@ class Overlap(Cue):
     # --------------------------------------------------------------------------------
     # The utterance so far: each new word is weighed against the reply
     def on_interim(self, speech: InterimSpeech) -> None:
-        words = OVERLAP_WORD.findall(speech.text.casefold())
+        words = _words(speech.text)
         grew  = len(words) > self._seen
         if grew: self._seen = len(words)
         if (not grew) or (not self._on) or (self._phase == "idle"): return
@@ -172,7 +187,7 @@ class Overlap(Cue):
         if (self._phase == "sent") or self._before_voice(speech.ended_at.timestamp()): self._give_way(speech.text)
 
         # 2) Signs of listening never stop the avatar (a phrase may still be arriving), nor does one word
-        elif _only_listening(words, arriving=True) or (len(words) < OVERLAP_PAUSE_WORDS): return
+        elif self._only_listening(words, arriving=True) or (len(words) < OVERLAP_PAUSE_WORDS): return
 
         # 3) Enough words take the turn, and fewer pause the voice until the user goes on or goes quiet
         elif len(words) >= OVERLAP_CLAIM_WORDS: self._take_turn(speech.text, len(words))
@@ -186,7 +201,7 @@ class Overlap(Cue):
     # What a finished utterance is: a turn to answer, words that wait for the reply, or a backchannel
     def _final_route(self, utterance: FinalUtterance) -> SpeechRoute:
         if (not self._on) or (self._phase == "idle"): return "reply"
-        words = OVERLAP_WORD.findall(utterance.text.casefold())
+        words = _words(utterance.text)
 
         # 1) Speech from before the avatar's voice was still the user's turn: the reply gives way to it
         #    (a final can come with no word times, and then only a reply not yet heard gives way)
@@ -195,7 +210,7 @@ class Overlap(Cue):
             return "reply"
 
         # 2) Enough words take the turn, even when they all arrived at once
-        listening = _only_listening(words)
+        listening = self._only_listening(words)
         if (not listening) and (len(words) >= OVERLAP_CLAIM_WORDS):
             self._take_turn(utterance.text, len(words))
             return "reply"
@@ -208,6 +223,11 @@ class Overlap(Cue):
     # Whether speech that ended then had begun before the avatar's voice did (words arrive a moment late)
     def _before_voice(self, ended_at: float) -> bool:
         return ended_at < (self._voice_at + OVERLAP_ONSET_SEC)
+
+    # Whether words are only signs of listening (`arriving`: the last phrase may be only started)
+    def _only_listening(self, words: list[str], arriving: bool = False) -> bool:
+        pattern = self._listening.so_far if arriving else self._listening.only
+        return pattern.fullmatch(" ".join(words)) is not None
 
     # --------------------------------------------------------------------------------
     # What Happens to the Reply
@@ -276,7 +296,6 @@ class Overlap(Cue):
         self._timer = None
 
 
-# Whether words are only signs of listening (`arriving`: the last phrase may be only started)
-def _only_listening(words: list[str], arriving: bool = False) -> bool:
-    pattern = OVERLAP_LISTENING_SO_FAR if arriving else OVERLAP_LISTENING_ONLY
-    return pattern.fullmatch(" ".join(words)) is not None
+# An utterance's words as code compares them: without case, punctuation, or Greek accents
+def _words(text: str) -> list[str]:
+    return OVERLAP_WORD.findall(matching_text(text))

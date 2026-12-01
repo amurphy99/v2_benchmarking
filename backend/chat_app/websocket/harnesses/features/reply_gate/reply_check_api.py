@@ -16,7 +16,9 @@ from typing     import TYPE_CHECKING
 from .....services.llm.structured_api import StructuredAPI
 from     .config                      import REPLY_CHECK_MAX_RETRIES, REPLY_CHECK_TEMP, REPLY_CHECK_THINKING, REPLY_CHECK_TIMEOUT_SEC
 
-if TYPE_CHECKING: from .response_models import CheckResult
+if TYPE_CHECKING:
+    from ...languages       import ChatLanguage
+    from   .response_models import CheckResult
 
 # Process-wide client shared by every chat that uses the reply check
 _reply_check_api: ReplyCheckAPI | None = None
@@ -44,12 +46,13 @@ class ReplyCheckAPI(StructuredAPI):
         )
 
     # Decide what the avatar does next, with the response built for this chat (`response_models.check_model`)
-    async def check(self, messages: list[dict[str, str]], response_model: type[CheckResult]) -> CheckResult:
+    async def check(self, messages: list[dict[str, str]], response_model: type[CheckResult], language: ChatLanguage) -> CheckResult:
         return await self._request(
             label          = "check",
             response_model = response_model,
             messages       = messages,
             temperature    = REPLY_CHECK_TEMP,
+            language       = language,
             thinking       = REPLY_CHECK_THINKING,
         )
 

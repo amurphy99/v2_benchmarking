@@ -41,6 +41,7 @@ from .csv_processing                         import to_float, fill_utterance_bou
 
 # For the post-chat analysis fields
 from chat_app.services.llm.non_chat.post_chat_analysis import post_chat_analysis
+from chat_app.websocket.harnesses.languages            import CHAT_LANGUAGES, DEFAULT_CHAT_LANGUAGE
 
 # Valid biomarker keys (matches ChatBiomarkerScore.BIOMARKER_CHOICES)
 VALID_BIOMARKER_TYPES = {k for k, _ in ChatBiomarkerScore.BIOMARKER_CHOICES}
@@ -110,8 +111,9 @@ def _resolve_post_chat_analysis(config: dict[str, object], messages: list[ChatMe
         logger.info(f"{SEED_DATA} Using cached post-chat analysis from {SD_H}{config_path}{SD_R}.{RESET}")
         return _validate_post_chat_analysis(cached, config_path)
 
+    # Run the analysis (every transcript fixture is in English)
     logger.info(f"{SEED_DATA} No cached post-chat analysis in {SD_H}{config_path}{SD_R}; running analysis.{RESET}")
-    return asyncio.run(post_chat_analysis(messages))
+    return asyncio.run(post_chat_analysis(messages, CHAT_LANGUAGES[DEFAULT_CHAT_LANGUAGE]))
 
 
 # ================================================================================

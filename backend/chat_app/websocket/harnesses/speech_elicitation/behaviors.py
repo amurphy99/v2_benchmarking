@@ -36,15 +36,33 @@ ELICITATION_SETUP_NO_CUES = {"rest": "Slightly Smiling Face", "auto": {"idle_gla
 # Holding the user's gaze as a reply starts
 ELICITATION_LOOK_BACK_MS = 1_500
 
-# The sounds the avatar makes while listening: the name a sign plays, and the words its voice says
+# The avatar's listening sounds by content language: the name a sign plays -> the words it says
 # (the last three fit only some of what a user says, so only the reply check picks them)
 ELICITATION_SOUNDS = {
-    "mm_hm"  : "Mm-hm.",
-    "yeah"   : "Yeah.",
-    "right"  : "Right.",
-    "oh_wow" : "Oh, wow.",
-    "oh_no"  : "Oh no.",
-    "really" : "Really?",
+    "en": {
+        "mm_hm"  : "Mm-hm.",
+        "yeah"   : "Yeah.",
+        "right"  : "Right.",
+        "oh_wow" : "Oh, wow.",
+        "oh_no"  : "Oh no.",
+        "really" : "Really?",
+    },
+    "de": {
+        "mm_hm"  : "Mhm.",
+        "yeah"   : "Ja.",
+        "right"  : "Genau.",
+        "oh_wow" : "Oh, wow.",
+        "oh_no"  : "Oh nein.",
+        "really" : "Wirklich?",
+    },
+    "el": {
+        "mm_hm"  : "Αχά.",
+        "yeah"   : "Ναι.",
+        "right"  : "Σωστά.",
+        "oh_wow" : "Πω πω!",
+        "oh_no"  : "Ωχ, όχι.",
+        "really" : "Αλήθεια;",
+    },
 }
 
 # The signs of listening at pauses, in turn (some silent, so the sounds don't come like a metronome)

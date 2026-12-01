@@ -21,6 +21,7 @@ from random                        import random
 from chat_app.models                                   import ChatBiomarkerScore, ChatMessage, ChatSession, Profile
 from chat_app.services.llm.non_chat.post_chat_analysis import post_chat_analysis
 from chat_app.services.db_services                     import ChatService
+from chat_app.websocket.harnesses.languages            import CHAT_LANGUAGES, DEFAULT_CHAT_LANGUAGE
 
 # Constant with list of biomarker names
 from .transcript_data.data import BIOMARKERS
@@ -66,8 +67,8 @@ def seed_analyzed_chats(profile: Profile, user: AbstractBaseUser) -> int:
                 s    = ChatBiomarkerScore.objects.create(session=session, score_type=score_type, score=round(random(), 3))
                 s.ts = ts; s.save(update_fields=["ts"])
 
-        # 4) Run post-chat analysis (same as in close_session)
-        analysis = asyncio.run(post_chat_analysis(messages))
+        # 4) Run post-chat analysis (same as in close_session; the fixtures are in English)
+        analysis = asyncio.run(post_chat_analysis(messages, CHAT_LANGUAGES[DEFAULT_CHAT_LANGUAGE]))
 
         # 5) Save all analysis fields via the same helper used by close_session
         ChatService.save_session_fields(

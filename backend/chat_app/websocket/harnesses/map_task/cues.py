@@ -35,12 +35,27 @@ if TYPE_CHECKING:
     from ..avatar  import AvatarPlan
     from  .harness import MapTaskHarness
 
-# Direction words, by the way they point on the map ("right" alone is too often "okay" to count)
+# Direction words by content language, then by the way they point (as `matching_text` leaves a turn)
+# (English "right" alone is too often "okay" to count; "rechts" and "δεξιά" mean only the side)
 MAP_TASK_SPOKEN_DIRECTIONS = {
-    "up"    : re.compile(r"\b(up|upwards?|north(wards?)?)\b",       re.IGNORECASE),
-    "down"  : re.compile(r"\b(down|downwards?|south(wards?)?)\b",   re.IGNORECASE),
-    "left"  : re.compile(r"\b(left|west(wards?)?)\b",               re.IGNORECASE),
-    "right" : re.compile(r"\b((on|to) (the|your) right|(go|going|turn|turning|head|heading|move|moving|bear|veer|curve) right|right(-hand)? side|east(wards?)?)\b", re.IGNORECASE),
+    "en": {
+        "up"    : re.compile(r"\b(up|upwards?|north(wards?)?)\b",       re.IGNORECASE),
+        "down"  : re.compile(r"\b(down|downwards?|south(wards?)?)\b",   re.IGNORECASE),
+        "left"  : re.compile(r"\b(left|west(wards?)?)\b",               re.IGNORECASE),
+        "right" : re.compile(r"\b((on|to) (the|your) right|(go|going|turn|turning|head|heading|move|moving|bear|veer|curve) right|right(-hand)? side|east(wards?)?)\b", re.IGNORECASE),
+    },
+    "de": {
+        "up"    : re.compile(r"\b(hoch|rauf|hinauf|aufwärts|nach oben|norden|nördlich|nordwärts)\b",       re.IGNORECASE),
+        "down"  : re.compile(r"\b(runter|hinunter|herunter|abwärts|nach unten|süden|südlich|südwärts)\b", re.IGNORECASE),
+        "left"  : re.compile(r"\b(links|westen|westlich|westwärts)\b",                                    re.IGNORECASE),
+        "right" : re.compile(r"\b(rechts|osten|östlich|ostwärts)\b",                                      re.IGNORECASE),
+    },
+    "el": {
+        "up"    : re.compile(r"\b(πανω|επανω|βορεια|βορρα)\b", re.IGNORECASE),
+        "down"  : re.compile(r"\b(κατω|νοτια|νοτο)\b",         re.IGNORECASE),
+        "left"  : re.compile(r"\b(αριστερα|δυτικα)\b",         re.IGNORECASE),
+        "right" : re.compile(r"\b(δεξια|ανατολικα)\b",         re.IGNORECASE),
+    },
 }
 
 
@@ -60,14 +75,14 @@ class LandmarkGlance(KeywordCue):
     # Listen for every landmark name on either map, the longest first (as a turn is read)
     def __init__(self, harness: MapTaskHarness) -> None:
         super().__init__(harness)
-        self.PATTERNS   = {"landmark": lexicon_pattern(harness.task_map)}
+        self.PATTERNS   = {"landmark": lexicon_pattern(harness.task_map, harness.language.content)}
         self._landmarks = names_on_map(harness.task_map)  # The avatar's landmark for each of its names
         self._looks     = 0                               # Looks so far (in each plan's id)
 
     # Glance at the named landmark, or search for it when the avatar's map doesn't have it
     def on_match(self, name: str, match: re.Match[str]) -> None:
         self._looks += 1
-        landmark = self._landmarks.get(match.group(1).lower())
+        landmark = self._landmarks.get(match.group(1))
         plan     = search_plan(self._looks) if (landmark is None) else landmark_glance_plan(landmark, self._looks)
         _send_plan(self.harness, plan, "landmark_glance")
 
@@ -78,13 +93,13 @@ class LandmarkGlance(KeywordCue):
 # Look from the avatar's spot toward a direction as the user says it
 class DirectionGlance(KeywordCue):
     harness              : MapTaskHarness
-    PATTERNS             = MAP_TASK_SPOKEN_DIRECTIONS
     QUIET_WHILE_REPLYING = True
 
-    # Start with no looks
+    # Listen for the direction words of the chat's language, and start with no looks
     def __init__(self, harness: MapTaskHarness) -> None:
         super().__init__(harness)
-        self._looks = 0  # Looks so far (in each plan's id)
+        self.PATTERNS = MAP_TASK_SPOKEN_DIRECTIONS[harness.language.content]
+        self._looks   = 0  # Looks so far (in each plan's id)
 
     # Look toward the direction just said, from where the avatar is now
     def on_match(self, name: str, match: re.Match[str]) -> None:

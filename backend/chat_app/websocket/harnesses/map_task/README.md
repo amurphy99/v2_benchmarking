@@ -210,9 +210,45 @@ of the paper. Up is a smaller `y`. This is the frame avatar gaze plans use
 right, on wide and tall maps alike.
 
 Names are matched as whole words, ignoring case, longest first ("rope bridge" before
-"bridge"). A plural `s` or `es` is matched without listing it. Every name on either map is
-listened for: a name only the participant's map has (a landmark the avatar lacks, or one it
-calls something else) is what makes a turn a mismatch.
+"bridge"). In English a plural `s` or `es` is matched without listing it. Every name on
+either map is listened for: a name only the participant's map has (a landmark the avatar
+lacks, or one it calls something else) is what makes a turn a mismatch.
+
+**Translations.** A chat runs in English, German, or Greek (the harnesses README,
+"Languages"), with both maps named in that language. The files in `maps/` are the English
+ones. Each has a second, text-only file per translation, `maps/de/<variant>.json` and
+`maps/el/<variant>.json`, which names every landmark by its id and changes nothing else, so
+a translation can never move a landmark:
+
+```json
+{
+    "description": "German names for demo.json.",
+    "landmarks": {
+        "bridge" : {"label": "Brücke",      "acc": "die Brücke",      "dat": "der Brücke",       "also_called": ["brücken"]},
+        "mill"   : {"label": "alte Mühle",  "acc": "die alte Mühle",  "dat": "der alten Mühle",  "also_called": ["mühle", "alten mühle"],
+                    "follower": {"label": "Windmühle", "acc": "die Windmühle", "dat": "der Windmühle"}}
+    }
+}
+```
+
+| Field | What it is |
+|---|---|
+| `landmarks.<id>` | One entry for every landmark id of the English file, and no others |
+| `label` | What the map calls it in this language, written under its picture |
+| `acc`, `dat` | Its name with its article, in the forms the avatar's own lines use (`MAP_TASK_NAME_FORMS` in `maps.py`): `acc` as the object of a sentence ("Ja, ich habe **die alte Mühle**"), and in German `dat` after a preposition of place ("unter **der alten Mühle**"). Greek gives only `acc` ("τον παλιό φάρο"), which must start with the article: "σε" is joined to it ("δίπλα **στον παλιό φάρο**") |
+| `also_called` | Optional. The other forms a speaker might say. German and Greek nouns change form, and no plural ending is added by rule, so list them: a head noun ("mühle"), a plural ("brücken"), a case ending ("alten mühle"; "βράχο", "βράχου"), a synonym |
+| `follower` | The avatar's own name for it (`label`, its forms, and optionally `also_called`). Needed exactly when the English file's `follower` gives a `label` or `also_called`, and refused otherwise |
+
+A turn is read with the chat's own word lists: its question words and movement words
+(`understanding.py`), its direction words (`cues.py`), and what asks where a landmark is
+(`pipelines.py`). Everything is compared without case, or the accents on Greek letters. The
+avatar's drafted answers, its closing lines, and where it says it is are fixed lines of the
+chat's language (`pipelines.py`, `finish.py`). A German statement that only looks like a
+question ("dann haben Sie rechts eine Brücke") isn't read as one: a verb-first question
+counts only where a sentence starts. Greek asks and tells with the same words, and its
+recognizer writes no question mark, so "έχετε", "βλέπετε", and "υπάρχει" count as asking.
+
+The staff preview page shows the English files only.
 
 **Icons.** `map_icons.py` lists every picture name a file may use (about 160: water, land,
 plants, buildings, places, vehicles, animals, and things). The web app draws each with an icon
@@ -345,17 +381,19 @@ else is the same: the same pipelines, the same moves, and the participant's map.
 ```diff
 +map_task/
  ├── harness.py               # MapTaskHarness: sends the maps out, reads each turn, replies through its route's pipeline, proposes the move
- ├── maps.py                  # Loads and checks the map files; Landmark, TaskMap, the names to listen for, and each map as clients draw it
+ ├── maps.py                  # Loads and checks the map files and their translations; Landmark, TaskMap, the names to listen for, and each map as clients draw it
  ├── map_icons.py             # Every landmark picture name a map file may use
 +├── maps/
  │   ├── demo.json            # A made-up test map (landscape)
- │   └── hcrc_<n>.json        # HCRC Map Task Corpus maps 1-4 (portrait, CC BY 4.0)
+ │   ├── hcrc_<n>.json        # HCRC Map Task Corpus maps 1-4 (portrait, CC BY 4.0)
+ │   ├── de/<variant>.json    # Each map's landmark names in German, with the forms the avatar's lines use
+ │   └── el/<variant>.json    # The same in Greek
  ├── behaviors.py             # The avatar's setup, its map, the plan while thinking, each reply's plan, and its signs of listening
  ├── cues.py                  # LandmarkGlance, DirectionGlance, MapTaskBackchannels
  ├── geometry.py              # Directions, distances and distance bands, parts of the map, and where a move stops
- ├── finish.py                # Ending the task: at the finish, or on the user's word once the avatar says where it is
- ├── understanding.py         # Reads a turn in code: names heard, question or move, the facts, and the route
- ├── pipelines.py             # draft_and_check, single_call, assess_then_reply, and ROUTE_PIPELINES
+ ├── finish.py                # Ending the task: at the finish, or on the user's word once the avatar says where it is (its lines in each language)
+ ├── understanding.py         # Reads a turn in code with the chat's own word lists: names heard, question or move, the facts, and the route
+ ├── pipelines.py             # draft_and_check, single_call, assess_then_reply, ROUTE_PIPELINES, and the drafted answers in each language
  ├── prompts.py               # The follower instructions, each call's task, the map facts block, and its notes for the reply check
  ├── response_models.py       # Moves, each call's structured response, and the per-map schemas
  ├── map_task_api.py          # MapTaskAPI: one method per call, on the shared StructuredAPI

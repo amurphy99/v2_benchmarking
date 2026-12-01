@@ -31,6 +31,9 @@ import functools
 
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
+# From this project
+from ..languages import asks_question
+
 # What the avatar does with its card while it says a reply (`behaviors.py`)
 CardBehavior = Literal["glance_at_card", "check_card"]
 
@@ -152,7 +155,7 @@ class ClarifyingQuestion(_Response):
     # It hands the turn back, so it must be a question
     @model_validator(mode="after")
     def asks_a_question(self) -> Self:
-        if not self.message.endswith("?"): raise ValueError("the message must end with a question")
+        if not asks_question(self.message): raise ValueError("the message must end with a question")
         return self
 
 # Which of a cut-off reply's changes the user heard, by their numbers in the prompt's list

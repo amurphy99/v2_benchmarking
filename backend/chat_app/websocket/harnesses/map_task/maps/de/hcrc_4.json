@@ -1,0 +1,19 @@
+{
+    "description": "German names for hcrc_4.json (HCRC Map Task Corpus map 4).",
+    "landmarks": {
+        "cliffs"           : {"label": "Klippen",          "acc": "die Klippen",          "dat": "den Klippen",          "also_called": ["klippe", "felswand"], "follower": {"label": "Sandsteinklippen", "acc": "die Sandsteinklippen", "dat": "den Sandsteinklippen"}},
+        "forge"            : {"label": "Schmiede",         "acc": "die Schmiede",         "dat": "der Schmiede",         "also_called": ["schmied", "schmieden"]},
+        "old_pine"         : {"label": "alte Kiefer",      "acc": "die alte Kiefer",      "dat": "der alten Kiefer",     "also_called": ["kiefer", "alten kiefer", "alte pinie"]},
+        "pine_forest"      : {"label": "Kiefernwald",      "acc": "den Kiefernwald",      "dat": "dem Kiefernwald",      "also_called": ["wald", "kiefernwalds", "pinienwald"]},
+        "wheatfields"      : {"label": "Weizenfelder",     "acc": "die Weizenfelder",     "dat": "den Weizenfeldern",    "also_called": ["weizenfeld", "weizenfeldern", "kornfeld", "kornfelder"]},
+        "canal"            : {"label": "Kanal",            "acc": "den Kanal",            "dat": "dem Kanal",            "also_called": ["kanals", "kanäle"]},
+        "bakery"           : {"label": "Bäckerei",         "acc": "die Bäckerei",         "dat": "der Bäckerei",         "also_called": ["bäcker", "bäckereien"]},
+        "wheatfields_2"    : {"label": "Weizenfelder",     "acc": "die Weizenfelder",     "dat": "den Weizenfeldern",    "also_called": ["weizenfeldern"]},
+        "crane_bay"        : {"label": "Kranichbucht",     "acc": "die Kranichbucht",     "dat": "der Kranichbucht",     "also_called": ["kranich bucht"]},
+        "rocket_warehouse" : {"label": "Raketenlager",     "acc": "das Raketenlager",     "dat": "dem Raketenlager",     "also_called": ["lager", "lagerhaus", "lagerhalle", "raketenlagers"]},
+        "old_lighthouse"   : {"label": "alter Leuchtturm", "acc": "den alten Leuchtturm", "dat": "dem alten Leuchtturm", "also_called": ["leuchtturm", "alte leuchtturm", "alten leuchtturm", "leuchtturms"]},
+        "green_bay"        : {"label": "grüne Bucht",      "acc": "die grüne Bucht",      "dat": "der grünen Bucht",     "also_called": ["grünen bucht"]},
+        "forest_stream"    : {"label": "Waldbach",         "acc": "den Waldbach",         "dat": "dem Waldbach",         "also_called": ["bach", "waldbachs"]},
+        "cave"             : {"label": "Höhle",            "acc": "die Höhle",            "dat": "der Höhle",            "also_called": ["höhlen"]}
+    }
+}

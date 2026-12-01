@@ -55,6 +55,7 @@ class MapTaskAPI(StructuredAPI):
             response_model = models_for_map(tuple(reading.task_map.landmarks)).follower_turn,
             messages       = build_messages(FOLLOW_TASK, reading, history),
             temperature    = MAP_TASK_FOLLOW_TEMP,
+            language       = reading.language,
             thinking       = MAP_TASK_FOLLOW_THINKING,
         )
 
@@ -65,6 +66,7 @@ class MapTaskAPI(StructuredAPI):
             response_model = DraftCheck,
             messages       = build_messages(CHECK_TASK.format(draft=draft), reading, history),
             temperature    = MAP_TASK_CHECK_TEMP,
+            language       = reading.language,
             thinking       = MAP_TASK_CHECK_THINKING,
         )
 
@@ -75,6 +77,7 @@ class MapTaskAPI(StructuredAPI):
             response_model = models_for_map(tuple(reading.task_map.landmarks)).assessment,
             messages       = build_messages(ASSESS_TASK, reading, history),
             temperature    = MAP_TASK_ASSESS_TEMP,
+            language       = reading.language,
             thinking       = MAP_TASK_ASSESS_THINKING,
         )
 
@@ -85,6 +88,7 @@ class MapTaskAPI(StructuredAPI):
             response_model = SpokenReply,
             messages       = build_messages(REPLY_TASK.format(assessment=assessment.model_dump_json()), reading, history),
             temperature    = MAP_TASK_REPLY_TEMP,
+            language       = reading.language,
             thinking       = MAP_TASK_REPLY_THINKING,
         )
 

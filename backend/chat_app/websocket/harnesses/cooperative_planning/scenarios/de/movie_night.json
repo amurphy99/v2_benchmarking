@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of movie_night.json: planning a movie night, where the day has to fit both sides' week.",
+    "title"          : "Einen Filmabend planen",
+    "event"          : "einen Filmabend",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir diesen Filmabend zusammen planen. Wir müssen einen Film, einen Snack und einen Tag aussuchen. Haben Sie schon Ideen?",
+    "intro"          : "Heute planen wir zusammen einen Filmabend.",
+    "start_line"     : "Wir müssen einen Film, einen Snack und einen Tag aussuchen. Haben Sie schon Ideen?",
+    "closing_line"   : "Damit ist unser ganzer Filmabend geplant. Danke, dass Sie das mit mir geplant haben, das wird ein großer Spaß!",
+    "items": [
+        {"id": "movie", "label": "Film",  "also_called": ["filme", "films", "streifen"]},
+        {"id": "snack", "label": "Snack", "also_called": ["snacks", "knabberei", "etwas zu essen", "etwas zum knabbern"]},
+        {"id": "day",   "label": "Tag",   "also_called": ["abend", "wochentag", "termin"]}
+    ],
+    "participant": {
+        "brief": "Sie sind mit Ihrem Gegenüber befreundet und möchten zusammen einen Filmabend machen. Planen Sie ihn gemeinsam.",
+        "constraints": [
+            {"id": "no_scary",     "text": "Von Gruselfilmen bekommen Sie Albträume."},
+            {"id": "nut_allergy",  "text": "Sie sind allergisch gegen Nüsse."},
+            {"id": "busy_weekend", "text": "Am Freitagabend und am Samstagabend haben Sie keine Zeit."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, einen Filmabend.",
+        "constraints": [
+            {"id": "short_movie",     "text": "Bei Filmen, die länger als zwei Stunden dauern, schlafen Sie ein."},
+            {"id": "sore_tooth",      "text": "Sie haben Zahnschmerzen, also nichts Hartes oder Knuspriges."},
+            {"id": "busy_early_week", "text": "Am Montagabend und am Dienstagabend haben Sie keine Zeit."}
+        ]
+    }
+}

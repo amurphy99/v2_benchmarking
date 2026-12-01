@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of house_party.json: two friends planning a small house party around a budget, the guests, and an early night.",
+    "title"          : "Eine Hausparty planen",
+    "event"          : "eine Hausparty",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir diese Hausparty zusammen planen. Wir müssen drei Snacks oder Getränke, die Musik und eine Aktivität aussuchen. Haben Sie schon Ideen?",
+    "intro"          : "Heute planen wir zusammen eine Hausparty.",
+    "start_line"     : "Wir müssen drei Snacks oder Getränke, die Musik und eine Aktivität aussuchen. Haben Sie schon Ideen?",
+    "closing_line"   : "Damit ist die ganze Party geplant. Danke, dass Sie das mit mir geplant haben, das wird ein toller Abend!",
+    "items": [
+        {"id": "snacks",   "label": "Snacks und Getränke", "also_called": ["snacks", "getränke", "essen", "getränken"]},
+        {"id": "music",    "label": "Musik",               "also_called": ["playlist", "lieder", "songs"]},
+        {"id": "activity", "label": "Aktivität",           "also_called": ["spiel", "spiele", "aktivitäten", "programm"]}
+    ],
+    "participant": {
+        "brief": "Sie sind mit Ihrem Gegenüber befreundet, und Sie beide geben zusammen eine Hausparty in Ihrer Wohnung. Planen Sie die Party gemeinsam, mit insgesamt drei Snacks oder Getränken.",
+        "constraints": [
+            {"id": "budget",      "text": "Die ganze Party darf nicht mehr als 100 Euro kosten."},
+            {"id": "nut_allergy", "text": "Einer Ihrer Freunde hat eine Nussallergie."},
+            {"id": "small_space", "text": "Ihre Wohnung ist klein und hat weder Balkon noch Garten."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, eine Hausparty. Sie findet in der Wohnung Ihres Gegenübers statt. Einigen Sie sich bei den Snacks und Getränken auf insgesamt drei, als eine gemeinsame Wahl.",
+        "constraints": [
+            {"id": "non_drinkers",  "text": "Einige Ihrer Freunde trinken keinen Alkohol."},
+            {"id": "early_work",    "text": "Sie müssen am nächsten Morgen früh arbeiten, deshalb muss die Party um 22 Uhr zu Ende sein."},
+            {"id": "no_loud_music", "text": "Sie mögen keine laute Musik."}
+        ]
+    }
+}

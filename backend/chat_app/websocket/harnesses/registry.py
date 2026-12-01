@@ -7,18 +7,27 @@ A client picks the chat type with the optional `chat_type` query parameter, and
 within it a cue set (`condition`) and task content (`variant`). Anything left out
 takes its default; a name the chat type doesn't have refuses the connection.
 
+The chat's language is not the client's to pick: it is the participant's profile
+language when the chat type has it, and US English otherwise (a specified
+fallback, logged once; `harnesses/README.md`, "Languages").
+
 """
 from __future__ import annotations
 from typing     import TYPE_CHECKING
 
+import logging
+logger = logging.getLogger(__name__)
+
 # From this project
-from .active_listening.harness     import ActiveListeningHarness
-from .activity.harness             import ActivityHarness
-from .base                         import ChatHarness
-from .cooperative_planning.harness import CooperativePlanningHarness
-from .map_task.harness             import MapTaskHarness
-from .speech_elicitation.harness   import SpeechElicitationHarness
-from .unguided.harness             import UnguidedHarness
+from ...services.logging_utils       import RESET, CC_MAIN, CC_H, CC_R
+from   .active_listening.harness     import ActiveListeningHarness
+from   .activity.harness             import ActivityHarness
+from   .base                         import ChatHarness
+from   .cooperative_planning.harness import CooperativePlanningHarness
+from   .languages                    import chat_language
+from   .map_task.harness             import MapTaskHarness
+from   .speech_elicitation.harness   import SpeechElicitationHarness
+from   .unguided.harness             import UnguidedHarness
 
 if TYPE_CHECKING: from ..consumers.consumers import ChatConsumer
 
@@ -44,12 +53,13 @@ class ChatTypeRejected(ValueError):
 # --------------------------------------------------------------------------------
 # Build the Harness
 # --------------------------------------------------------------------------------
-# Build the harness for a client's requested chat type, condition, and variant
+# Build the harness for a client's chat type, condition, and variant, in the participant's language
 def build_harness(
-    consumer  : ChatConsumer,  # Connection the harness will serve
-    chat_type : str | None,    # Requested `chat_type` (None for the default chat type)
-    condition : str | None,    # Requested `condition` (None for the chat type's default)
-    variant   : str | None,    # Requested `variant` (None for the chat type's default)
+    consumer         : ChatConsumer,  # Connection the harness will serve
+    chat_type        : str | None,    # Requested `chat_type` (None for the default chat type)
+    condition        : str | None,    # Requested `condition` (None for the chat type's default)
+    variant          : str | None,    # Requested `variant` (None for the chat type's default)
+    profile_language : str,           # The participant's `Profile.language`
 ) -> ChatHarness:
     harness_class = CHAT_TYPES.get(chat_type or DEFAULT_CHAT_TYPE)
     if harness_class is None: raise ChatTypeRejected(f"unknown chat_type {chat_type!r}")
@@ -59,7 +69,12 @@ def build_harness(
     chosen_variant   = _choose(variant,   harness_class.VARIANTS  )
     if chosen_condition is None: raise ChatTypeRejected(f"chat_type {harness_class.NAME!r} has no condition {condition!r}")
     if chosen_variant   is None: raise ChatTypeRejected(f"chat_type {harness_class.NAME!r} has no variant {variant!r}")
-    return harness_class(consumer, condition=chosen_condition, variant=chosen_variant)
+
+    # The chat runs in the profile's language when the chat type has it, and in US English otherwise
+    language = chat_language(profile_language, harness_class.LANGUAGES)
+    if language.code != profile_language:
+        logger.info(f"{CC_MAIN} Chat type {CC_H}{harness_class.NAME}{CC_R} has no {CC_H}{profile_language}{CC_R}, so this chat runs in {CC_H}{language.code}{CC_R}.{RESET}")
+    return harness_class(consumer, condition=chosen_condition, variant=chosen_variant, language=language)
 
 # The requested option, else the chat type's default (None for a name it doesn't have)
 def _choose(requested: str | None, options: tuple[str, ...]) -> str | None:

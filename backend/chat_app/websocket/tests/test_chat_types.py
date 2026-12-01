@@ -22,8 +22,9 @@ from django.contrib.auth import get_user_model
 from django.test         import TransactionTestCase
 
 # From this project
-from chat_app.models                               import ChatSession
+from chat_app.models                               import Account, ChatSession, Profile
 from chat_app.websocket.harnesses.base             import ChatHarness, MoodPublisher, ResponseOutcome, ResponseTrigger, TurnAttempt
+from chat_app.websocket.harnesses.languages        import CHAT_LANGUAGES
 from chat_app.websocket.harnesses.registry         import CHAT_TYPES, ChatTypeRejected, build_harness
 from chat_app.websocket.harnesses.unguided.harness import UnguidedHarness
 from chat_app.websocket.harnesses.unguided.intents import MSG_END_CANCEL, MSG_END_CONFIRM, MSG_END_GOODBYE, MSG_PAUSE
@@ -33,6 +34,10 @@ from chat_app.websocket.services.chat_state        import StagedUtteranceBuffer
 
 # Long enough for a refused connection to report its close code
 CONNECT_TIMEOUT_SEC = 5
+
+# The language the chats here run in, as a row and as the profile's tag that picks it
+ENGLISH     = CHAT_LANGUAGES["en-US"]
+ENGLISH_TAG = ENGLISH.code
 
 
 # One reply attempt for a single staged user turn
@@ -61,30 +66,30 @@ class ChatTypeSelectionTests(unittest.TestCase):
     """
     # A client that sends no chat type gets the unguided chat, with no condition or variant
     def test_no_chat_type_selects_the_unguided_chat(self) -> None:
-        harness = build_harness(SimpleNamespace(), None, None, None)
+        harness = build_harness(SimpleNamespace(), None, None, None, ENGLISH_TAG)
         self.assertIsInstance(harness, UnguidedHarness)
         self.assertEqual((harness.condition, harness.variant), ("", ""))
 
     # Every registered name builds its own harness
     def test_each_chat_type_name_builds_its_harness(self) -> None:
         for name, harness_class in CHAT_TYPES.items():
-            self.assertIsInstance(build_harness(SimpleNamespace(), name, None, None), harness_class)
+            self.assertIsInstance(build_harness(SimpleNamespace(), name, None, None, ENGLISH_TAG), harness_class)
 
     # A chat type this backend doesn't have is refused
     def test_unknown_chat_type_is_refused(self) -> None:
-        with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "nope", None, None)
+        with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "nope", None, None, ENGLISH_TAG)
 
     # A condition or variant is refused for a chat type that takes none
     def test_options_are_refused_for_a_chat_type_without_them(self) -> None:
-        with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "unguided", "cues", None)
-        with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "unguided", None, "map_1")
+        with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "unguided", "cues", None, ENGLISH_TAG)
+        with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "unguided", None, "map_1", ENGLISH_TAG)
 
     # An option left out takes the chat type's first one; a name not on its list is refused
     def test_options_default_to_the_first_and_must_be_on_the_list(self) -> None:
         with patch.dict(CHAT_TYPES, {FixtureHarness.NAME: FixtureHarness}):
-            default  = build_harness(SimpleNamespace(), "fixture", None,       None   )
-            explicit = build_harness(SimpleNamespace(), "fixture", "baseline", "map_2")
-            with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "fixture", "louder", None)
+            default  = build_harness(SimpleNamespace(), "fixture", None,       None,    ENGLISH_TAG)
+            explicit = build_harness(SimpleNamespace(), "fixture", "baseline", "map_2", ENGLISH_TAG)
+            with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "fixture", "louder", None, ENGLISH_TAG)
 
         self.assertEqual((default .condition, default .variant), ("cues",     "map_1"))
         self.assertEqual((explicit.condition, explicit.variant), ("baseline", "map_2"))
@@ -95,9 +100,10 @@ class ChatTypeSelectionTests(unittest.TestCase):
 # --------------------------------------------------------------------------------
 # An unknown chat type or setup closes the socket before it is accepted or a session exists
 class ChatTypeRefusalTests(TransactionTestCase):
-    # A participant whose connection gets as far as the chat-type check
+    # A participant whose connection reaches the chat-type check (the profile's language is read first)
     def setUp(self) -> None:
         self.user = get_user_model().objects.create_user(username="chat_type_refused")
+        Profile.objects.create(account=Account.objects.create(user=self.user, role="patient"))
 
     # Connect with these choices (filled in as the middleware would); return (accepted, close code)
     async def _connect(self, chat_type: str | None, avatar: str, subtitles: str) -> tuple[bool, object]:
@@ -129,7 +135,7 @@ class UnguidedIntentTests(unittest.IsolatedAsyncioTestCase):
     """
     # A fresh harness in its starting state
     def setUp(self) -> None:
-        self.harness = UnguidedHarness(SimpleNamespace(), condition="", variant="")
+        self.harness = UnguidedHarness(SimpleNamespace(), condition="", variant="", language=ENGLISH)
 
     # An end request asks for confirmation, but enters that state only once its reply is saved
     async def test_end_request_asks_to_confirm_and_waits_for_the_save(self) -> None:
@@ -204,7 +210,7 @@ class ReplyEffectTests(unittest.IsolatedAsyncioTestCase):
             _stt_progress_revision = 0,
             _response_lock         = asyncio.Lock(),
         )
-        consumer.harness = UnguidedHarness(consumer, condition="", variant="")
+        consumer.harness = UnguidedHarness(consumer, condition="", variant="", language=ENGLISH)
         consumer._staged_utterances.append(text=text, words=None, timestamp=0.0)
         return consumer
 

@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of flight_rebooking.json: an airline agent holds the three flights, and the traveler holds the reasons two of them won't do.",
+    "title"          : "Einen neuen Flug bekommen",
+    "event"          : "einen neuen Flug für einen Reisenden, dessen Flug gestrichen wurde",
+    "opening_line"   : "Guten Tag, es tut mir sehr leid, dass Ihr Flug gestrichen wurde. Lassen Sie uns einen neuen Flug für Sie finden.",
+    "intro"          : "Heute spiele ich eine Person am Schalter einer Fluggesellschaft, und Sie sind auf Reisen, und Ihr Flug wurde gerade gestrichen.",
+    "start_line"     : "Guten Tag, es tut mir sehr leid, dass Ihr Flug gestrichen wurde. Lassen Sie uns einen neuen Flug für Sie finden.",
+    "closing_line"   : "Damit ist alles erledigt. Vielen Dank für Ihre Geduld, und guten Flug!",
+    "items": [
+        {"id": "flight",  "label": "Neuer Flug",          "also_called": ["flug", "neuen flug", "flüge", "verbindung"]},
+        {"id": "seat",    "label": "Sitzplatz",           "also_called": ["platz", "sitz", "sitzplätze"]},
+        {"id": "tonight", "label": "Übernachtung heute",  "also_called": ["heute nacht", "übernachtung", "hotel", "unterkunft"]}
+    ],
+    "participant": {
+        "brief": "Ihr Flug wurde gestrichen, und Sie stehen am Schalter der Fluggesellschaft. Sie fliegen zur Hochzeit Ihrer Schwester und würden gern noch heute Abend abreisen, wenn es geht. Sprechen Sie mit der Person am Schalter und lassen Sie sich umbuchen.",
+        "constraints": [
+            {"id": "wedding",  "text": "Die Hochzeit beginnt morgen um 14 Uhr, eine Autostunde von dem Flughafen entfernt, an dem Sie landen."},
+            {"id": "real_bed", "text": "Sie können im Sitzen nicht schlafen, ein Nachtflug kommt also nicht in Frage."},
+            {"id": "aisle",    "text": "Sie sind groß und hätten deshalb viel lieber einen Platz am Gang."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie arbeiten am Schalter einer Fluggesellschaft. Ihr Gegenüber ist auf Reisen, und der Flug wurde gestrichen. Auf drei Flügen sind Plätze frei: heute Abend um 22 Uhr, mit einem Zwischenstopp über Nacht, Landung um 8 Uhr; morgen früh um 7 Uhr, direkt, Landung um 10 Uhr; und morgen um 12 Uhr mittags, direkt, Landung um 15 Uhr. Die Fluggesellschaft möchte zuerst den Flug um 12 Uhr füllen. Bieten Sie also diesen zuerst an, und einen anderen erst, wenn Ihr Gegenüber Ihnen einen Grund nennt.",
+        "constraints": [
+            {"id": "exit_row",  "text": "Auf dem Flug um 7 Uhr ist der einzige freie Gangplatz in der Reihe am Notausgang, wo ein Fluggast bereit sein muss, im Notfall zu helfen."},
+            {"id": "voucher",   "text": "Sie können für heute Nacht ein kostenloses Hotelzimmer vergeben, aber nur an Fluggäste, die morgen fliegen."},
+            {"id": "far_hotel", "text": "Das Flughafenhotel ist ausgebucht, deshalb liegt das kostenlose Zimmer zwanzig Minuten entfernt, mit einem Shuttle zurück um 5 Uhr morgens."}
+        ]
+    }
+}

@@ -5,9 +5,10 @@ The intro's lines every chat type shares, and the prompt for reading an answer.
 
 A chat type's own lines (what the task is, how it works, and the task's first
 line) come in its `IntroScript`; these fixed lines join them, so every
-participant hears the same words. The reading gets the task's description and
-rules, where the intro is, and the conversation so far, which holds only the
-intro's own exchanges.
+participant hears the same words in their language (each line is kept per
+content language, `harnesses/languages.py`). The reading gets the task's
+description and rules, where the intro is, and the conversation so far, which
+holds only the intro's own exchanges.
 
 """
 from __future__ import annotations
@@ -15,13 +16,37 @@ from typing     import TYPE_CHECKING
 
 if TYPE_CHECKING: from .flow import IntroScript, IntroStage
 
-# The fixed lines around a chat type's own
-INTRO_HELLO     = "Hi!"
-INTRO_QUESTION  = "Have you done one of these before?"
-INTRO_READY     = "Ready to start?"
-INTRO_BEGIN     = "Great, let's begin!"
-INTRO_WAIT      = "No problem. Just tell me when you're ready."
-INTRO_SAY_AGAIN = "Sorry, could you say that again?"
+# The fixed lines around a chat type's own, by content language (German and Greek are formal)
+INTRO_HELLO = {
+    "en" : "Hi!",
+    "de" : "Hallo!",
+    "el" : "Γεια σας!",
+}
+INTRO_QUESTION = {
+    "en" : "Have you done one of these before?",
+    "de" : "Haben Sie so etwas schon einmal gemacht?",
+    "el" : "Το έχετε ξανακάνει αυτό;",
+}
+INTRO_READY = {
+    "en" : "Ready to start?",
+    "de" : "Sind Sie bereit?",
+    "el" : "Να ξεκινήσουμε;",
+}
+INTRO_BEGIN = {
+    "en" : "Great, let's begin!",
+    "de" : "Prima, fangen wir an!",
+    "el" : "Ωραία, ας ξεκινήσουμε!",
+}
+INTRO_WAIT = {
+    "en" : "No problem. Just tell me when you're ready.",
+    "de" : "Kein Problem. Sagen Sie mir einfach Bescheid, wenn Sie bereit sind.",
+    "el" : "Κανένα πρόβλημα. Πείτε μου όταν θέλετε να ξεκινήσουμε.",
+}
+INTRO_SAY_AGAIN = {
+    "en" : "Sorry, could you say that again?",
+    "de" : "Entschuldigung, könnten Sie das bitte noch einmal sagen?",
+    "el" : "Συγγνώμη, μπορείτε να το επαναλάβετε;",
+}
 
 # Where the intro is, in the reading's words (the stages that wait for an answer)
 INTRO_WHERE = {

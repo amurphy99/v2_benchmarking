@@ -34,6 +34,15 @@ the endpoint to skip the model's thinking (`thinking=False`). Every chat type's 
 (`active_listening`, `map_task`, `cooperative_planning`, `speech_elicitation`) and the reply
 check's (`harnesses/features/reply_gate/`) subclass it.
 
+Every prompt is written in English, and a chat runs in one language
+(`websocket/harnesses/README.md`, "Languages"), so each call is told which. `StructuredAPI._request`
+takes the chat's language, and for a chat that isn't in English adds that language's rules to the
+end of the call's instructions, inside its one system message. `non_chat/post_chat_analysis.py`
+takes it too: `ChatService.close_session` passes the language the session's run recorded (US
+English for a chat without a run), and a German or Greek chat has each of the analysis's three
+calls name that language. The analysis still writes in English, and quotes the user's words as
+they were said.
+
 Both `StructuredAPI._request` and `get_LLM_response` time each call, retries included, under
 its label (`services/step_timing.py`). Inside a reply attempt the call becomes a step of that
 reply's timing (`websocket/services/reply_timing.py`); outside one, nothing is kept.

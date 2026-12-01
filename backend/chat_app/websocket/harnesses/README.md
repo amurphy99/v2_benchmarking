@@ -93,6 +93,7 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
 ```diff
 +harnesses/
  ├── base.py                      # ChatHarness, Cue, the turn events, TurnAttempt, ResponseOutcome
+ ├── languages.py                 # The languages a chat can run in: each one's recognizer, voice, and LLM rules, and how code compares text
  ├── cues.py                      # Shared cues: KeywordCue and SilenceWatcher to build on, and BackToListening as is
  ├── registry.py                  # chat_type names -> harnesses, the default, and the condition/variant checks
  ├── avatar.py                    # The robot mood vocabulary (ResponseMood), the mood, setup, and plan frames, a setup's sounds, and the shared listening plan
@@ -132,15 +133,15 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
  │
 +├── map_task/                    # The avatar as instruction follower (see its README)
  │   ├── harness.py               # Sends both maps out, reads each turn, replies through its route's pipeline, and moves the avatar
- │   ├── maps/                    # One map file per variant (both maps, drawn from data)
+ │   ├── maps/                    # One map file per variant (both maps, drawn from data); `de/` and `el/` hold each map's names
  │   ├── behaviors.py             # The avatar's setup, its map, each reply's plan, and its signs of listening
  │   ├── cues.py                  # LandmarkGlance, DirectionGlance, MapTaskBackchannels
  │   └── ...
  │
 +├── cooperative_planning/        # Working out a plan together, each side with a brief and private constraints
  │   ├── harness.py               # Opens the chat, answers each turn through the chosen pipeline, and keeps the card current
- │   ├── scenarios.py             # Loads and checks the scenario files (the format is in its docstring)
-+│   ├── scenarios/
+ │   ├── scenarios.py             # Loads and checks the scenario files and their translations (the format is in its docstring)
++│   ├── scenarios/                # The English files; `de/` and `el/` hold a translation of each, under the same name
  │   │   ├── dinner_party.json    # A made-up test scenario: a starter, a main course, and a dessert
  │   │   ├── day_trip.json        # A destination, transportation, and lunch, when neither side can drive
  │   │   ├── birthday_party.json  # A place, an activity, and a gift for a friend both sides know
@@ -175,6 +176,78 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
 <br>
 
 <!-- -------------------------------------------------------------------------------- -->
+<!-- Languages                                                                        -->
+<!-- -------------------------------------------------------------------------------- -->
+## Languages
+
+A chat runs in one language from start to finish: its speech recognition, every LLM call,
+the lines the avatar says from code, and its voice. The client doesn't pick it. It is the
+participant's `Profile.language` (set on the admin Participants page) when the chat type has
+that language, and US English otherwise (`registry.build_harness`; a specified fallback,
+logged once). A task chat's `ChatRun.language` records the language the chat ran in, so a
+profile set to a language its chat type lacks records `en-US`.
+
+| Language | Chat types that run in it | Speech recognition | Voice |
+|---|---|---|---|
+| `en-US`, `en-GB` | All of them | Speech-to-Text v2, `chirp_2` | `en-US-Chirp3-HD-Algenib`, `en-GB-Chirp3-HD-Algenib` |
+| `de-DE` | `speech_elicitation`, `cooperative_planning`, `map_task` | Speech-to-Text v2, `chirp_2` | `de-DE-Chirp3-HD-Algenib` |
+| `el-GR` | The same three | Speech-to-Text v1, `default` (it writes no punctuation) | `el-GR-Chirp3-HD-Algenib` |
+
+`languages.py` has one row per language (`CHAT_LANGUAGES`), and everything else follows from
+the row a chat is built with (`ChatHarness.language`, and `ChatConsumer.language`):
+
+- **Speech recognition and the voice** (`websocket/services/speech/README.md`). One named
+  voice, `TTS_PERSONA`, speaks every language, so the avatar sounds like one speaker in all
+  of them. The name is a placeholder until the study picks its voice.
+- **LLM calls.** Every prompt stays in English. `StructuredAPI._request` takes the chat's
+  language, and for German or Greek adds that language's rules to the end of the call's
+  instructions: the user speaks it, everything they will hear or read is written in it and
+  addresses them formally (Sie, εσείς), and every other field stays in English. So a chat
+  type's calls read and answer in the chat's language with no prompt of their own for it.
+- **Biomarkers** are skipped for a chat that isn't in English, whatever the profile's switch
+  says: their models were trained on English (`ChatLanguage.biomarkers`; logged as the chat
+  connects).
+
+What stays in English for every chat: the prompts, the admin pages, the site's own pages, and
+what the post-chat analysis writes. The analysis is given the language the chat ran in
+(`ChatService.get_session_language`: its run's), and for German or Greek each of its calls is
+told so. It still writes its summary, topics, and reasons in English, and quotes the user's
+words as they were said (`services/llm/non_chat/post_chat_analysis.py`).
+
+**Translated lines and word lists.** English in either spelling shares one translation, so
+content is kept per *content language* (`ChatLanguage.content`: `en`, `de`, or `el`):
+
+| What | Where each language's version is |
+|---|---|
+| A line the avatar says from code (a fallback line, the intro's lines, the read-back, a listening sound) | A dict beside the code that says it, keyed by content language (`MSG_SAY_AGAIN["de"]`) |
+| A word list code reads the user's speech with (listening words, the Map Task's question, movement, and direction words) | The same, as patterns or phrases per content language |
+| A planning scenario | A whole translated copy, `cooperative_planning/scenarios/<de\|el>/<variant>.json` |
+| A map | Its landmarks' names only, `map_task/maps/<de\|el>/<variant>.json` (the Map Task README has the format) |
+| A speech elicitation topic | Its opening per content language in `topics.py` (the angles stay English: only the prompt reads them) |
+
+Every translated file is loaded and checked as the backend starts, like the English ones: a
+scenario's ids, and a map's landmark ids, must match its English file exactly. German and
+Greek content addresses the user formally, and names of people and places are ones a speaker
+of that language would say.
+
+Code compares the user's words with a word list through `languages.matching_text`, which
+drops case and the accents on Greek letters (Greek writes a word with one accent, two, or
+none by where it falls in a sentence; German umlauts stay, since they tell words apart).
+German and Greek nouns change form, so their files list each form a speaker might say
+(`also_called`) rather than relying on a plural ending. A reply that must end as a question
+is checked with `languages.asks_question`, since Greek writes its question mark as ";".
+
+**Adding a language to a chat type.** Add its row to `CHAT_LANGUAGES` if it is new, give every
+dict and file above an entry for its content language, and add its tag to the chat type's
+`LANGUAGES`. `tests/test_chat_languages.py` fails for any table or file that is missing one.
+
+NOTE: The German and Greek translations were written alongside the code, not by a native
+      speaker. Have one review them (the fixed lines, the task files, and a sample of LLM
+      replies) before a study uses them.
+
+<br>
+
+<!-- -------------------------------------------------------------------------------- -->
 <!-- The Harness Contract                                                             -->
 <!-- -------------------------------------------------------------------------------- -->
 ## The harness contract
@@ -185,6 +258,7 @@ A harness subclasses `ChatHarness` (`base.py`):
 |---|---|
 | `NAME` | The `chat_type` value, saved on the session |
 | `CONDITIONS`, `VARIANTS` | The names a client may send. The first is the default; `()` means none |
+| `LANGUAGES`, `language` | The languages the chat type runs in, by their tags, and the one this chat runs in (Languages, below) |
 | `state` | The chat type's dialogue state. The class value is where every chat starts |
 | `cues` | This connection's cues, built in the subclass's `__init__` from its condition |
 | `features` | The shared features this chat type uses, by name (`{}` for none); the `set_feature` command switches each one's `on` (Shared features, below) |
@@ -405,8 +479,9 @@ reply's timing records which were on.
 **Signs of listening.** `Backchannels` is a `SilenceWatcher` that gives a sign (a
 nod or a tilt of the head, often with a short sound in the avatar's own voice)
 when the user pauses partway through an utterance of a few words, at most one
-every few seconds. A chat type subclasses it with its `SOUNDS`, which its setup
-carries in either condition (`sounds()`, so the signs can be switched on partway
+every few seconds. A chat type subclasses it with its `SOUNDS` (the same names in
+each language it runs in, with that language's words), which its setup carries in
+either condition (`sounds()`, so the signs can be switched on partway
 through), its `SIGNS`, which take turns, and the `GESTURES` the reply check may
 pair with a sound. `map_task` and `cooperative_planning` keep theirs
 neutral (nods, a tilt, and "mm-hm", with no smile), since "yeah", "right", or a
@@ -482,7 +557,7 @@ weighs what they say over it, word by word as the interims arrive:
 
 The counts, the quiet, and the listening words are in `overlap/config.py`
 (`OVERLAP_PAUSE_WORDS`, `OVERLAP_CLAIM_WORDS`, `OVERLAP_YIELD_SEC`,
-`OVERLAP_LISTENING_PHRASES`). Words are counted within one utterance, and going on
+`OVERLAP_LISTENING_PHRASES`, which has each language's own: "ja", "genau"; "ναι", "σωστά"). Words are counted within one utterance, and going on
 doesn't reset the count, so a reply that went on too early is paused again by the next
 word. A listening phrase that is still arriving ("oh I", on its way to "oh I see") counts
 as listening until a word breaks it, so "yeah I think" pauses the avatar at its third word. The avatar's turn starts when its voice is heard (the client's `started`
@@ -621,6 +696,7 @@ history (below) stays private to staff and linked caregivers.
 4. Add it to `CHAT_TYPES` in `registry.py`.
 5. Add its name to `CLIENT_PROTOCOL.md` §1 and to the table above.
 6. Add its modes, with its variants, to `frontend/src/pages/chat/chatModes.ts`, so the chat page can open it.
+7. It runs in English until it lists more in `LANGUAGES` (Languages, above, says what each language needs).
 
 <br>
 

@@ -25,6 +25,7 @@ from chat_app.websocket.consumers.processing.messages import commit_backchannel
 from chat_app.websocket.consumers.processing.playback import handle_playback_event
 from chat_app.websocket.consumers.processing.speech   import handle_interim
 from chat_app.websocket.harnesses.base                import ChatHarness, CutOffReply, ResponseOutcome, TurnAttempt
+from chat_app.websocket.harnesses.languages           import CHAT_LANGUAGES
 from chat_app.websocket.services.chatHelpers          import ChatHandler
 from chat_app.websocket.services.reply_cut_off        import CUT_OFF_NOTE, CUT_OFF_UNHEARD_NOTE, CutOffNote, SentReply
 from chat_app.websocket.services.reply_cut_off        import clear_cut_off_note, context_for_attempt, expect_cut_off, record_cut_off, settle_cut_off, track_sent_reply
@@ -77,7 +78,7 @@ class RecordingHarness(ChatHarness):
 
     # Start in the state the cut-off reply left, undoing it on a cut-off only when asked to
     def __init__(self, consumer: SimpleNamespace, *, undo: bool) -> None:
-        super().__init__(consumer, condition="", variant="")
+        super().__init__(consumer, condition="", variant="", language=CHAT_LANGUAGES["en-US"])
         self.undo   = undo
         self.state  = "after the reply"
         self.events : list[tuple] = []
@@ -374,7 +375,7 @@ class PipelineCutOffTests(PipelineTestCase):
         speaking = asyncio.Event()
 
         # Synthesize one piece, send some of it (or none), and keep "streaming" until cancelled
-        async def slow_tts(text: str, send: Callable, response_id: int, on_first_audio: Callable, on_piece: Callable) -> None:
+        async def slow_tts(text: str, send: Callable, response_id: int, language: object, on_first_audio: Callable, on_piece: Callable) -> None:
             on_piece(text, voice(1_000), SAMPLE_RATE, 1, 16)
             if send_audio: await send("a chunk of audio")
             speaking.set()

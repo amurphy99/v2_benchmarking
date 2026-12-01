@@ -35,6 +35,10 @@ sent and the avatar only idles.
 A reply call that fails every attempt gets a scripted line that asks the user to
 say more.
 
+The chat runs in English, German, or Greek (`harnesses/languages.py`): the
+topic's opening, the scripted line, and the listening sounds each have a
+translation, and the reply call is told the language.
+
 """
 from __future__  import annotations
 from dataclasses import dataclass, replace
@@ -62,12 +66,17 @@ if TYPE_CHECKING:
     from ...consumers.consumers                 import ChatConsumer
     from  ..base                                import CutOffReply, RevealView, SpeechRoute
     from  ..features.reply_gate.response_models import Clarify
+    from  ..languages                           import ChatLanguage
     from   .prompts                             import Directive
     from   .response_models                     import Behavior, ElicitationTurn, ReplyMove
     from   .topics                              import Topic
 
-# What the avatar says when no reply could be made (it still hands the turn back with a question)
-MSG_SAY_MORE = "Sorry, I lost my train of thought for a second. Could you tell me a little more about that?"
+# What the avatar says when no reply could be made, by content language (it still asks a question)
+MSG_SAY_MORE = {
+    "en" : "Sorry, I lost my train of thought for a second. Could you tell me a little more about that?",
+    "de" : "Entschuldigung, ich habe kurz den Faden verloren. Könnten Sie mir noch etwas mehr darüber erzählen?",
+    "el" : "Συγγνώμη, έχασα για λίγο τον ειρμό μου. Μπορείτε να μου πείτε λίγα περισσότερα γι' αυτό;",
+}
 
 # What one reply on a thread did: its move (a new angle starts the next thread instead), or `fallback` for the scripted line
 ThreadReply = Literal["follow_up", "share", "challenge", "wind_down", "fallback"]
@@ -110,6 +119,7 @@ class SpeechElicitationHarness(ChatHarness):
     NAME       = "speech_elicitation"
     CONDITIONS = ("cues", "no_cues")
     VARIANTS   = ELICITATION_VARIANTS
+    LANGUAGES  = ("en-US", "en-GB", "de-DE", "el-GR")
 
     # The avatar opens the chat itself, so the context starts empty
     CONTEXT_OPENER = None
@@ -117,10 +127,18 @@ class SpeechElicitationHarness(ChatHarness):
     # Every chat starts with the user still talking (each saved reply replaces this)
     state : ElicitationState = ElicitationState()
 
-    # Load this connection's topic, and build its cues, its reply gate, and their switches
-    def __init__(self, consumer: ChatConsumer, *, condition: str, variant: str) -> None:
-        super().__init__(consumer, condition=condition, variant=variant)
-        self.topic        = ELICITATION_TOPICS[variant]
+    # Load this connection's topic in its language, and build its cues, reply gate, and their switches
+    def __init__(
+        self,
+        consumer : ChatConsumer,  # Connection this harness serves
+        *,
+
+        condition : str,           # Cue set it runs
+        variant   : str,           # The topic it opens with
+        language  : ChatLanguage,  # Language the whole chat runs in
+    ) -> None:
+        super().__init__(consumer, condition=condition, variant=variant, language=language)
+        self.topic        = ELICITATION_TOPICS[language.content][variant]
         self.with_cues    = (condition == "cues")
         self.backchannels = ElicitationBackchannels(self)
         self.overlap      = Overlap(self)
@@ -167,10 +185,11 @@ class SpeechElicitationHarness(ChatHarness):
 
         # Answer the turn (a failed call says the scripted line, which asks them to say more)
         started = time.monotonic()
-        try: turn = await get_elicitation_api().reply(self.topic, prepare_LLM_messages(attempt.context), directive, angles)
+        try: turn = await get_elicitation_api().reply(self.topic, prepare_LLM_messages(attempt.context), directive, angles, self.language)
         except ElicitationAPIError:
             logger.exception(f"{LLM_MAIN}[Elicitation] The reply call failed; asking the user to say more.{RESET}")
-            return self._outcome(MSG_SAY_MORE, "curious", _next_state(self.state, directive, "fallback", MSG_SAY_MORE))
+            say_more = MSG_SAY_MORE[self.language.content]
+            return self._outcome(say_more, "curious", _next_state(self.state, directive, "fallback", say_more))
 
         _log_turn(turn, directive, angles, time.monotonic() - started)
         return self._outcome(turn.message, turn.behavior, _next_state(self.state, directive, turn.move, turn.message))

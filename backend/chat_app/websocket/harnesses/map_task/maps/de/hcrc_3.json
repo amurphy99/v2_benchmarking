@@ -1,0 +1,21 @@
+{
+    "description": "German names for hcrc_3.json (HCRC Map Task Corpus map 3).",
+    "landmarks": {
+        "diamond_mine"    : {"label": "Diamantenmine",    "acc": "die Diamantenmine",    "dat": "der Diamantenmine",    "also_called": ["diamantmine", "diamantenminen"]},
+        "wagon_wheel"     : {"label": "Wagenrad",         "acc": "das Wagenrad",         "dat": "dem Wagenrad",         "also_called": ["rad", "karrenrad", "wagenrads"]},
+        "rift_valley"     : {"label": "Rifttal",          "acc": "das Rifttal",          "dat": "dem Rifttal",          "also_called": ["tal", "grabenbruch", "rift tal"]},
+        "swamp"           : {"label": "Sumpf",            "acc": "den Sumpf",            "dat": "dem Sumpf",            "also_called": ["sumpfs", "sümpfe", "moor"]},
+        "stone_creek_2"   : {"label": "Steinbach",        "acc": "den Steinbach",        "dat": "dem Steinbach",        "also_called": ["steinbachs"]},
+        "rocks"           : {"label": "Felsen",           "acc": "die Felsen",           "dat": "den Felsen",           "also_called": ["fels", "felsbrocken", "steine"]},
+        "white_water"     : {"label": "Wildwasser",       "acc": "das Wildwasser",       "dat": "dem Wildwasser",       "follower": {"label": "Stromschnellen", "acc": "die Stromschnellen", "dat": "den Stromschnellen"}},
+        "outlaws_hideout" : {"label": "Banditenversteck", "acc": "das Banditenversteck", "dat": "dem Banditenversteck", "also_called": ["versteck", "räuberversteck", "banditenverstecks"]},
+        "stone_slabs"     : {"label": "Steinplatten",     "acc": "die Steinplatten",     "dat": "den Steinplatten",     "also_called": ["platten", "steinplatte"]},
+        "stone_creek"     : {"label": "Steinbach",        "acc": "den Steinbach",        "dat": "dem Steinbach",        "also_called": ["bach", "steinbachs"]},
+        "noose"           : {"label": "Schlinge",         "acc": "die Schlinge",         "dat": "der Schlinge",         "also_called": ["galgen", "galgenstrick", "strick"]},
+        "saloon_bar"      : {"label": "Saloon",           "acc": "den Saloon",           "dat": "dem Saloon",           "also_called": ["saloons", "saloon bar", "saloonbar"]},
+        "swan_pond"       : {"label": "Schwanenteich",    "acc": "den Schwanenteich",    "dat": "dem Schwanenteich",    "also_called": ["teich", "schwäne", "schwanenteichs"]},
+        "cactus"          : {"label": "Kaktus",           "acc": "den Kaktus",           "dat": "dem Kaktus",           "also_called": ["kaktee", "kakteen"]},
+        "manned_fort"     : {"label": "besetztes Fort",   "acc": "das besetzte Fort",    "dat": "dem besetzten Fort",   "also_called": ["fort", "besetzte fort", "besetzten fort", "festung"]},
+        "gold_mine"       : {"label": "Goldmine",         "acc": "die Goldmine",         "dat": "der Goldmine",         "also_called": ["goldminen"]}
+    }
+}

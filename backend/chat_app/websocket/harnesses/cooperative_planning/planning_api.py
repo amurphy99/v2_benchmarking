@@ -62,6 +62,7 @@ class PlanningAPI(StructuredAPI):
             response_model = turn.models.plan_update,
             messages       = build_messages(TRACK_TASK, turn.scenario, turn.state, turn.history, None),
             temperature    = PLANNING_TRACK_TEMP,
+            language       = turn.language,
             thinking       = PLANNING_TRACK_THINKING,
         )
 
@@ -72,6 +73,7 @@ class PlanningAPI(StructuredAPI):
             response_model = turn.models.spoken_turn,
             messages       = build_messages(REPLY_TASK, turn.scenario, state, turn.history, directive),
             temperature    = PLANNING_REPLY_TEMP,
+            language       = turn.language,
             thinking       = PLANNING_REPLY_THINKING,
         )
 
@@ -82,6 +84,7 @@ class PlanningAPI(StructuredAPI):
             response_model = turn.models.combined_turn,
             messages       = build_messages(COMBINED_TASK, turn.scenario, turn.state, turn.history, directive),
             temperature    = PLANNING_COMBINED_TEMP,
+            language       = turn.language,
             thinking       = PLANNING_COMBINED_THINKING,
         )
 
@@ -92,6 +95,7 @@ class PlanningAPI(StructuredAPI):
             response_model = turn.models.quick_reply,
             messages       = build_messages(QUICK_REPLY_TASK, turn.scenario, turn.state, turn.history, directive),
             temperature    = PLANNING_REPLY_TEMP,
+            language       = turn.language,
             thinking       = PLANNING_REPLY_THINKING,
         )
 
@@ -102,6 +106,7 @@ class PlanningAPI(StructuredAPI):
             response_model = turn.models.exchange_update,
             messages       = build_messages(TRACK_EXCHANGE_TASK, turn.scenario, turn.state, [*turn.history, {"role": "assistant", "content": reply}], None),
             temperature    = PLANNING_TRACK_TEMP,
+            language       = turn.language,
             thinking       = PLANNING_TRACK_THINKING,
         )
 
@@ -117,6 +122,7 @@ class PlanningAPI(StructuredAPI):
             response_model = ClarifyingQuestion,
             messages       = build_messages(CLARIFY_TASK.format(misheard=misheard, check_question=check_question), turn.scenario, turn.state, turn.history, None),
             temperature    = PLANNING_CLARIFY_TEMP,
+            language       = turn.language,
             thinking       = PLANNING_CLARIFY_THINKING,
         )
 
@@ -134,6 +140,7 @@ class PlanningAPI(StructuredAPI):
             response_model = heard_model(len(changes)),
             messages       = build_messages(HEARD_TASK.format(heard=heard, unsaid=unsaid, changes=numbered), turn.scenario, turn.state, turn.history, None),
             temperature    = PLANNING_HEARD_TEMP,
+            language       = turn.language,
             thinking       = PLANNING_HEARD_THINKING,
         )
 

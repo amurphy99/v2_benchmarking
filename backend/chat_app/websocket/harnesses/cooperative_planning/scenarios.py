@@ -37,6 +37,13 @@ friends starts with what they need to pick, without a second hello.
 Every id is lowercase letters, digits, and underscores, and differs from the
 others of its kind.
 
+The files in `scenarios/` are the English ones. A translation is a whole copy of
+its scenario in `scenarios/<content language>/<variant>.json` (`de/`, `el/`),
+with every text translated, the user addressed formally, and the same item and
+constraint ids in the same order. Its `also_called` lists the forms of each
+item's name a speaker of that language might say. Names of people and places in
+a scenario are ones a speaker of the language would say.
+
 """
 from __future__ import annotations
 from pathlib    import Path
@@ -44,7 +51,10 @@ from typing     import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
-# Where each variant's scenario file lives
+# From this project
+from ..languages import SOURCE_CONTENT
+
+# Where each variant's scenario file lives (a translation's sits in its content language's folder)
 PLANNING_SCENARIOS_DIR = Path(__file__).parent / "scenarios"
 
 # An id the plan, the prompts, and the cues use
@@ -114,17 +124,28 @@ class Scenario(_ScenarioPart):
     def avatar_constraint_ids(self) -> tuple[str, ...]:
         return tuple(constraint.id for constraint in self.avatar.constraints)
 
+    # Every id the plan, prompts, and cues use, in order (a translation's must match the English file's)
+    @property
+    def ids(self) -> tuple[tuple[str, ...], ...]:
+        return (self.item_ids, tuple(constraint.id for constraint in self.participant.constraints), self.avatar_constraint_ids)
+
 
 # ================================================================================
 # Load a Scenario File
 # ================================================================================
-# Read one variant's scenario file, refusing anything a chat couldn't use
-def load_scenario(variant: str) -> Scenario:
+# Read one variant's scenario file in one content language, refusing anything a chat couldn't use
+def load_scenario(variant: str, content: str) -> Scenario:
     """
-    The harness loads every variant at import, so a broken scenario file stops the
-    backend at startup, naming the file and the field at fault, instead of failing
-    partway through a session.
+    The harness loads every variant in every language at import, so a broken
+    scenario file stops the backend at startup, naming the file and the field at
+    fault, instead of failing partway through a session.
     """
-    path = PLANNING_SCENARIOS_DIR / f"{variant}.json"
-    try:                             return Scenario.model_validate_json(path.read_text(encoding="utf-8"))
+    folder = PLANNING_SCENARIOS_DIR if (content == SOURCE_CONTENT) else (PLANNING_SCENARIOS_DIR / content)
+    path   = folder / f"{variant}.json"
+    try:                             scenario = Scenario.model_validate_json(path.read_text(encoding="utf-8"))
     except ValidationError as error: raise ValueError(f"{path.name}: {error}") from error
+
+    # A translation plans the same items under the same constraints (the plan goes by their ids)
+    if (content != SOURCE_CONTENT) and (scenario.ids != load_scenario(variant, SOURCE_CONTENT).ids):
+        raise ValueError(f"{content}/{path.name}: its item and constraint ids must match the English file's, in the same order")
+    return scenario

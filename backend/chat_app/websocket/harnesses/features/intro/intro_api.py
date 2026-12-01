@@ -14,13 +14,15 @@ NOTE: In instructor's JSON_SCHEMA mode the model never sees the field
 
 """
 from __future__ import annotations
-from typing     import Literal, Self
+from typing     import Literal, Self, TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # From this project
 from .....services.llm.structured_api import StructuredAPI
 from     .config                      import INTRO_MAX_RETRIES, INTRO_RETRY_DELAY_SEC, INTRO_TEMP, INTRO_THINKING, INTRO_TIMEOUT_SEC
+
+if TYPE_CHECKING: from ...languages import ChatLanguage
 
 # What comes next: begin the task, explain it, answer a question, wait, or let the task answer it
 IntroStep = Literal["start", "explain", "answer", "wait", "task"]
@@ -63,8 +65,8 @@ class IntroAPI(StructuredAPI):
         super().__init__(timeout_sec=INTRO_TIMEOUT_SEC, max_retries=INTRO_MAX_RETRIES, retry_delay_sec=INTRO_RETRY_DELAY_SEC)
 
     # Read the user's answer (`prompts.build_intro_messages`)
-    async def read(self, messages: list[dict[str, str]]) -> IntroReading:
-        return await self._request(label="intro", response_model=IntroReading, messages=messages, temperature=INTRO_TEMP, thinking=INTRO_THINKING)
+    async def read(self, messages: list[dict[str, str]], language: ChatLanguage) -> IntroReading:
+        return await self._request(label="intro", response_model=IntroReading, messages=messages, temperature=INTRO_TEMP, language=language, thinking=INTRO_THINKING)
 
 
 # Return the shared client, building it on first use

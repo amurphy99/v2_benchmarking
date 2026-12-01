@@ -34,7 +34,9 @@ from  ...services.bg_helpers                   import fire_and_log
 from  ...services.ragChatHelpersMultiAgent     import START_SCENARIO, rag_response_fn
 from   ..base                                  import ChatContext, ChatHarness, ResponseOutcome, TurnAttempt
 
-if TYPE_CHECKING: from ...consumers.consumers import ChatConsumer
+if TYPE_CHECKING:
+    from ...consumers.consumers import ChatConsumer
+    from  ..languages           import ChatLanguage
 
 
 # ================================================================================
@@ -46,8 +48,16 @@ class ActivityHarness(ChatHarness):
     ACTIVITY_NAME = "memory_activity"
 
     # Start every connection at the activity's first scenario
-    def __init__(self, consumer: ChatConsumer, *, condition: str, variant: str) -> None:
-        super().__init__(consumer, condition=condition, variant=variant)
+    def __init__(
+        self,
+        consumer : ChatConsumer,  # Connection this harness serves
+        *,
+
+        condition : str,           # Always "" (the activity has no cue sets)
+        variant   : str,           # Always "" (the activity has no task content to pick)
+        language  : ChatLanguage,  # Language the whole chat runs in
+    ) -> None:
+        super().__init__(consumer, condition=condition, variant=variant, language=language)
         self.rag_state = {"current_scenario": START_SCENARIO}
 
     # Translate one pipeline turn into the outcome every chat type returns

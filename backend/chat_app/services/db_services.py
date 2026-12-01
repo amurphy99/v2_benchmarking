@@ -25,6 +25,7 @@ from ..models         import ChatSession, SessionAudio, ChatMessage, ReplyNowEve
 from ..api.mixins     import get_profile
 from  .               import logging_utils as lu
 from  .logging_utils  import RESET, BOLD, UNBOLD, RED
+from ..websocket.harnesses.languages import CHAT_LANGUAGES, DEFAULT_CHAT_LANGUAGE, ChatLanguage
 
 # Helpers
 from  .chat_info.topicHelpers   import get_topics
@@ -58,12 +59,13 @@ class ChatService:
         # How the client started it
         avatar    : str,          # Avatar it showed ("" when the client left it out)
         subtitles : bool | None,  # Subtitles on at the start (None when the client left it out)
+        language  : str,          # Language the chat runs in (the profile's, or US English when its chat type lacks that one)
     ) -> ChatSession:
         """
         Returns the single active ChatSession for the user or creates one if needed. A new
         session starts in debug mode when the profile's switch is on. A chat that runs a
         condition or a variant (a task chat) records them on its `ChatRun`, with its
-        starting setup and the profile's language; other chats have none. A reused session
+        starting setup and the language it runs in; other chats have none. A reused session
         keeps the setup it started with.
         """
         # The active session that ran exactly this, if there is one (only the session row is
@@ -77,8 +79,23 @@ class ChatService:
 
         # A new session, and a task chat's run with it
         session = ChatSession.objects.create(profile=profile, source=source, chat_type=chat_type, debug_mode=profile.debug_mode)
-        if task_run: ChatRun.objects.create(session=session, condition=condition, variant=variant, avatar=avatar, subtitles=subtitles, language=profile.language)
+        if task_run: ChatRun.objects.create(session=session, condition=condition, variant=variant, avatar=avatar, subtitles=subtitles, language=language)
         return session
+
+    # Load the language the participant's profile is set to, before their chat's harness is built
+    @staticmethod
+    def get_profile_language(user: User) -> str:
+        return get_profile(user).language
+
+    # Load the language a session's chat ran in, for the analysis that follows it
+    @staticmethod
+    def get_session_language(session_id: int) -> ChatLanguage:
+        """
+        Only a task chat's run records one. A chat without a run ran in US English, and so
+        did an older run holding a tag no chat runs in (it saved the profile's setting).
+        """
+        recorded = ChatRun.objects.filter(session_id=session_id).values_list("language", flat=True).first()
+        return CHAT_LANGUAGES.get(recorded, CHAT_LANGUAGES[DEFAULT_CHAT_LANGUAGE])
 
     # Load the patient's initial recording preference for a newly connected session
     @staticmethod
@@ -110,8 +127,9 @@ class ChatService:
         if not valid: return None
         logger.info(f"{RED}[DB] ChatSession {BOLD}{session.id}{UNBOLD}: valid={BOLD}{valid}{UNBOLD}, num messages={BOLD}{len(messages)}{UNBOLD}. {RESET}")
 
-        # Run a post-chat analysis to fill out the rest of the fields
-        analysis = await post_chat_analysis(messages) # summary, topics, sentiment, emotion
+        # Run a post-chat analysis in the chat's language to fill out the rest of the fields
+        language = await database_sync_to_async(ChatService.get_session_language)(session_id)
+        analysis = await post_chat_analysis(messages, language) # summary, topics, sentiment, emotion
 
         # Save analysis results to the proper database fields
         session = await database_sync_to_async(ChatService.save_session_fields)(

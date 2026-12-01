@@ -1,0 +1,19 @@
+{
+    "description": "German names for hcrc_2.json (HCRC Map Task Corpus map 2).",
+    "landmarks": {
+        "pyramid"           : {"label": "Pyramide",              "acc": "die Pyramide",              "dat": "der Pyramide",              "also_called": ["pyramiden"]},
+        "poisoned_stream"   : {"label": "vergifteter Bach",      "acc": "den vergifteten Bach",      "dat": "dem vergifteten Bach",      "also_called": ["bach", "vergiftete bach", "vergifteten bach", "giftbach"]},
+        "cobbled_street"    : {"label": "Pflasterstraße",        "acc": "die Pflasterstraße",        "dat": "der Pflasterstraße",        "also_called": ["straße", "kopfsteinpflaster", "gepflasterte straße", "gepflasterten straße"]},
+        "white_mountain"    : {"label": "weißer Berg",           "acc": "den weißen Berg",           "dat": "dem weißen Berg",           "also_called": ["weiße berg", "weißen berg"]},
+        "remote_village"    : {"label": "abgelegenes Dorf",      "acc": "das abgelegene Dorf",       "dat": "dem abgelegenen Dorf",      "also_called": ["dorf", "abgelegene dorf", "abgelegenen dorf", "dorfes"]},
+        "abandoned_truck"   : {"label": "verlassener Lastwagen", "acc": "den verlassenen Lastwagen", "dat": "dem verlassenen Lastwagen", "also_called": ["lastwagen", "verlassene lastwagen", "verlassenen lastwagen", "lkw", "laster"]},
+        "baboons"           : {"label": "Paviane",               "acc": "die Paviane",               "dat": "den Pavianen",              "also_called": ["pavian", "pavianen", "affen"]},
+        "old_temple"        : {"label": "alter Tempel",          "acc": "den alten Tempel",          "dat": "dem alten Tempel",          "also_called": ["tempel", "alte tempel", "alten tempel", "pagode"]},
+        "poisoned_stream_2" : {"label": "vergifteter Bach",      "acc": "den vergifteten Bach",      "dat": "dem vergifteten Bach",      "also_called": ["vergiftete bach", "vergifteten bach"]},
+        "footbridge"        : {"label": "Fußgängerbrücke",       "acc": "die Fußgängerbrücke",       "dat": "der Fußgängerbrücke",       "also_called": ["steg", "brücke", "fußgängerbrücken"]},
+        "crest_falls"       : {"label": "Gipfelfälle",           "acc": "die Gipfelfälle",           "dat": "den Gipfelfällen",          "also_called": ["fälle", "wasserfall", "wasserfälle", "gipfelfällen"]},
+        "lemon_grove"       : {"label": "Zitronenhain",          "acc": "den Zitronenhain",          "dat": "dem Zitronenhain",          "also_called": ["hain", "zitronenbäume", "zitronenbäumen"]},
+        "slate_mountain"    : {"label": "Schieferberg",          "acc": "den Schieferberg",          "dat": "dem Schieferberg",          "also_called": ["schieferbergs"]},
+        "banana_tree"       : {"label": "Bananenbaum",           "acc": "den Bananenbaum",           "dat": "dem Bananenbaum",           "also_called": ["banane", "bananenstaude", "bananenbaums"]}
+    }
+}

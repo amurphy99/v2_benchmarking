@@ -33,6 +33,7 @@ from ...services.bg_helpers       import fire_and_log
 from  ..avatar                    import send_avatar_plan
 from  ..cues                      import KeywordCue, SilenceWatcher
 from  ..features.backchannels.cue import Backchannels
+from  ..languages                 import matching_text
 from   .behaviors                 import PLANNING_SIGNS, PLANNING_SOUNDS, glance_plan
 from   .config                    import PLANNING_MAX_NUDGES, PLANNING_NUDGE_AFTER_SEC
 
@@ -49,11 +50,11 @@ class ItemGlance(KeywordCue):
     harness              : CooperativePlanningHarness
     QUIET_WHILE_REPLYING = True
 
-    # Listen for every name of every item ("main course", "entree"), longest first
+    # Listen for each item's every name in the chat's language ("main course", "entree"), longest first
     def __init__(self, harness: CooperativePlanningHarness) -> None:
         super().__init__(harness)
         self.PATTERNS = {
-            item.id: re.compile(r"\b(" + "|".join(re.escape(name) for name in sorted(item.names, key=len, reverse=True)) + r")\b", re.IGNORECASE)
+            item.id: re.compile(r"\b(" + "|".join(re.escape(matching_text(name)) for name in sorted(item.names, key=len, reverse=True)) + r")\b")
             for item in harness.scenario.items
         }
         self._glances = 0  # Glances so far (in each plan's id)

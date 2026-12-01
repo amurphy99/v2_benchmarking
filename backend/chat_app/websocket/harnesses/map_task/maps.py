@@ -20,6 +20,13 @@ the frame avatar plans use for gaze (`HARNESS_PROTOCOL.md` §8.2), so up is a sm
 A map is landscape (wide) or portrait (tall) paper; distances are measured in its
 real proportions, in map units where 1 is the paper's longer side (`scale`).
 
+The files in `maps/` are the English ones. A translation is a second, text-only
+file in `maps/<content language>/<variant>.json` (`de/`, `el/`): for each
+landmark id, what that language calls it, the other forms of the name a speaker
+might say, and the name with its article in each case the avatar's own lines
+use (`MAP_TASK_NAME_FORMS`). Everything else (spots, icons, the route) comes
+from the English file, so a translation can never move a landmark.
+
 """
 from __future__  import annotations
 from dataclasses import dataclass
@@ -28,7 +35,8 @@ from pathlib     import Path
 import json, re
 
 # From this project
-from .map_icons import MAP_TASK_ICONS
+from ..languages import SOURCE_CONTENT
+from  .map_icons import MAP_TASK_ICONS
 
 # Where each variant's map file lives
 MAP_TASK_MAPS_DIR = Path(__file__).parent / "maps"
@@ -47,6 +55,10 @@ MAP_TASK_SIDES = ("both", "giver", "follower")
 
 # What a landmark's `follower` entry can change on the avatar's copy
 MAP_TASK_FOLLOWER_CHANGES = frozenset({"at", "label", "also_called"})
+
+# The forms of a landmark's name, with its article, that each content language's spoken lines use
+# (`acc`: as a sentence's object; `dat`: after a German preposition of place; English needs none)
+MAP_TASK_NAME_FORMS = {"en": (), "de": ("acc", "dat"), "el": ("acc",)}
 
 # Each paper shape's width and height (the avatar's held map is landscape; `shape` picks one, landscape when left out)
 MAP_TASK_PAPER = {"landscape": (210, 148), "portrait": (148, 210)}
@@ -70,6 +82,13 @@ class Landmark:
     icon   : str              # The picture it is drawn with (`map_icons.MAP_TASK_ICONS`)
     at     : Point            # Its center
     radius : float            # How far it reaches from its center
+    acc    : str = ""         # Its name with its article, as the object of a sentence ("die alte Mühle"; "" in English)
+    dat    : str = ""         # The same after a German preposition of place ("der alten Mühle"; "" in any other language)
+
+    # What a spoken line's template can call it: its label, and its name in each form
+    @property
+    def spoken(self) -> dict[str, str]:
+        return {"label": self.label, "acc": self.acc, "dat": self.dat}
 
 # The participant's map, which the avatar never sees
 @dataclass(frozen=True, slots=True)
@@ -98,12 +117,12 @@ class TaskMap:
 # ================================================================================
 # Load and Check a Map File
 # ================================================================================
-# Read one variant's map file, refusing anything a turn or a client couldn't use
-def load_map(variant: str) -> TaskMap:
+# Read one variant's map file in one content language, refusing anything a chat couldn't use
+def load_map(variant: str, content: str) -> TaskMap:
     """
-    The harness loads every variant at import, so a broken map file stops the
-    backend at startup, naming the file and the field at fault, instead of failing
-    partway through a session.
+    The harness loads every variant in every language at import, so a broken map
+    file or translation stops the backend at startup, naming the file and the field
+    at fault, instead of failing partway through a session.
     """
     path = MAP_TASK_MAPS_DIR / f"{variant}.json"
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -115,9 +134,11 @@ def load_map(variant: str) -> TaskMap:
     route = tuple(_point(point, f"{path.name} route[{index}]") for index, point in enumerate(_list(data["route"], f"{path.name} route")))
     if len(route) < 2: raise ValueError(f"{path.name} route: needs at least a start and a finish")
 
-    # Each landmark's copy on each map that has it
+    # Each landmark's copy on each map that has it (a translation's names come from its own file)
+    forms    = MAP_TASK_NAME_FORMS[content]
     entries  = _list(data["landmarks"], f"{path.name} landmarks")
-    copies   = [_landmark_copies(entry, f"{path.name} landmarks[{index}]") for index, entry in enumerate(entries)]
+    if content != SOURCE_CONTENT: entries = _translated_entries(entries, variant, content)
+    copies   = [_landmark_copies(entry, f"{path.name} landmarks[{index}]", forms) for index, entry in enumerate(entries)]
     giver    = [giver_copy    for giver_copy, _    in copies if giver_copy    is not None]
     follower = [follower_copy for _, follower_copy in copies if follower_copy is not None]
 
@@ -143,8 +164,8 @@ def load_map(variant: str) -> TaskMap:
 # Landmark Entries
 # --------------------------------------------------------------------------------
 # One landmark entry's copy on the participant's map and on the avatar's (None for a map without it)
-def _landmark_copies(entry: object, where: str) -> tuple[Landmark | None, Landmark | None]:
-    _keys(entry, where, required={"id", "label", "icon", "at"}, optional={"also_called", "radius", "on", "follower"})
+def _landmark_copies(entry: object, where: str, forms: tuple[str, ...]) -> tuple[Landmark | None, Landmark | None]:
+    _keys(entry, where, required={"id", "label", "icon", "at", *forms}, optional={"also_called", "radius", "on", "follower"})
     if (not isinstance(entry["id"], str)) or (not MAP_TASK_LANDMARK_ID.fullmatch(entry["id"])):
         raise ValueError(f"{where}.id: must be lowercase letters, digits, and underscores")
 
@@ -153,24 +174,25 @@ def _landmark_copies(entry: object, where: str) -> tuple[Landmark | None, Landma
     if on not in MAP_TASK_SIDES: raise ValueError(f"{where}.on: must be one of {', '.join(MAP_TASK_SIDES)}")
 
     # The participant's copy, which is also the avatar's unless `follower` changes it
-    shared   = _landmark(entry, where)
+    shared   = _landmark(entry, where, forms)
     changes  = entry.get("follower")
-    follower = shared if (changes is None) else _changed_copy(entry, changes, on, f"{where}.follower")
+    follower = shared if (changes is None) else _changed_copy(entry, changes, on, f"{where}.follower", forms)
     return (shared if (on != "follower") else None, follower if (on != "giver") else None)
 
 # The avatar's copy of a landmark on both maps, moved or renamed by its `follower` entry
-def _changed_copy(entry: dict, changes: object, on: str, where: str) -> Landmark:
-    _keys(changes, where, required=set(), optional=MAP_TASK_FOLLOWER_CHANGES)
+def _changed_copy(entry: dict, changes: object, on: str, where: str, forms: tuple[str, ...]) -> Landmark:
+    _keys(changes, where, required=set(), optional=MAP_TASK_FOLLOWER_CHANGES | set(forms))
     if on != "both": raise ValueError(f"{where}: only a landmark on both maps can differ on the avatar's map")
     if not changes:  raise ValueError(f"{where}: give at least one of {', '.join(sorted(MAP_TASK_FOLLOWER_CHANGES))}")
 
-    # A new name drops the participant's other names unless it brings its own
+    # A new name brings its own forms, and drops the participant's other names unless it brings its own
+    if ("label" in changes) and (not set(forms) <= changes.keys()): raise ValueError(f"{where}: a new label needs its {', '.join(forms)} too")
     fields = {**entry, **changes}
     if ("label" in changes) and ("also_called" not in changes): fields.pop("also_called", None)
-    return _landmark(fields, where)
+    return _landmark(fields, where, forms)
 
-# A landmark from an entry's fields: {id, label, icon, at, also_called?, radius?}
-def _landmark(fields: dict, where: str) -> Landmark:
+# A landmark from an entry's fields ({id, label, icon, at, also_called?, radius?}) and name forms
+def _landmark(fields: dict, where: str, forms: tuple[str, ...]) -> Landmark:
     # The label is how the map writes it; every name it might be called by is matched in lowercase
     label   = _text(fields["label"], f"{where}.label")
     aliases = tuple(_name(name, f"{where}.also_called") for name in _list(fields.get("also_called", []), f"{where}.also_called"))
@@ -191,7 +213,50 @@ def _landmark(fields: dict, where: str) -> Landmark:
         icon   = icon,
         at     = _point(fields["at"], f"{where}.at"),
         radius = float(radius),
+        **{form: _text(fields[form], f"{where}.{form}") for form in forms},
     )
+
+
+# --------------------------------------------------------------------------------
+# Translated Names
+# --------------------------------------------------------------------------------
+# A map's landmark entries with one translation's names in place of the English ones
+def _translated_entries(entries: list, variant: str, content: str) -> list[dict]:
+    """
+    The translation file names every landmark of the English file, by id, and no
+    others. Each of its entries gives the `label`, the name forms its language's
+    lines use, and optionally `also_called`. A landmark the avatar's map names
+    differently (its English `follower` has a `label` or `also_called`) gives the
+    same under `follower`, and no other landmark may.
+    """
+    where = f"{content}/{variant}.json"
+    forms = MAP_TASK_NAME_FORMS[content]
+    data  = json.loads((MAP_TASK_MAPS_DIR / content / f"{variant}.json").read_text(encoding="utf-8"))
+    _keys(data, where, required={"description", "landmarks"})
+    names = data["landmarks"]
+
+    # The same landmarks as the English file: none missing, and none of its own
+    _keys(names, f"{where} landmarks", required={entry["id"] for entry in entries})
+
+    translated = []
+    for entry in entries:
+        spot = f"{where} landmarks.{entry['id']}"
+        name = names[entry["id"]]
+        _keys(name, spot, required={"label", *forms}, optional={"also_called", "follower"})
+
+        # Only a landmark the avatar's map names differently has names of its own there, and nothing else
+        relabeled = "label" in entry.get("follower", {})
+        renamed   = relabeled or ("also_called" in entry.get("follower", {}))
+        if renamed != ("follower" in name): raise ValueError(f"{spot}.follower: needed exactly when the English file renames the landmark on the avatar's map")
+        if relabeled:                       _keys(name["follower"], f"{spot}.follower", required={"label", *forms}, optional={"also_called"})
+        elif renamed:                       _keys(name["follower"], f"{spot}.follower", required={"also_called"})
+
+        # The English entry with this language's names (the avatar's copy keeps only where it sits)
+        fields = {key: value for key, value in entry.items() if key not in ("label", "also_called", "follower")}
+        fields.update({key: value for key, value in name.items() if key != "follower"})
+        if "follower" in entry: fields["follower"] = {**{key: value for key, value in entry["follower"].items() if key == "at"}, **name.get("follower", {})}
+        translated.append(fields)
+    return translated
 
 
 # --------------------------------------------------------------------------------
@@ -244,15 +309,15 @@ def follower_view(task_map: TaskMap) -> dict[str, object]:
 # Every map file as the staff preview page shows it, read fresh from disk (the chat types listed first)
 def map_file_previews(registered: tuple[str, ...]) -> list[dict[str, object]]:
     """
-    Reads each file again on every call, so an edit shows on the next page load
-    without restarting the backend. A file that doesn't load is listed with the
+    Reads each English file again on every call, so an edit shows on the next page
+    load without restarting the backend. A file that doesn't load is listed with the
     error that would stop startup, and a file not in `MAP_TASK_VARIANTS` is marked
     as not offered to clients.
     """
     previews = []
     for path in sorted(MAP_TASK_MAPS_DIR.glob("*.json"), key=lambda path: (path.stem not in registered, path.stem)):
         preview = {"variant": path.stem, "registered": path.stem in registered, "error": None, "giver": None, "follower": None}
-        try:                        task_map = load_map(path.stem)
+        try:                        task_map = load_map(path.stem, SOURCE_CONTENT)
         except ValueError as error: preview["error"] = str(error)
         else:                       preview.update(giver=giver_view(task_map), follower=follower_view(task_map))
         previews.append(preview)

@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of weekend_activity.json: two friends fitting one activity into a weekend, around money, weather, and their other plans.",
+    "title"          : "Eine Unternehmung fürs Wochenende planen",
+    "event"          : "eine gemeinsame Unternehmung an diesem Wochenende",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir an diesem Wochenende etwas Zeit zusammen verbringen. Wir müssen eine Unternehmung aussuchen und wann und wo wir uns treffen. Haben Sie schon Ideen?",
+    "intro"          : "Heute planen wir, was wir an diesem Wochenende zusammen unternehmen.",
+    "start_line"     : "Wir müssen eine Unternehmung aussuchen und wann und wo wir uns treffen. Haben Sie schon Ideen?",
+    "closing_line"   : "Damit steht unser Wochenende. Danke, dass Sie das mit mir geplant haben, ich freue mich schon sehr!",
+    "items": [
+        {"id": "activity",      "label": "Unternehmung", "also_called": ["aktivität", "was wir machen", "was wir unternehmen"]},
+        {"id": "meeting_time",  "label": "Treffzeit",    "also_called": ["uhrzeit", "wann wir uns treffen", "zeitpunkt"]},
+        {"id": "meeting_place", "label": "Treffpunkt",   "also_called": ["wo wir uns treffen", "treffort"]}
+    ],
+    "participant": {
+        "brief": "Sie sind mit Ihrem Gegenüber befreundet und möchten einen Teil des Wochenendes zusammen verbringen. Planen Sie eine gemeinsame Unternehmung.",
+        "constraints": [
+            {"id": "budget",       "text": "Sie können nicht mehr als 30 Euro ausgeben."},
+            {"id": "family_lunch", "text": "Am Sonntag um 13 Uhr sind Sie bei einem Mittagessen mit der Familie."},
+            {"id": "by_bus",       "text": "Sie kommen mit dem Bus, deshalb muss der Treffpunkt in der Nähe einer Haltestelle liegen."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, eine Unternehmung für dieses Wochenende.",
+        "constraints": [
+            {"id": "rain_saturday",  "text": "Für den ganzen Samstag ist Regen angesagt, und Sie sind bei Regen nicht gern draußen."},
+            {"id": "stay_in_city",   "text": "Sie können sich nicht weit von der Stadt entfernen."},
+            {"id": "saturday_shift", "text": "Am Samstag arbeiten Sie bis 12 Uhr mittags."}
+        ]
+    }
+}

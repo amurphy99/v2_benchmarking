@@ -180,8 +180,13 @@ type, condition, and variant are saved with the session. The list lives in
 
 Two more optional query parameters say how the client presents the chat when it starts. A
 task chat (`map_task`, `cooperative_planning`, or `speech_elicitation`) saves them on its run,
-together with the account's language (`Profile.language`) at that moment. Other chat types
-check them but save nothing.
+together with the language the chat runs in. Other chat types check them but save nothing.
+
+The language is not a parameter: it is the account's `Profile.language` when the chat type has
+that language, and `en-US` otherwise (`websocket/harnesses/README.md`, "Languages"). The
+backend recognizes speech, writes every reply, and synthesizes its audio in that language. A
+client that does its own speech recognition or speaks `llm_response` with its own voice is not
+told which language that is.
 
 ```text
 wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=map_task&avatar=robot&subtitles=off

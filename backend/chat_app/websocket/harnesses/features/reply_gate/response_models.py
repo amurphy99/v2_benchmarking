@@ -23,6 +23,9 @@ import functools
 
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
+# From this project
+from ...languages import asks_question
+
 # A movement the check can pair with a sign of listening (`backchannels/cue.BACKCHANNEL_GESTURES`)
 Gesture = Literal["nod", "tilt", "smile", "none"]
 
@@ -57,7 +60,7 @@ class Clarify(_Branch):
     # A clarification hands the turn back, so it must be a question
     @model_validator(mode="after")
     def asks_a_question(self) -> Self:
-        if not self.message.endswith("?"): raise ValueError("the message must end with a question")
+        if not asks_question(self.message): raise ValueError("the message must end with a question")
         return self
 
 

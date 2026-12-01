@@ -197,17 +197,42 @@ MAP_TASK_MISHEARD_NOTES = """
 - The landmark names on the two maps: {names}.
 """.strip()
 
-# The Map Task's own lines for the shared intro (`features/intro/`), in plain words
-MAP_TASK_INTRO = IntroScript(
-    about       = "Today we're going to do a map task together, where you guide me along a route on your map.",
-    rules       = (
-        "Here's how it works. Your map has a route on it, from the start to the finish. My map shows the same "
-        "place, but without the route, and some of our landmarks are different. We can't see each other's maps, "
-        "so describe the route to me step by step, and I'll follow along on mine."
+# What an answer to the intro that already starts the task holds (only the reading call sees it)
+MAP_TASK_INTRO_STARTS_TASK = "a direction to follow, a landmark, or a question about the maps"
+
+# The Map Task's lines for the shared intro (`features/intro/`), in plain words, by content language
+MAP_TASK_INTRO = {
+    "en": IntroScript(
+        about       = "Today we're going to do a map task together, where you guide me along a route on your map.",
+        rules       = (
+            "Here's how it works. Your map has a route on it, from the start to the finish. My map shows the same "
+            "place, but without the route, and some of our landmarks are different. We can't see each other's maps, "
+            "so describe the route to me step by step, and I'll follow along on mine."
+        ),
+        start       = "I'm at the start. Where should I go first?",
+        starts_task = MAP_TASK_INTRO_STARTS_TASK,
     ),
-    start       = "I'm at the start. Where should I go first?",
-    starts_task = "a direction to follow, a landmark, or a question about the maps",
-)
+    "de": IntroScript(
+        about       = "Heute machen wir zusammen eine Kartenaufgabe, bei der Sie mich an einer Route auf Ihrer Karte entlangführen.",
+        rules       = (
+            "So funktioniert es: Auf Ihrer Karte ist eine Route eingezeichnet, vom Start bis zum Ziel. Meine Karte zeigt "
+            "denselben Ort, aber ohne die Route, und einige unserer Orientierungspunkte sind verschieden. Wir können die Karte "
+            "des anderen nicht sehen. Beschreiben Sie mir also die Route Schritt für Schritt, und ich folge ihr auf meiner Karte."
+        ),
+        start       = "Ich bin am Start. Wohin soll ich zuerst gehen?",
+        starts_task = MAP_TASK_INTRO_STARTS_TASK,
+    ),
+    "el": IntroScript(
+        about       = "Σήμερα θα κάνουμε μαζί μια άσκηση με χάρτες, όπου θα με καθοδηγήσετε σε μια διαδρομή που υπάρχει στον χάρτη σας.",
+        rules       = (
+            "Να πώς γίνεται. Ο χάρτης σας έχει μια διαδρομή, από την αφετηρία μέχρι τον τερματισμό. Ο δικός μου χάρτης δείχνει "
+            "το ίδιο μέρος, αλλά χωρίς τη διαδρομή, και κάποια από τα σημεία μας διαφέρουν. Δεν βλέπουμε ο ένας τον χάρτη του άλλου, "
+            "οπότε περιγράψτε μου τη διαδρομή βήμα βήμα, κι εγώ θα την ακολουθώ στον δικό μου."
+        ),
+        start       = "Είμαι στην αφετηρία. Προς τα πού να πάω πρώτα;",
+        starts_task = MAP_TASK_INTRO_STARTS_TASK,
+    ),
+}
 
 
 # ================================================================================

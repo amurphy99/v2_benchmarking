@@ -33,4 +33,5 @@ class ActiveListeningHarness(ChatHarness):
             trigger        = attempt.trigger,
             dialogue_state = self.state,
             publish_mood   = attempt.publish_mood,
+            language       = self.language,
         )

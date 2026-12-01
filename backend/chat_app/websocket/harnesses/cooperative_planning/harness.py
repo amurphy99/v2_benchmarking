@@ -48,6 +48,12 @@ The participant's card goes out as a `task_card` frame when the chat starts and
 whenever the plan on it changes. Once the chat ends, their client is shown the
 avatar's brief and constraints, marking the ones it mentioned (`reveal_view`).
 
+The chat runs in English, German, or Greek (`harnesses/languages.py`): each
+scenario has a translation (`scenarios.py`), so the card, the avatar's own
+materials, and every fixed line are in the chat's language, and every planning
+call is told it. Choices go on the card as the calls write them, in that
+language.
+
 """
 from __future__  import annotations
 from dataclasses import dataclass, replace
@@ -70,6 +76,7 @@ from   ..cues                        import BackToListening
 from   ..features.intro.flow         import Intro, intro_after_cut_off, intro_record
 from   ..features.overlap.cue        import Overlap
 from   ..features.reply_gate.gate    import MisheardCheck, ReplyGate, TurnEndCheck
+from   ..languages                   import content_languages
 from    .behaviors                   import PLANNING_INTRO_BEHAVIORS, reply_plan, setup_for, start_plan, thinking_plan, writing_plan
 from    .config                      import PLANNING_HOLD_SEC, PLANNING_PIPELINE
 from    .cues                        import ItemGlance, PlanningBackchannels, QuietNudge
@@ -85,17 +92,28 @@ if TYPE_CHECKING:
     from  ..base                                import CutOffReply, RevealView, SpeechRoute
     from  ..features.intro.flow                 import IntroState
     from  ..features.reply_gate.response_models import Clarify
+    from  ..languages                           import ChatLanguage
     from   .pipelines                           import PlanningReply, ProposedChanges
     from   .response_models                     import Behavior, ClarifyingQuestion, HeardChanges
 
 # Scenarios a client can pick with `variant` (each one is `scenarios/<variant>.json`)
 PLANNING_VARIANTS = ("dinner_party", "day_trip", "birthday_party", "movie_night", "hotel_room", "weekend_activity", "club_event", "house_party", "apartment_hunt", "camping_trip", "flight_rebooking")
 
-# Every scenario, loaded and checked when the backend starts
-PLANNING_SCENARIOS = {variant: load_scenario(variant) for variant in PLANNING_VARIANTS}
+# Languages a planning chat can run in (every scenario has a translation for each)
+PLANNING_LANGUAGES = ("en-US", "en-GB", "de-DE", "el-GR")
 
-# What the avatar says when no reply could be made (the plan stays as it was)
-MSG_SAY_AGAIN = "Sorry, could you say that again?"
+# Every scenario in every content language, loaded and checked when the backend starts
+PLANNING_SCENARIOS = {
+    content: {variant: load_scenario(variant, content) for variant in PLANNING_VARIANTS}
+    for content in content_languages(PLANNING_LANGUAGES)
+}
+
+# What the avatar says when no reply could be made, by content language (the plan stays as it was)
+MSG_SAY_AGAIN = {
+    "en" : "Sorry, could you say that again?",
+    "de" : "Entschuldigung, könnten Sie das bitte noch einmal sagen?",
+    "el" : "Συγγνώμη, μπορείτε να το επαναλάβετε;",
+}
 
 # The avatar's changes that count only once the user heard them (its yeses are on the card already)
 PLANNING_SPOKEN_OPS = frozenset({"suggest", "reject", "reveal"})
@@ -120,6 +138,7 @@ class CooperativePlanningHarness(ChatHarness):
     NAME       = "cooperative_planning"
     CONDITIONS = ("cues", "no_cues")
     VARIANTS   = PLANNING_VARIANTS
+    LANGUAGES  = PLANNING_LANGUAGES
 
     # The avatar opens the chat itself, so the context starts empty
     CONTEXT_OPENER = None
@@ -130,11 +149,19 @@ class CooperativePlanningHarness(ChatHarness):
     # --------------------------------------------------------------------------------
     # Load the scenario, its responses, intro, cues, reply gate, and their switches
     # --------------------------------------------------------------------------------
-    def __init__(self, consumer: ChatConsumer, *, condition: str, variant: str) -> None:
-        super().__init__(consumer, condition=condition, variant=variant)
-        self.scenario     = PLANNING_SCENARIOS[variant]
+    def __init__(
+        self,
+        consumer : ChatConsumer,  # Connection this harness serves
+        *,
+
+        condition : str,           # Cue set it runs
+        variant   : str,           # The scenario it plans
+        language  : ChatLanguage,  # Language the whole chat runs in
+    ) -> None:
+        super().__init__(consumer, condition=condition, variant=variant, language=language)
+        self.scenario     = PLANNING_SCENARIOS[language.content][variant]
         self.models       = models_for_scenario(self.scenario.item_ids, self.scenario.avatar_constraint_ids)
-        self.intro        = Intro(self, intro_script(self.scenario))
+        self.intro        = Intro(self, intro_script(self.scenario, language.content))
         self.state        = replace(initial_state(self.scenario), intro=self.intro.initial_state())
         self.with_cues    = (condition == "cues")
         self.backchannels = PlanningBackchannels(self)
@@ -194,18 +221,18 @@ class CooperativePlanningHarness(ChatHarness):
 
         # Answer the turn (a failed call says the scripted line, whose plan still lowers the card)
         started  = time.monotonic()
-        turn     = PlanningTurn(self.scenario, self.models, self.state, prepare_LLM_messages(attempt.context), nudge=not attempt.user_text)
+        turn     = PlanningTurn(self.scenario, self.models, self.state, prepare_LLM_messages(attempt.context), nudge=not attempt.user_text, language=self.language)
         pipeline = PIPELINES[PLANNING_PIPELINE]
         try: reply = await pipeline(get_planning_api(), turn)
         except PlanningAPIError:
             logger.exception(f"{LLM_MAIN}[Planning] The {PLANNING_PIPELINE} pipeline failed; asking the user to say it again.{RESET}")
-            return self._outcome(MSG_SAY_AGAIN, "sorry", None, replace(self.state, intro=intro), ())
+            return self._outcome(MSG_SAY_AGAIN[self.language.content], "sorry", None, replace(self.state, intro=intro), ())
 
         # Apply the changes; a plan they complete is read back after the reply, and the final check starts
         state, results = apply_changes(replace(self.state, intro=intro), reply.changes)
         message        = reply.message
         if (state.stage == "planning") and state.all_agreed:
-            message = f"{message} {recap_line(self.scenario, state)}"
+            message = f"{message} {recap_line(self.scenario, state, self.language.content)}"
             state   = replace(state, stage="final_check")
         _log_turn(reply, results, state, time.monotonic() - started)
 
@@ -216,13 +243,13 @@ class CooperativePlanningHarness(ChatHarness):
 
     # The whole plan read back on a turn of the avatar's own (it waits for the user's yes, or a change)
     def _read_back(self) -> PlanningOutcome:
-        return self._outcome(recap_line(self.scenario, self.state), "glance_at_card", None, replace(self.state, stage="final_check"), ())
+        return self._outcome(recap_line(self.scenario, self.state, self.language.content), "glance_at_card", None, replace(self.state, stage="final_check"), ())
 
     # Ask about words the reply check thinks were misheard, saying back what the user seems to mean
     # (head tilted; the plan stays as it was, and a failed call asks the check's own question)
     async def _clarify(self, attempt: TurnAttempt, verdict: Clarify) -> PlanningOutcome:
         started = time.monotonic()
-        turn    = PlanningTurn(self.scenario, self.models, self.state, prepare_LLM_messages(attempt.context), nudge=False)
+        turn    = PlanningTurn(self.scenario, self.models, self.state, prepare_LLM_messages(attempt.context), nudge=False, language=self.language)
         try: question = await get_planning_api().clarify(turn, verdict.misheard, verdict.message)
         except PlanningAPIError:
             logger.exception(f"{LLM_MAIN}[Planning] The clarifying question failed; asking the reply check's own question.{RESET}")
@@ -321,7 +348,7 @@ class CooperativePlanningHarness(ChatHarness):
         heard : set[int] = set()
         if cut.heard and spoken:
             started = time.monotonic()
-            turn    = PlanningTurn(self.scenario, self.models, before, prepare_LLM_messages(cut.attempt.context), nudge=not cut.attempt.user_text)
+            turn    = PlanningTurn(self.scenario, self.models, before, prepare_LLM_messages(cut.attempt.context), nudge=not cut.attempt.user_text, language=self.language)
             try: reading = await get_planning_api().heard(turn, cut.heard, cut.unsaid, [result.change for result in spoken])
             except PlanningAPIError:
                 logger.exception(f"{LLM_MAIN}[Planning] Working out what the user heard of a cut-off reply failed; the plan stays as it was saved.{RESET}")

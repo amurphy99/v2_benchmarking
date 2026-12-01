@@ -21,6 +21,7 @@ from chat_app.websocket.consumers.processing.commands        import dispatch_com
 from chat_app.websocket.consumers.processing.messages        import _publish_chat_message
 from chat_app.websocket.consumers.processing.stream          import set_streaming_active
 from chat_app.websocket.consumers.utils.groups               import claim_primary_connection, format_send_actions_command
+from chat_app.websocket.harnesses.languages                  import CHAT_LANGUAGES
 from chat_app.websocket.services.chatHelpers                import ChatHandler
 from chat_app.websocket.services.chat_state                 import StagedUtteranceBuffer
 from chat_app.websocket.services.speech.stt.audio_queue     import AudioBarrier, AudioChunk, AudioInputQueue
@@ -30,8 +31,9 @@ from chat_app.websocket.services.speech.stt.stream_state    import InterimProgre
 # A chat type without shared features, for consumers whose commands don't touch any (every utterance gets a reply)
 NO_FEATURES = SimpleNamespace(features={}, route_speech=lambda text: "reply")
 
-# Where the STT provider looks up what these tests replace
-STT_PROVIDER = "chat_app.websocket.services.speech.stt.speechProvider"
+# Where the STT provider and its recognition API look up what these tests replace
+STT_PROVIDER    = "chat_app.websocket.services.speech.stt.speechProvider"
+RECOGNITION_API = "chat_app.websocket.services.speech.stt.recognition_api"
 
 
 # ================================================================================
@@ -120,8 +122,8 @@ class AudioBarrierTests(unittest.IsolatedAsyncioTestCase):
 # ================================================================================
 class FakeSpeechClient:
     """
-    Stand-in for Google's streaming client: consumes requests until the generator ends
-    (a barrier half-closes the stream), then returns one final for that audio.
+    Stand-in for Google's v2 streaming client: consumes requests until the generator
+    ends (a barrier half-closes the stream), then returns one final for that audio.
     """
     # Optionally hold the stream back so a test can reorder lifecycle calls first
     def __init__(self, gate: threading.Event | None = None) -> None:
@@ -129,14 +131,15 @@ class FakeSpeechClient:
         self.streams = []
 
     # Mirror `SpeechClient.streaming_recognize` closely enough for the provider
-    def streaming_recognize(self, config: object, requests: object) -> object:
+    # (a v2 stream's first request carries its settings and no audio)
+    def streaming_recognize(self, requests: object) -> object:
         if self.gate is not None: self.gate.wait(5)
-        audio = b"".join(request.audio_content for request in requests)
+        audio = b"".join(request.audio for request in requests)
         self.streams.append(audio)
         time.sleep(0.05)  # Google's finalization latency after half-close
         if audio:
             alternative = SimpleNamespace(transcript=audio.decode(), words=[])
-            yield SimpleNamespace(results=[SimpleNamespace(is_final=True, result_end_time=None, alternatives=[alternative])])
+            yield SimpleNamespace(results=[SimpleNamespace(is_final=True, result_end_offset=None, alternatives=[alternative])])
 
 
 class SpeechFlushTests(unittest.IsolatedAsyncioTestCase):
@@ -153,18 +156,20 @@ class SpeechFlushTests(unittest.IsolatedAsyncioTestCase):
             self.staged.append(text)
 
         stage_patch  = patch.object(ChatHandler, "stage_and_schedule", new=stage)
-        client_patch = patch("chat_app.websocket.services.speech.stt.speechProvider.speech.SpeechClient")
-        final_patch  = patch("chat_app.websocket.services.speech.stt.speechProvider.handle_final")  # No harness hears these finals
-        stage_patch.start(); client_patch.start(); final_patch.start()
-        self.addCleanup(stage_patch.stop); self.addCleanup(client_patch.stop); self.addCleanup(final_patch.stop)
+        client_patch = patch(f"{RECOGNITION_API}.speech_v2.SpeechClient")
+        auth_patch   = patch(f"{RECOGNITION_API}.google_auth.default", return_value=(Mock(), "test-project"))
+        final_patch  = patch(f"{STT_PROVIDER}.handle_final")  # No harness hears these finals
+        for patcher in (stage_patch, client_patch, auth_patch, final_patch):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
         self.consumer = type("WeakConsumer", (), {})()  # The provider only keeps a weakref to it
-        self.provider = SpeechToTextProvider(consumer=self.consumer, loop=asyncio.get_running_loop())
+        self.provider = SpeechToTextProvider(consumer=self.consumer, loop=asyncio.get_running_loop(), language=CHAT_LANGUAGES["en-US"])
         self.addCleanup(self.provider.shutdown)
 
     # The waiter wakes with the last utterance staged; audio after the request starts a new stream
     async def test_flush_waits_for_staged_final_and_hands_off_later_audio(self) -> None:
-        client = self.provider._client = FakeSpeechClient()
+        client = self.provider._api._client = FakeSpeechClient()
         self.provider.send_audio(b"hello ")
         self.provider.send_audio(b"world")
         barrier = self.provider.create_audio_barrier()
@@ -180,13 +185,13 @@ class SpeechFlushTests(unittest.IsolatedAsyncioTestCase):
 
     # Text-only clients never open a stream, so there is nothing to flush
     async def test_flush_without_a_stream_resolves_immediately(self) -> None:
-        self.provider._client = FakeSpeechClient()
+        self.provider._api._client = FakeSpeechClient()
         await self.provider.create_audio_barrier().wait(timeout=0.05)
 
     # A quick resume still ends the paused stream at its barrier; resumed audio moves to a successor
     async def test_quick_resume_still_flushes_the_paused_stream(self) -> None:
         gate   = threading.Event()
-        client = self.provider._client = FakeSpeechClient(gate)
+        client = self.provider._api._client = FakeSpeechClient(gate)
         self.provider.send_audio(b"before pause")
         self.provider.stop()
         barrier = self.provider.create_audio_barrier()  # `reply_now` while paused reuses the pause barrier
@@ -204,7 +209,7 @@ class SpeechFlushTests(unittest.IsolatedAsyncioTestCase):
 
     # A stream past its age limit ends at a quiet moment, and the audio after it goes to a fresh stream
     async def test_a_long_stream_hands_over_at_a_quiet_moment(self) -> None:
-        client = self.provider._client = FakeSpeechClient()
+        client = self.provider._api._client = FakeSpeechClient()
         with patch(f"{STT_PROVIDER}.STT_ROTATE_AFTER_SEC", 0.2), patch(f"{STT_PROVIDER}.STT_ROTATE_QUIET_SEC", 0.0):
             self.provider.send_audio(b"hello ")
             await asyncio.sleep(0.4)
@@ -218,7 +223,7 @@ class SpeechFlushTests(unittest.IsolatedAsyncioTestCase):
 
     # A stream past its age limit keeps going while the user is mid-utterance (an interim came last)
     async def test_a_long_stream_waits_for_the_user_to_finish(self) -> None:
-        client = self.provider._client = FakeSpeechClient()
+        client = self.provider._api._client = FakeSpeechClient()
         with patch(f"{STT_PROVIDER}.STT_ROTATE_AFTER_SEC", 0.05), patch(f"{STT_PROVIDER}.STT_ROTATE_QUIET_SEC", 0.0):
             self.provider.send_audio(b"hello ")
             self.provider._last_result_final = False  # As an interim result leaves it
@@ -376,11 +381,10 @@ class InterimProgressTrackerTests(unittest.TestCase):
     """
     Verify that only transcript growth beyond Google's timing watermark is meaningful.
     """
-    # Build the result shape consumed by InterimProgressTracker
+    # Build a result's end time as InterimProgressTracker is handed it
     @staticmethod
-    def result(end_seconds : float | None) -> SimpleNamespace:
-        duration = None if (end_seconds is None) else timedelta(seconds=end_seconds)
-        return SimpleNamespace(result_end_time=duration)
+    def result(end_seconds : float | None) -> timedelta | None:
+        return None if end_seconds is None else timedelta(seconds=end_seconds)
 
     # Ignore repeated text and same-length reinterpretations of the same audio
     def test_repeated_or_same_length_revisions_do_not_count_as_new_speech(self) -> None:

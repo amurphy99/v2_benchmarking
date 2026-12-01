@@ -80,11 +80,16 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return
 
         # Build the requested chat type's harness (the `ws/chat/activity/` route fixes the type)
-        chat_type = self.scope["url_route"]["kwargs"].get("chat_type", self.scope["chat_type"])
-        try: self.harness = build_harness(self, chat_type, self.scope["condition"], self.scope["variant"])
+        chat_type        = self.scope["url_route"]["kwargs"].get("chat_type", self.scope["chat_type"])
+        profile_language = await db_s2a(ChatService.get_profile_language)(self.user)
+        try: self.harness = build_harness(self, chat_type, self.scope["condition"], self.scope["variant"], profile_language)
         except ChatTypeRejected as exc:
             logger.warning(f"{lu.CC_MAIN} Refused a chat connection: {exc}.{lu.RESET}")
             await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return
+
+        # The language the whole chat runs in: its speech recognition, LLM calls, and voice
+        # (the profile's when the chat type has it, and US English otherwise)
+        self.language = self.harness.language
 
         # Get the user information and any additional parameters sent in the URL (e.g. "source" here)
         # Configuration based on the source platform for the chat
@@ -120,6 +125,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             variant   = self.harness.variant,
             avatar    = avatar,
             subtitles = CHAT_RUN_SUBTITLES[subtitles],
+            language  = self.language.code,
         )
         self.session_id = self.session.id
 
@@ -146,8 +152,8 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         # Define group ("room") names & join them
         await join_chat_consumer_groups(self)
 
-        # Create speech provider instance
-        self.stt_provider     = SpeechToTextProvider(consumer=self, loop=asyncio.get_running_loop())
+        # Create speech provider instance (the chat's language picks its recognizer)
+        self.stt_provider     = SpeechToTextProvider(consumer=self, loop=asyncio.get_running_loop(), language=self.language)
         self.streaming_active = True
 
         # Rolling timestamped audio chunk buffer for audio biomarkers
@@ -161,8 +167,12 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self.save_audio     = await db_s2a(ChatService.get_audio_recording_default)(self.session_id)
         self.audio_recorder = SessionAudioRecorder(self.session_id)
 
-        # Biomarkers run only when the profile has them turned on (fixed for the whole chat)
-        self.run_biomarkers = await db_s2a(ChatService.get_run_biomarkers)(self.session_id)
+        # Biomarkers run only when the profile has them turned on, and only in a language
+        # their models can score (fixed for the whole chat)
+        biomarkers_on       = await db_s2a(ChatService.get_run_biomarkers)(self.session_id)
+        self.run_biomarkers = biomarkers_on and self.language.biomarkers
+        if biomarkers_on and (not self.run_biomarkers):
+            logger.info(f"{lu.CC_MAIN} Biomarkers are skipped for this chat: their models can't score {lu.CC_H}{self.language.code}{lu.CC_R}.{lu.RESET}")
 
         # A fully initialized connection takes ownership only after it is ready to receive
         # traffic. Any older primary socket for this user is closed with a dedicated code.
@@ -176,7 +186,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         # Log the successful connection
         log.log_connect_done(self.user, self.session.id,
                              config={"chat_type": self.harness.NAME, "condition": self.harness.condition, "variant": self.harness.variant,
-                                     "backend_STT": self.use_backend_STT, "backend_TTS": self.use_backend_TTS, "response_mode": self.response_mode,
+                                     "language": self.language.code, "backend_STT": self.use_backend_STT, "backend_TTS": self.use_backend_TTS, "response_mode": self.response_mode,
                                      "biomarkers": self.run_biomarkers, "debug_mode": self.debug_mode})
     
     # ================================================================================

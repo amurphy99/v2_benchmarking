@@ -94,8 +94,12 @@ MAP_TASK_INTRO_REACTIONS = {
     "say_again" : "sorry",
 }
 
-# The sound the avatar makes while listening: the name a sign plays, and the words its voice says
-MAP_TASK_SOUNDS = {"mm_hm": "Mm-hm."}
+# The avatar's listening sound by content language: the name a sign plays -> the words it says
+MAP_TASK_SOUNDS = {
+    "en" : {"mm_hm": "Mm-hm."},
+    "de" : {"mm_hm": "Mhm."},
+    "el" : {"mm_hm": "Αχά."},
+}
 
 # The signs of listening at pauses, in turn
 MAP_TASK_SIGNS: tuple[dict[str, object], ...] = (

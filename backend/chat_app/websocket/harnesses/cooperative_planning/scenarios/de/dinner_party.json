@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of dinner_party.json: planning a dinner party menu with three courses.",
+    "title"          : "Ein Abendessen mit Gästen planen",
+    "event"          : "ein Abendessen mit Gästen",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir dieses Abendessen zusammen planen. Wir müssen eine Vorspeise, ein Hauptgericht und einen Nachtisch aussuchen. Haben Sie schon Ideen?",
+    "intro"          : "Heute planen wir zusammen ein Abendessen mit Gästen.",
+    "start_line"     : "Wir müssen eine Vorspeise, ein Hauptgericht und einen Nachtisch aussuchen. Haben Sie schon Ideen?",
+    "closing_line"   : "Damit steht unser ganzes Menü. Danke, dass Sie das mit mir geplant haben, das wird ein schöner Abend!",
+    "items": [
+        {"id": "starter", "label": "Vorspeise",    "also_called": ["vorspeisen", "erster gang", "ersten gang"]},
+        {"id": "main",    "label": "Hauptgericht", "also_called": ["hauptgang", "hauptspeise", "hauptgerichts"]},
+        {"id": "dessert", "label": "Nachtisch",    "also_called": ["dessert", "nachspeise", "süßspeise"]}
+    ],
+    "participant": {
+        "brief": "Sie sind mit Ihrem Gegenüber befreundet, und Sie beide geben zusammen ein Abendessen für Gäste. Planen Sie gemeinsam das Menü.",
+        "constraints": [
+            {"id": "no_fish",    "text": "Sie können keinen Fisch zubereiten."},
+            {"id": "vegetarian", "text": "Einer der Gäste isst vegetarisch."},
+            {"id": "budget",     "text": "Ihr Budget ist begrenzt."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, ein Abendessen für Gäste. Sie beide sind die Gastgeber.",
+        "constraints": [
+            {"id": "broken_oven", "text": "Ihr Backofen ist kaputt."},
+            {"id": "no_spicy",    "text": "Einer der Gäste mag kein scharfes Essen."},
+            {"id": "make_ahead",  "text": "Sie möchten einen Nachtisch, den Sie schon am Vortag zubereiten können."}
+        ]
+    }
+}

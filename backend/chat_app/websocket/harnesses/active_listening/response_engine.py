@@ -28,6 +28,7 @@ from collections.abc import Awaitable, Callable
 from ....services.llm.chat_utilities import get_LLM_response, prepare_LLM_messages
 from   ..avatar                      import ResponseMood
 from   ..base                        import ChatContext, MoodPublisher, ResponseOutcome, ResponseTrigger
+from   ..languages                   import ChatLanguage
 from   ..unguided.cognibot_api       import DEFAULT_RESPONSE, CognibotResponse
 from    .active_listening_api        import ActiveListeningAPI, ActiveListeningAPIError
 from    .config                      import ACTIVE_LISTENING_GRACE_SEC
@@ -84,6 +85,7 @@ class ActiveListeningEngine:
         trigger        : ResponseTrigger,   # Why was `generate` called? Automatically via ASR, or from a `reply_now` request?
         dialogue_state : DialogueState,     # Consumer state at the start of this attempt (chat ending/pausing behaviors)
         publish_mood   : MoodPublisher,     # Cancellable callback for an early robot expression
+        language       : ChatLanguage,      # The chat's language, which every model call is told
     ) -> ResponseOutcome:
         """
         This is the main "entry point" for callers seeking a response. We will
@@ -94,13 +96,13 @@ class ActiveListeningEngine:
 
         # Route pending end-chat confirmation through its narrow auxiliary model
         if dialogue_state == "awaiting_end_confirmation":
-            return await self._resolve_end_confirmation(history, publish_mood)
+            return await self._resolve_end_confirmation(history, publish_mood, language)
 
         # --------------------------------------------------------------------------------
         # 1) Evaluate the chat context using our stage 1 model: "TurnAssessment"
         # --------------------------------------------------------------------------------
         # (falls back to the old, single-stage response model if generation fails)
-        try: assessment = await self.api.assess_turn(history)
+        try: assessment = await self.api.assess_turn(history, language)
         except ActiveListeningAPIError:
             logger.exception("Active-listening assessment failed; using the single-stage response fallback.")
             return await self._legacy_fallback(context, publish_mood)
@@ -121,7 +123,7 @@ class ActiveListeningEngine:
         # --------------------------------------------------------------------------------
         # Builds a prompt using the assessment we generated with the stage 1 model
         directive = _build_response_directive(assessment, trigger)
-        message   = await self._generate_message(history, assessment, directive)
+        message   = await self._generate_message(history, assessment, directive, language)
 
         # 2b) Because the entire response generation process here (any point while this
         #     function runs) is cancellable, we can add a delay to give the user more time
@@ -139,7 +141,7 @@ class ActiveListeningEngine:
     # --------------------------------------------------------------------------------
     # Get the user's confirmation or denial for if we should end the chat
     # --------------------------------------------------------------------------------
-    async def _resolve_end_confirmation(self, history: list[dict[str, str]], publish_mood: MoodPublisher) -> ResponseOutcome:
+    async def _resolve_end_confirmation(self, history: list[dict[str, str]], publish_mood: MoodPublisher, language: ChatLanguage) -> ResponseOutcome:
         """
         We reach the state "awaiting_end_confirmation" when the user's previous
         message included intent from them to end the current chat session. To prevent
@@ -148,7 +150,7 @@ class ActiveListeningEngine:
         and want to resume the chat, or if it was unclear.
         """
         # Assess the user's response to our question (i.e., "Are you sure you wish to end the chat?")
-        try: confirmation = await self.api.classify_end_confirmation(history)
+        try: confirmation = await self.api.classify_end_confirmation(history, language)
         except ActiveListeningAPIError:
             logger.exception("Active-listening end confirmation failed; leaving the request unresolved.")
             await publish_mood("Thinking")
@@ -174,7 +176,7 @@ class ActiveListeningEngine:
             close     = False
 
         await publish_mood(mood)
-        message = await self._generate_message(history, confirmation, directive, fallback=fallback)
+        message = await self._generate_message(history, confirmation, directive, language, fallback=fallback)
         return ResponseOutcome(message=message, state="normal", close_after=close)
 
     # --------------------------------------------------------------------------------
@@ -204,11 +206,12 @@ class ActiveListeningEngine:
         history    : list[dict[str, str]],              # Conversation messages sent to the response model
         assessment : TurnAssessment | EndConfirmation,  # Internal structured context from the preceding stage
         directive  : str,                               # Route-specific response instruction
+        language   : ChatLanguage,                      # The chat's language
         fallback   : str | None = None,                 # Safe scripted result if structured generation fails
     ) -> str:
         # Attempt to get a response; only the message text is actually returned -- NOT the entire structured output
         try:
-            response = await self.api.generate_response(history, assessment, directive)
+            response = await self.api.generate_response(history, assessment, directive, language)
             return response.message
 
         # If there was an error with the response generation model we return a fallback message instead

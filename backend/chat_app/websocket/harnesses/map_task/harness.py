@@ -39,6 +39,11 @@ listeners get both maps and the avatar's path (`monitor_view`), and once the
 chat ends the participant's client is shown the avatar's map and the path it
 took (`reveal_view`).
 
+The chat runs in English, German, or Greek (`harnesses/languages.py`). Both maps
+are named in the chat's language (`maps.py`), each turn is read with that
+language's word lists (`understanding.py`), every fixed or drafted line is in
+it, and every call is told it.
+
 """
 from __future__  import annotations
 from dataclasses import asdict, dataclass, replace
@@ -57,6 +62,7 @@ from   ..cues                        import BackToListening
 from   ..features.intro.flow         import Intro, intro_after_cut_off, intro_record
 from   ..features.overlap.cue        import Overlap
 from   ..features.reply_gate.gate    import MisheardCheck, ReplyGate, TurnEndCheck
+from   ..languages                   import content_languages
 from    .behaviors                   import intro_plan, reply_plan, setup_for, start_plan, thinking_plan
 from    .config                      import MAP_TASK_HOLD_SEC
 from    .cues                        import DirectionGlance, LandmarkGlance, MapTaskBackchannels
@@ -74,6 +80,7 @@ if TYPE_CHECKING:
     from  ..base                                import CutOffReply, MonitorView, RevealView, SpeechRoute
     from  ..features.intro.flow                 import IntroState, IntroTurn
     from  ..features.reply_gate.response_models import Clarify
+    from  ..languages                           import ChatLanguage
     from   .finish                              import MapTaskEnd
     from   .response_models                     import FollowerAct, Move
     from   .understanding                       import Route
@@ -81,11 +88,21 @@ if TYPE_CHECKING:
 # Maps a client can pick with `variant` (each one is `maps/<variant>.json`; the HCRC ones are the corpus's maps 1-4)
 MAP_TASK_VARIANTS = ("demo", "hcrc_1", "hcrc_2", "hcrc_3", "hcrc_4")
 
-# Every map, loaded and checked when the backend starts
-MAP_TASK_MAPS = {variant: load_map(variant) for variant in MAP_TASK_VARIANTS}
+# Languages a Map Task chat can run in (each map has its names in every content language among them)
+MAP_TASK_LANGUAGES = ("en-US", "en-GB", "de-DE", "el-GR")
 
-# What the avatar says when no reply could be made (it stays where it is)
-MSG_SAY_AGAIN = "Sorry, could you say that again?"
+# Every map in every content language, loaded and checked when the backend starts
+MAP_TASK_MAPS = {
+    content: {variant: load_map(variant, content) for variant in MAP_TASK_VARIANTS}
+    for content in content_languages(MAP_TASK_LANGUAGES)
+}
+
+# What the avatar says when no reply could be made, by content language (it stays where it is)
+MSG_SAY_AGAIN = {
+    "en" : "Sorry, could you say that again?",
+    "de" : "Entschuldigung, könnten Sie das bitte noch einmal sagen?",
+    "el" : "Συγγνώμη, μπορείτε να το επαναλάβετε;",
+}
 
 
 # One saved reply, for the task history: the kind of turn it answered, what it did, and how far it moved
@@ -114,6 +131,7 @@ class MapTaskHarness(ChatHarness):
     NAME       = "map_task"
     CONDITIONS = ("cues", "no_cues")
     VARIANTS   = MAP_TASK_VARIANTS
+    LANGUAGES  = MAP_TASK_LANGUAGES
 
     # The context starts empty (the intro opens the chat, or the user's first direction does)
     CONTEXT_OPENER = None
@@ -124,10 +142,18 @@ class MapTaskHarness(ChatHarness):
     # --------------------------------------------------------------------------------
     # Load the map, put the avatar at its start, and build its intro, cues, reply gate, and switches
     # --------------------------------------------------------------------------------
-    def __init__(self, consumer: ChatConsumer, *, condition: str, variant: str) -> None:
-        super().__init__(consumer, condition=condition, variant=variant)
-        self.task_map     = MAP_TASK_MAPS[variant]
-        self.intro        = Intro(self, MAP_TASK_INTRO)
+    def __init__(
+        self,
+        consumer : ChatConsumer,  # Connection this harness serves
+        *,
+
+        condition : str,           # Cue set it runs
+        variant   : str,           # The map it runs
+        language  : ChatLanguage,  # Language the whole chat runs in
+    ) -> None:
+        super().__init__(consumer, condition=condition, variant=variant, language=language)
+        self.task_map     = MAP_TASK_MAPS[language.content][variant]
+        self.intro        = Intro(self, MAP_TASK_INTRO[language.content])
         self.state        = MapTaskState(position=self.task_map.start, path=(self.task_map.start,), intro=self.intro.initial_state())
         self.with_cues    = (condition == "cues")
         self.backchannels = MapTaskBackchannels(self)
@@ -165,7 +191,7 @@ class MapTaskHarness(ChatHarness):
             intro = turn.state
 
         # Read the turn against the map
-        reading = read_turn(attempt.user_text, self.task_map, self.state.position, path=self.state.path)
+        reading = read_turn(attempt.user_text, self.task_map, self.state.position, path=self.state.path, language=self.language)
 
         # The reply waits while the user seems mid-direction, or gives way to a question about a misheard name
         return await self.reply_gate.run(attempt, partial(self._reply, reading=reading, intro=intro), partial(self._clarify, reading))
@@ -183,7 +209,7 @@ class MapTaskHarness(ChatHarness):
         try: reply = await pipeline(get_map_task_api(), reading, prepare_LLM_messages(attempt.context))
         except MapTaskAPIError:
             logger.exception(f"{LLM_MAIN}[Map Task] The {pipeline.__name__} pipeline failed; asking the user to say it again.{RESET}")
-            return self._outcome(reading, FollowerReply(message=MSG_SAY_AGAIN, act="clarify", move=NO_MOVE, reaction="none", basis="Every call failed."), (), intro)
+            return self._outcome(reading, FollowerReply(message=MSG_SAY_AGAIN[self.language.content], act="clarify", move=NO_MOVE, reaction="none", basis="Every call failed."), (), intro)
 
         # Propose where the move takes the avatar
         path     = self._movement_path(reply.move)
@@ -199,7 +225,7 @@ class MapTaskHarness(ChatHarness):
     def _outcome(self, reading: TurnReading, reply: FollowerReply, path: tuple[Point, ...], intro: IntroState | None) -> ResponseOutcome:
         # Where the move leaves the avatar, and whether the task ends (at the finish, or on their word)
         position = path[-1] if path else self.state.position
-        finish   = finish_step(self.task_map, position, reply.act, reply.message, self.state.finish_asked, self.state.ended)
+        finish   = finish_step(self.task_map, position, reply.act, reply.message, self.state.finish_asked, self.state.ended, self.language.content)
         if finish.ended is not None: logger.info(f"{LLM_MAIN}[Map Task] The task ends: {BOLD}{finish.ended}{UNBOLD}.{RESET}")
 
         # The state once the reply is saved, and the chat's close after it when the task ended

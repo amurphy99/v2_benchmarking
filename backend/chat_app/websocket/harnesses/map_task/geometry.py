@@ -88,12 +88,16 @@ def distance_band(origin: Point, landmark: Landmark, scale: Scale) -> DistanceBa
 def distance(a: Point, b: Point, scale: Scale) -> float:
     return math.hypot(*_offset(a, b, scale))
 
-# The part of the map a point is in ("in the top left corner", "at the bottom")
+# The part of the map a point is in, for the prompts ("in the top left corner", "at the bottom")
 def region(point: Point) -> str:
+    return MAP_TASK_REGIONS[region_cell(point)]
+
+# The part of the map a point is in, as row and column thirds (spoken lines are worded from this)
+def region_cell(point: Point) -> tuple[int, int]:
     # A point on the right or bottom edge (1.0) belongs to the last third
     row = min(int(point[1] * 3), 2)
     col = min(int(point[0] * 3), 2)
-    return MAP_TASK_REGIONS[(row, col)]
+    return (row, col)
 
 
 # ================================================================================

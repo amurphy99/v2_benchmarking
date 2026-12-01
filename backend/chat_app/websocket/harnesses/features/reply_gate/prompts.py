@@ -13,15 +13,17 @@ own, since that is where a thought shows whether it is finished.
 from __future__ import annotations
 from typing     import Sequence, TYPE_CHECKING
 
-import re
+import functools, re
 
 # From this project
 from .config import REPLY_CHECK_CONTEXT_MESSAGES
 
 if TYPE_CHECKING: from .gate import GateCheck
 
-# Where one sentence of a punctuated transcript ends
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+# Where one sentence of a punctuated transcript ends, for one language's sentence-ending marks
+@functools.cache
+def _sentence_end(sentence_ends: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<=[{re.escape(sentence_ends)}])\s+")
 
 
 # --------------------------------------------------------------------------------
@@ -81,10 +83,12 @@ LAST_SENTENCE = 'THEIR LAST SENTENCE: "{sentence}"'
 # The check's messages: what to look for and the fields to fill in, then the last few messages
 def build_check_messages(
     checks    : Sequence[GateCheck],   # The checks switched on, in the order the chat type lists them
-    sounds    : dict[str, str],        # The chat type's sounds: name -> the words the avatar says
+    sounds    : dict[str, str],        # The chat type's sounds in the chat's language: name -> the words the avatar says
     gestures  : tuple[str, ...],       # The gestures the chat type allows, "none" among them
     history   : list[dict[str, str]],  # The conversation, ending with the user's turn
     user_text : str,                   # The user's turn (every utterance staged since the last reply)
+
+    sentence_ends : str,  # The marks a sentence ends on in the chat's language (`ChatLanguage.sentence_ends`)
 ) -> list[dict[str, str]]:
     names = {check.NAME for check in checks}
 
@@ -98,7 +102,7 @@ def build_check_messages(
     if "misheard" in names: fields.append(FIELDS_CLARIFY)
 
     # 3) The turn's last sentence on its own, when it has more than one
-    sentences = SENTENCE_END.split(user_text.strip())
+    sentences = _sentence_end(sentence_ends).split(user_text.strip())
     last      = [LAST_SENTENCE.format(sentence=sentences[-1])] if (len(sentences) > 1) else []
 
     system = "\n\n".join([CHECK_INTRO, *sections, "\n".join(fields), *last])

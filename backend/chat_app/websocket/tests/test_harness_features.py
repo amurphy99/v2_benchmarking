@@ -35,12 +35,17 @@ from chat_app.websocket.harnesses.features.reply_gate.gate            import Mis
 from chat_app.websocket.harnesses.features.reply_gate.prompts         import build_check_messages
 from chat_app.websocket.harnesses.features.reply_gate.reply_check_api import ReplyCheckAPIError
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Clarify, check_model
+from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES
 from chat_app.websocket.harnesses.reactions                           import REACTIONS, ReactionName, reaction_lines, reaction_steps
 
 # Where the gate, the signs of listening, and the intro look up what these tests replace
 GATE         = "chat_app.websocket.harnesses.features.reply_gate.gate"
 BACKCHANNELS = "chat_app.websocket.harnesses.features.backchannels.cue"
 INTRO        = "chat_app.websocket.harnesses.features.intro.flow"
+
+# The stand-in chat's language, and the marks its sentences end on
+ENGLISH       = CHAT_LANGUAGES["en-US"]
+SENTENCE_ENDS = ENGLISH.sentence_ends
 
 # The stand-in chat's sounds and gestures, and the check's response with both checks on
 SOUNDS      = {"mm_hm": "Mm-hm.", "oh_no": "Oh no."}
@@ -78,7 +83,7 @@ MISHEARD  = {"next_step": "clarify", "misheard": "tad person", "message": QUESTI
 # --------------------------------------------------------------------------------
 # Signs of listening with the stand-in chat's sounds, and three signs in turn
 class StubBackchannels(Backchannels):
-    SOUNDS = SOUNDS
+    SOUNDS = {"en": SOUNDS}
     SIGNS  = ({"move": BACKCHANNEL_NOD, "sound": listening_sound("mm_hm")}, {"move": BACKCHANNEL_TILT}, {"move": BACKCHANNEL_NOD})
 
 # A chat type's reply: it publishes its thinking plan, then answers (or works until cancelled)
@@ -106,7 +111,7 @@ async def clarify(verdict: Clarify) -> ResponseOutcome:
 
 # A chat in one condition, on a connection that records what it is sent
 def make_harness(condition: str = "cues") -> SimpleNamespace:
-    return SimpleNamespace(NAME="stub_chat", condition=condition, consumer=SimpleNamespace(send_json=AsyncMock(), streaming_active=True))
+    return SimpleNamespace(NAME="stub_chat", condition=condition, language=ENGLISH, consumer=SimpleNamespace(send_json=AsyncMock(), streaming_active=True))
 
 # One reply attempt for a user's turn
 def make_attempt(trigger: str = "automatic") -> TurnAttempt:
@@ -123,7 +128,7 @@ def quiet_turn() -> TurnAttempt:
 
 # The user's answer to the intro, after its opening
 def intro_answer(text: str) -> TurnAttempt:
-    context = [("assistant", f"Hi! {INTRO_SCRIPT.about} {INTRO_QUESTION}", 0.0), ("user", text, 0.0)]
+    context = [("assistant", f"Hi! {INTRO_SCRIPT.about} {INTRO_QUESTION['en']}", 0.0), ("user", text, 0.0)]
     return TurnAttempt(context=context, user_text=text, trigger="automatic", publish_mood=AsyncMock(), publish_plan=AsyncMock())
 
 # One reading of the user's answer, as the intro's call returns it
@@ -136,7 +141,7 @@ def sent_plans(consumer: SimpleNamespace) -> list[dict]:
 
 # A check client that answers `delay_sec` after it is asked (by default, once the reply has started)
 def check_client(verdict: dict[str, object] | None, *, fails: bool = False, delay_sec: float = 0.01) -> SimpleNamespace:
-    async def check(messages: list[dict[str, str]], response_model: type) -> CheckResult:
+    async def check(messages: list[dict[str, str]], response_model: type, language: object) -> CheckResult:
         await asyncio.sleep(delay_sec)
         if fails: raise ReplyCheckAPIError("Reply check check failed after all attempts")
         return CHECK_MODEL.model_validate({"basis": "b", "verdict": verdict})
@@ -208,7 +213,7 @@ class BackchannelTests(unittest.IsolatedAsyncioTestCase):
         signs.on_interim(interim(LONG_ENOUGH))
         signs.on_silence(BACKCHANNEL_PAUSE_SEC)
         with patch(f"{BACKCHANNELS}.synthesize_sounds", AsyncMock(return_value={"mm_hm": "clip"})) as synthesize: self.assertEqual(await signs.sounds(), {"mm_hm": "clip"})
-        synthesize.assert_awaited_once_with(SOUNDS)
+        synthesize.assert_awaited_once_with(SOUNDS, ENGLISH)
         self.assertIsNone(signs.chosen_sign("mm_hm", "nod"))
         await asyncio.sleep(0)
         consumer.send_json.assert_not_awaited()
@@ -345,7 +350,7 @@ class CheckPromptTests(unittest.TestCase):
         neutral = ("nod", "tilt", "none")
         wait    = check_model(tuple(SOUNDS), neutral, turn_end=True, misheard=False).model_json_schema()["$defs"]["Wait"]
         self.assertEqual(wait["properties"]["gesture"]["enum"], list(neutral))
-        self.assertIn("gesture: one of nod, tilt, none.", build_check_messages((TurnEndCheck(make_harness()),), SOUNDS, neutral, [], "Well.")[0]["content"])
+        self.assertIn("gesture: one of nod, tilt, none.", build_check_messages((TurnEndCheck(make_harness()),), SOUNDS, neutral, [], "Well.", SENTENCE_ENDS)[0]["content"])
 
     # A clarification hands the turn back, so it must be a question
     def test_a_clarification_must_be_a_question(self) -> None:
@@ -354,7 +359,7 @@ class CheckPromptTests(unittest.TestCase):
     # The prompt covers only the checks switched on, with the chat's notes and sounds, and reads only the last few messages
     def test_the_prompt_follows_the_checks_switched_on(self) -> None:
         history  = [{"role": ("user" if (index % 2) else "assistant"), "content": f"message {index}"} for index in range(REPLY_CHECK_CONTEXT_MESSAGES + 4)]
-        messages = build_check_messages((TurnEndCheck(make_harness(), "- A note of this chat's own."),), SOUNDS, GESTURES, history, "Well, I went.")
+        messages = build_check_messages((TurnEndCheck(make_harness(), "- A note of this chat's own."),), SOUNDS, GESTURES, history, "Well, I went.", SENTENCE_ENDS)
         system   = messages[0]["content"]
         for expected in ("IS THE USER DONE?", "- A note of this chat's own.", 'oh_no for "Oh no."'): self.assertIn(expected, system)
         self.assertNotIn("WAS ANYTHING MISHEARD?", system)
@@ -363,10 +368,10 @@ class CheckPromptTests(unittest.TestCase):
     # A turn of several sentences has its last one quoted on its own, and with both checks on, waiting comes first
     def test_the_last_sentence_of_a_longer_turn_is_quoted(self) -> None:
         checks = (TurnEndCheck(make_harness()), MisheardCheck(make_harness()))
-        longer = build_check_messages(checks, SOUNDS, GESTURES, [], "We went to the lake. It was cold, and then we")[0]["content"]
+        longer = build_check_messages(checks, SOUNDS, GESTURES, [], "We went to the lake. It was cold, and then we", SENTENCE_ENDS)[0]["content"]
         self.assertIn('THEIR LAST SENTENCE: "It was cold, and then we"', longer)
         self.assertIn("choose wait over clarify", longer)
-        self.assertNotIn("THEIR LAST SENTENCE", build_check_messages(checks, SOUNDS, GESTURES, [], "We went to the lake.")[0]["content"])
+        self.assertNotIn("THEIR LAST SENTENCE", build_check_messages(checks, SOUNDS, GESTURES, [], "We went to the lake.", SENTENCE_ENDS)[0]["content"])
 
 
 # ================================================================================
@@ -385,7 +390,7 @@ class IntroTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_opening_says_what_the_task_is_and_asks(self) -> None:
         intro, client = self.make()
         turn = await intro.take_turn(quiet_turn(), intro.initial_state())
-        self.assertEqual((turn.message, turn.move, turn.state.stage), (f"Hi! {INTRO_SCRIPT.about} {INTRO_QUESTION}", "opening", "asked"))
+        self.assertEqual((turn.message, turn.move, turn.state.stage), (f"Hi! {INTRO_SCRIPT.about} {INTRO_QUESTION['en']}", "opening", "asked"))
         client.read.assert_not_awaited()
 
     # Someone who knows the task starts it at once: "Great, let's begin!" and the task's own first line
@@ -401,7 +406,7 @@ class IntroTests(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(INTRO, level="INFO"):
             explained = await intro.take_turn(intro_answer("No, never."), IntroState(stage="asked"))
             started   = await intro.take_turn(intro_answer("Okay, ready."), explained.state)
-        self.assertEqual(explained.message, f"{INTRO_SCRIPT.rules} {INTRO_READY}")
+        self.assertEqual(explained.message, f"{INTRO_SCRIPT.rules} {INTRO_READY['en']}")
         self.assertEqual(explained.state, IntroState(stage="ready_check", knew_task=False, explained=True))
         self.assertEqual(started.state,   IntroState(stage="done",        knew_task=False, explained=True))
 
@@ -409,7 +414,7 @@ class IntroTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_question_gets_its_answer_then_the_ready_check(self) -> None:
         intro, _ = self.make(reading("answer", answer="You tell me where each shape goes."))
         with self.assertLogs(INTRO, level="INFO"): turn = await intro.take_turn(intro_answer("What do I have to do?"), IntroState(stage="asked"))
-        self.assertEqual(turn.message, f"You tell me where each shape goes. {INTRO_READY}")
+        self.assertEqual(turn.message, f"You tell me where each shape goes. {INTRO_READY['en']}")
         self.assertEqual((turn.state.stage, turn.state.questions), ("ready_check", 1))
 
     # An answer that starts the task gets no intro line: the task answers it, and the intro is over
@@ -422,12 +427,12 @@ class IntroTests(unittest.IsolatedAsyncioTestCase):
     async def test_someone_not_ready_yet_gets_time(self) -> None:
         intro, _ = self.make(reading("wait"))
         with self.assertLogs(INTRO, level="INFO"): turn = await intro.take_turn(intro_answer("Hang on a second."), IntroState(stage="ready_check", explained=True))
-        self.assertEqual((turn.message, turn.state), (INTRO_WAIT, IntroState(stage="ready_check", explained=True)))
+        self.assertEqual((turn.message, turn.state), (INTRO_WAIT["en"], IntroState(stage="ready_check", explained=True)))
 
     # A turn with no words (a nudge after a silence) asks the waiting question again, without a call
     async def test_a_quiet_turn_asks_its_question_again(self) -> None:
         intro, client = self.make()
-        for stage, question in (("asked", INTRO_QUESTION), ("ready_check", INTRO_READY)):
+        for stage, question in (("asked", INTRO_QUESTION["en"]), ("ready_check", INTRO_READY["en"])):
             turn = await intro.take_turn(quiet_turn(), IntroState(stage=stage))
             self.assertEqual((turn.message, turn.state.stage), (question, stage))
         client.read.assert_not_awaited()
@@ -436,7 +441,7 @@ class IntroTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_failed_reading_asks_again_and_stays(self) -> None:
         intro, _ = self.make(IntroAPIError("Intro intro failed after all attempts"))
         with self.assertLogs(INTRO, level="ERROR"): turn = await intro.take_turn(intro_answer("Mm."), IntroState(stage="asked"))
-        self.assertEqual((turn.message, turn.state), (INTRO_SAY_AGAIN, IntroState(stage="asked")))
+        self.assertEqual((turn.message, turn.state), (INTRO_SAY_AGAIN["en"], IntroState(stage="asked")))
 
     # Its switch decides whether a chat has an intro at all, and the history keeps what it learned
     def test_the_switch_and_the_record(self) -> None:

@@ -26,11 +26,12 @@ from chat_app.websocket.consumers.consumers                           import Cha
 from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
 from chat_app.websocket.harnesses.features.intro.flow                 import IntroState
 from chat_app.websocket.harnesses.features.intro.intro_api            import IntroReading
-from chat_app.websocket.harnesses.features.intro.prompts              import INTRO_QUESTION, INTRO_READY
+from chat_app.websocket.harnesses.features.intro.prompts              import INTRO_HELLO, INTRO_QUESTION, INTRO_READY
 from chat_app.websocket.harnesses.features.overlap.cue                import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Reply, check_model
+from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES, matching_text
 from chat_app.websocket.harnesses.map_task.behaviors                  import MAP_TASK_SOUNDS
-from chat_app.websocket.harnesses.map_task.cues                       import DirectionGlance, LandmarkGlance, MapTaskBackchannels
+from chat_app.websocket.harnesses.map_task.cues                       import MAP_TASK_SPOKEN_DIRECTIONS, DirectionGlance, LandmarkGlance, MapTaskBackchannels
 from chat_app.websocket.harnesses.map_task.finish                     import MSG_FINISH_CONFIRMED, MSG_REACHED_FINISH, at_finish, finish_step, where_am_i
 from chat_app.websocket.harnesses.map_task.geometry                   import approach, beside, direction, distance_band, region, step
 from chat_app.websocket.harnesses.map_task.harness                    import MAP_TASK_MAPS, MSG_SAY_AGAIN, MapTaskHarness, MapTaskState
@@ -43,8 +44,13 @@ from chat_app.websocket.harnesses.map_task.understanding              import rea
 from chat_app.websocket.harnesses.reactions                           import REACTIONS
 from chat_app.websocket.harnesses.registry                            import build_harness
 
+# The language the chats here run in unless a test says otherwise, and the two the maps also come in
+ENGLISH = CHAT_LANGUAGES["en-US"]
+GERMAN  = CHAT_LANGUAGES["de-DE"]
+GREEK   = CHAT_LANGUAGES["el-GR"]
+
 # The demo map every turn is read against, where the avatar starts on it, and its paper's proportions
-DEMO_MAP    = MAP_TASK_MAPS["demo"]
+DEMO_MAP    = MAP_TASK_MAPS["en"]["demo"]
 DEMO_START  = DEMO_MAP.start
 DEMO_FINISH = DEMO_MAP.giver.route[-1]  # Just below the bridge, in the top left corner
 DEMO_SCALE = DEMO_MAP.scale
@@ -114,10 +120,10 @@ class MapFileTests(unittest.TestCase):
             data = json.loads((MAP_TASK_MAPS_DIR / "demo.json").read_text(encoding="utf-8"))
             data["landmarks"][2].update(follower={"label": "stone"})
             (Path(folder) / "renamed.json").write_text(json.dumps(data), encoding="utf-8")
-            renamed = load_map("renamed")
+            renamed = load_map("renamed", "en")
 
         self.assertEqual((renamed.giver.landmarks["rock"].names, renamed.landmarks["rock"].names), (("rock", "boulder"), ("stone",)))
-        self.assertEqual(read_turn("Go to the boulder", renamed, DEMO_START).missing, ("boulder",))
+        self.assertEqual(read_turn("Go to the boulder", renamed, DEMO_START, language=ENGLISH).missing, ("boulder",))
         self.assertTrue({"rock", "stone"} <= set(renamed.lexicon))
 
     # A broken map file is refused, naming the file and the field at fault
@@ -140,7 +146,7 @@ class MapFileTests(unittest.TestCase):
                     data = json.loads((MAP_TASK_MAPS_DIR / "demo.json").read_text(encoding="utf-8"))
                     breaks(data)
                     (Path(folder) / "broken.json").write_text(json.dumps(data), encoding="utf-8")
-                    with self.assertRaisesRegex(ValueError, f"broken.json.*{fault}"): load_map("broken")
+                    with self.assertRaisesRegex(ValueError, f"broken.json.*{fault}"): load_map("broken", "en")
 
     # Clients draw the participant's map with its route, and monitors the avatar's with its start
     def test_each_map_as_clients_draw_it(self) -> None:
@@ -166,7 +172,7 @@ class MapFileTests(unittest.TestCase):
 class GeometryTests(unittest.TestCase):
     # Reaching a landmark stops on its boundary in either paper orientation
     def test_approaching_a_region_stops_at_its_nearest_edge(self) -> None:
-        for task_map in MAP_TASK_MAPS.values():
+        for task_map in MAP_TASK_MAPS["en"].values():
             for landmark in task_map.landmarks.values():
                 with self.subTest(map=task_map.name, landmark=landmark.id):
                     target = approach(task_map.start, landmark, task_map.scale)
@@ -208,7 +214,7 @@ class GeometryTests(unittest.TestCase):
 
     # On a tall map a step up and a step right cover the same distance, so a step across is a bigger share of the narrow width
     def test_a_tall_map_measures_in_its_own_proportions(self) -> None:
-        tall = MAP_TASK_MAPS["hcrc_1"]
+        tall = MAP_TASK_MAPS["en"]["hcrc_1"]
         self.assertEqual((tall.shape, tall.scale[1]), ("portrait", 1.0))
         up, right = step((0.5, 0.5), "up", "small", tall.scale), step((0.5, 0.5), "right", "small", tall.scale)
         self.assertAlmostEqual(0.5 - up[1], 0.08)
@@ -221,14 +227,14 @@ class GeometryTests(unittest.TestCase):
 class TurnReadingTests(unittest.TestCase):
     # Names match whole words, by any name or plural, each landmark once, in the order said
     def test_mentions_by_other_names_and_plurals_each_once(self) -> None:
-        reading = read_turn("Go past the boulders to the pond, then the lake and the bus.", DEMO_MAP, DEMO_START)
+        reading = read_turn("Go past the boulders to the pond, then the lake and the bus.", DEMO_MAP, DEMO_START, language=ENGLISH)
         self.assertEqual([mention.name        for mention in reading.mentions], ["boulder", "pond", "bus"])
         self.assertEqual([mention.landmark.id for mention in reading.mentions], ["rock",    "lake", "bus"])
-        self.assertEqual(read_turn("I'm a bit busy", DEMO_MAP, DEMO_START).mentions, ())
+        self.assertEqual(read_turn("I'm a bit busy", DEMO_MAP, DEMO_START, language=ENGLISH).mentions, ())
 
     # A name only the giver's map has makes the turn a mismatch
     def test_a_name_the_avatar_lacks_is_a_mismatch(self) -> None:
-        reading = read_turn("Go up to the castle", DEMO_MAP, DEMO_START)
+        reading = read_turn("Go up to the castle", DEMO_MAP, DEMO_START, language=ENGLISH)
         self.assertEqual(reading.missing, ("castle",))
         self.assertEqual(reading.route,   "mismatch")
 
@@ -243,17 +249,17 @@ class TurnReadingTests(unittest.TestCase):
             "Okay"                             : "other",
         }
         for text, route in expected.items():
-            with self.subTest(text): self.assertEqual(read_turn(text, DEMO_MAP, DEMO_START).route, route)
+            with self.subTest(text): self.assertEqual(read_turn(text, DEMO_MAP, DEMO_START, language=ENGLISH).route, route)
 
     # Every landmark is described from the avatar's spot, the named ones first, then nearest first
     def test_facts_list_named_landmarks_first_then_nearest(self) -> None:
-        reading = read_turn("Do you have a tree?", DEMO_MAP, DEMO_START)
+        reading = read_turn("Do you have a tree?", DEMO_MAP, DEMO_START, language=ENGLISH)
         self.assertEqual([fact.landmark.id for fact in reading.facts], ["tree", "rock", "bridge", "bus", "lake"])
         self.assertEqual([fact.mentioned   for fact in reading.facts], [True, False, False, False, False])
 
     # The model gets its own geometry, but no giver-only coordinates or route
     def test_facts_block_describes_the_map_in_words(self) -> None:
-        block = facts_block(read_turn("Do you have a bus or a castle?", DEMO_MAP, DEMO_START))
+        block = facts_block(read_turn("Do you have a bus or a castle?", DEMO_MAP, DEMO_START, language=ENGLISH))
         self.assertIn("- bus [id: bus]: far away, to your right; it's on the right side; the giver just named it", block)
         self.assertIn("- lake (also called: pond) [id: lake]: ", block)
         self.assertIn("NOT ON YOUR MAP (the giver named these, but your map doesn't have them): castle", block)
@@ -265,7 +271,7 @@ class TurnReadingTests(unittest.TestCase):
     # Continuing a direction uses the committed trail, not the giver's hidden route
     def test_facts_include_the_committed_trail(self) -> None:
         path = (DEMO_START, (0.4, 0.66), (0.4, 0.5))
-        block = facts_block(read_turn("Keep going", DEMO_MAP, path[-1], path=path))
+        block = facts_block(read_turn("Keep going", DEMO_MAP, path[-1], path=path, language=ENGLISH))
         self.assertIn("Recent committed trail: [[0.3, 0.66], [0.4, 0.66], [0.4, 0.5]]", block)
 
     # Invalid model-generated paths are rejected at the structured-response boundary
@@ -308,32 +314,32 @@ class FinishTests(unittest.TestCase):
 
     # Where the avatar is, from its own map: the part of the map, and a landmark close by
     def test_the_avatar_says_where_it_is_from_its_own_map(self) -> None:
-        self.assertEqual(where_am_i(DEMO_MAP, DEMO_FINISH ), "in the top left corner, right by the bridge")
-        self.assertEqual(where_am_i(DEMO_MAP, (0.14, 0.40)), "on the left side, below the bridge")
-        self.assertEqual(where_am_i(DEMO_MAP, DEMO_START  ), "on the left side, above and to the left of the tree")
-        self.assertEqual(where_am_i(DEMO_MAP, (0.05, 0.60)), "on the left side")
+        self.assertEqual(where_am_i(DEMO_MAP, DEMO_FINISH,  "en"), "in the top left corner, right by the bridge")
+        self.assertEqual(where_am_i(DEMO_MAP, (0.14, 0.40), "en"), "on the left side, below the bridge")
+        self.assertEqual(where_am_i(DEMO_MAP, DEMO_START,   "en"), "on the left side, above and to the left of the tree")
+        self.assertEqual(where_am_i(DEMO_MAP, (0.05, 0.60), "en"), "on the left side")
 
     # At the finish, the reply ends the task with a closing line after its own words
     def test_reaching_the_finish_ends_the_task(self) -> None:
-        step = finish_step(DEMO_MAP, DEMO_FINISH, "acknowledge", "Okay, up past the bridge.", asked=False, ended=None)
-        self.assertEqual((step.message, step.ended, step.asked), (f"Okay, up past the bridge. {MSG_REACHED_FINISH}", "reached_finish", False))
+        step = finish_step(DEMO_MAP, DEMO_FINISH, "acknowledge", "Okay, up past the bridge.", asked=False, ended=None, content="en")
+        self.assertEqual((step.message, step.ended, step.asked), (f"Okay, up past the bridge. {MSG_REACHED_FINISH['en']}", "reached_finish", False))
 
     # The user's word: the avatar first says where it is and asks, and a yes to that ends the task
     def test_the_users_word_ends_the_task_once_the_avatar_has_checked(self) -> None:
-        check = finish_step(DEMO_MAP, (0.14, 0.40), "finish", "Okay.", asked=False, ended=None)
-        yes   = finish_step(DEMO_MAP, (0.14, 0.40), "finish", "Okay.", asked=True,  ended=None)
+        check = finish_step(DEMO_MAP, (0.14, 0.40), "finish", "Okay.", asked=False, ended=None, content="en")
+        yes   = finish_step(DEMO_MAP, (0.14, 0.40), "finish", "Okay.", asked=True,  ended=None, content="en")
         self.assertEqual((check.message, check.ended, check.asked), ("Alright, I'm on the left side, below the bridge. Is that the finish?", None, True))
-        self.assertEqual((yes.message,   yes.ended,   yes.asked  ), (MSG_FINISH_CONFIRMED, "giver_confirmed", False))
+        self.assertEqual((yes.message,   yes.ended,   yes.asked  ), (MSG_FINISH_CONFIRMED["en"], "giver_confirmed", False))
 
     # Anything else after the check carries on, and drops the question
     def test_a_reply_about_something_else_drops_the_check(self) -> None:
-        step = finish_step(DEMO_MAP, (0.14, 0.40), "acknowledge", "Going down a bit.", asked=True, ended=None)
+        step = finish_step(DEMO_MAP, (0.14, 0.40), "acknowledge", "Going down a bit.", asked=True, ended=None, content="en")
         self.assertEqual((step.message, step.ended, step.asked), ("Going down a bit.", None, False))
 
     # A task already over (its closing line was cut off before the close) closes again on the next reply
     def test_a_task_already_over_closes_again(self) -> None:
-        step = finish_step(DEMO_MAP, (0.14, 0.40), "acknowledge", "Wait, what?", asked=False, ended="giver_confirmed")
-        self.assertEqual((step.message, step.ended), (MSG_FINISH_CONFIRMED, "giver_confirmed"))
+        step = finish_step(DEMO_MAP, (0.14, 0.40), "acknowledge", "Wait, what?", asked=False, ended="giver_confirmed", content="en")
+        self.assertEqual((step.message, step.ended), (MSG_FINISH_CONFIRMED["en"], "giver_confirmed"))
 
 
 # ================================================================================
@@ -343,7 +349,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
     # A drafted answer the check confirms is said as drafted, with no move and no reaction
     async def test_draft_and_check_keeps_a_confirmed_draft(self) -> None:
         api     = SimpleNamespace(check_draft=AsyncMock(return_value=DraftCheck(ok=True)))
-        reading = read_turn("Do you have a bus?", DEMO_MAP, DEMO_START)
+        reading = read_turn("Do you have a bus?", DEMO_MAP, DEMO_START, language=ENGLISH)
         reply   = await draft_and_check(api, reading, [])
 
         self.assertEqual((reply.message, reply.move, reply.reaction), ("Yes, I have the bus, a long way to my right.", NO_MOVE, "none"))
@@ -352,19 +358,19 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
     # A drafted answer the check rejects is replaced by its correction
     async def test_draft_and_check_says_the_correction(self) -> None:
         api   = SimpleNamespace(check_draft=AsyncMock(return_value=DraftCheck(ok=False, message="Yes, but mine is on the right side.")))
-        reply = await draft_and_check(api, read_turn("Is the bus in the top right?", DEMO_MAP, DEMO_START), [])
+        reply = await draft_and_check(api, read_turn("Is the bus in the top right?", DEMO_MAP, DEMO_START, language=ENGLISH), [])
         self.assertEqual(reply.message, "Yes, but mine is on the right side.")
 
     # A "where" question gets the landmark's place; one beside the avatar is "right next to me"
     def test_drafted_answers(self) -> None:
-        self.assertEqual(draft_answer(read_turn("Where's the bus?",   DEMO_MAP, DEMO_START                  )), "The bus is a long way to my right.")
-        self.assertEqual(draft_answer(read_turn("Do you have a bus?", DEMO_MAP, DEMO_MAP.landmarks["bus"].at)), "Yes, I have the bus, right next to me.")
+        self.assertEqual(draft_answer(read_turn("Where's the bus?",   DEMO_MAP, DEMO_START,                   language=ENGLISH)), "The bus is a long way to my right.")
+        self.assertEqual(draft_answer(read_turn("Do you have a bus?", DEMO_MAP, DEMO_MAP.landmarks["bus"].at, language=ENGLISH)), "Yes, I have the bus, right next to me.")
 
     # One call's words, move, and reaction pass straight through
     async def test_single_call_passes_the_move_through(self) -> None:
         turn  = FollowerTurn(basis="Go left of the bus.", act="acknowledge", move=LEFT_OF_BUS, reaction="smile", message="Okay, left of the bus.")
         api   = SimpleNamespace(follow=AsyncMock(return_value=turn))
-        reply = await single_call(api, read_turn("Go to the left of the bus", DEMO_MAP, DEMO_START), [])
+        reply = await single_call(api, read_turn("Go to the left of the bus", DEMO_MAP, DEMO_START, language=ENGLISH), [])
         self.assertEqual((reply.message, reply.act, reply.move, reply.reaction), ("Okay, left of the bus.", "acknowledge", LEFT_OF_BUS, "smile"))
 
     # The assessment decides the act and the move; the second call writes the words and the reaction
@@ -372,7 +378,7 @@ class PipelineTests(unittest.IsolatedAsyncioTestCase):
         assessment = TurnAssessment(basis="No castle here.", meaning="Go up to the castle.", conflict="I have no castle.", act="report_missing", move=NO_MOVE)
         spoken     = SpokenReply(reaction="surprised", message="A castle? I don't have one. There's a bridge up there.")
         api        = SimpleNamespace(assess=AsyncMock(return_value=assessment), reply=AsyncMock(return_value=spoken))
-        reading    = read_turn("Go up to the castle", DEMO_MAP, DEMO_START)
+        reading    = read_turn("Go up to the castle", DEMO_MAP, DEMO_START, language=ENGLISH)
         reply      = await assess_then_reply(api, reading, [])
 
         self.assertEqual((reply.message, reply.act, reply.move, reply.reaction), (spoken.message, "report_missing", NO_MOVE, "surprised"))
@@ -391,7 +397,7 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
             replaced.start()
             self.addCleanup(replaced.stop)
         self.consumer = make_consumer()
-        self.harness  = build_harness(self.consumer, "map_task", None, None)
+        self.harness  = build_harness(self.consumer, "map_task", None, None, "en-US")
 
     # One automatic reply attempt for a single user turn
     def attempt(self, text: str) -> TurnAttempt:
@@ -505,14 +511,14 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_failed_call_asks_again_without_moving(self) -> None:
         self.api.follow.side_effect = MapTaskAPIError("Map Task follow failed after all attempts")
         with self.assertLogs(HARNESS_LOGGER, level="ERROR"): outcome = await self.harness.generate(self.attempt("Go right a bit"))
-        self.assertEqual((outcome.message, outcome.state.path, outcome.state.replies[-1].act), (MSG_SAY_AGAIN, (DEMO_START,), "clarify"))
+        self.assertEqual((outcome.message, outcome.state.path, outcome.state.replies[-1].act), (MSG_SAY_AGAIN["en"], (DEMO_START,), "clarify"))
         self.assertEqual((outcome.avatar_plan["steps"][-1]["prop"], outcome.avatar_plan["steps"][-1]["face"]["name"]), ({"raise": 0}, "Face with Raised Eyebrow"))
 
     # A move that leaves the avatar at the finish ends the chat after the reply, delighted
     async def test_reaching_the_finish_ends_the_chat(self) -> None:
         self.api.follow.return_value = FollowerTurn(basis="Up to the bridge.", act="acknowledge", move=AlongPath(kind="path", points=[DEMO_FINISH]), reaction="none", message="Okay, up to just below the bridge.")
         with self.assertLogs(HARNESS_LOGGER, level="INFO"): outcome = await self.harness.generate(self.attempt("Go up to just below the bridge"))
-        self.assertEqual(outcome.message, f"Okay, up to just below the bridge. {MSG_REACHED_FINISH}")
+        self.assertEqual(outcome.message, f"Okay, up to just below the bridge. {MSG_REACHED_FINISH['en']}")
         self.assertEqual((outcome.close_after, outcome.state.ended, outcome.task_snapshot["ended"]), (True, "reached_finish", "reached_finish"))
         self.assertEqual(outcome.avatar_plan["steps"][-1]["face"], REACTIONS["delighted"].actions["face"])
 
@@ -520,13 +526,13 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_users_word_ends_the_chat_after_the_avatar_checks(self) -> None:
         self.api.follow.return_value = FollowerTurn(basis="They say I'm there.", act="finish", move=NO_MOVE, reaction="smile", message="Okay.")
         with self.assertLogs(HARNESS_LOGGER, level="INFO"): check = await self.harness.generate(self.attempt("I think you're at the finish"))
-        self.assertEqual(check.message, f"Alright, I'm {where_am_i(DEMO_MAP, DEMO_START)}. Is that the finish?")
+        self.assertEqual(check.message, f"Alright, I'm {where_am_i(DEMO_MAP, DEMO_START, 'en')}. Is that the finish?")
         self.assertEqual((check.close_after, check.state.finish_asked, check.state.replies[-1].act), (False, True, "finish"))
         self.assertEqual(check.avatar_plan["steps"][-1]["move"], REACTIONS["curious"].actions["move"])
 
         self.harness.on_reply_saved(check)
         with self.assertLogs(HARNESS_LOGGER, level="INFO"): done = await self.harness.generate(self.attempt("Yes"))
-        self.assertEqual((done.message, done.close_after, done.state.ended), (MSG_FINISH_CONFIRMED, True, "giver_confirmed"))
+        self.assertEqual((done.message, done.close_after, done.state.ended), (MSG_FINISH_CONFIRMED["en"], True, "giver_confirmed"))
         self.assertEqual(done.avatar_plan["steps"][-1]["face"], REACTIONS["delighted"].actions["face"])
 
     # A direction after the avatar's check carries on, and drops the question
@@ -552,7 +558,7 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_misheard_name_gets_a_question_instead(self) -> None:
         question = "Sorry, did you say the boulder?"
         verdict  = {"next_step": "clarify", "misheard": "the bolder", "message": question}
-        self.check.check.return_value = check_model(tuple(MAP_TASK_SOUNDS), MapTaskBackchannels.GESTURES, turn_end=True, misheard=True).model_validate({"basis": "b", "verdict": verdict})
+        self.check.check.return_value = check_model(tuple(MAP_TASK_SOUNDS["en"]), MapTaskBackchannels.GESTURES, turn_end=True, misheard=True).model_validate({"basis": "b", "verdict": verdict})
         self.api.follow.return_value  = FollowerTurn(basis="No bolder here.", act="clarify", move=NO_MOVE, reaction="none", message="Which way round?")
         with self.assertLogs(GATE_LOGGER, level="INFO"): outcome = await self.harness.generate(self.attempt("Go round the bolder"))
         self.assertEqual((outcome.message, outcome.state.path, outcome.state.replies[-1].act), (question, (DEMO_START,), "clarify"))
@@ -578,7 +584,7 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
 
     # Both checks run with cues, the misheard one knowing every landmark name on either map; neither runs without cues
     def test_the_reply_gate_checks_only_with_cues(self) -> None:
-        plain = build_harness(make_consumer(), "map_task", "no_cues", None)
+        plain = build_harness(make_consumer(), "map_task", "no_cues", None, "en-US")
         self.assertEqual([check.on for check in self.harness.reply_gate.checks], [True, True])
         self.assertEqual([check.on for check in plain.reply_gate.checks], [False, False])
         for name in DEMO_MAP.lexicon: self.assertIn(name, self.harness.reply_gate.checks[1].notes)
@@ -586,7 +592,7 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
     # Without cues the participant still gets their map, but the avatar holds none and is sent no plans
     # (the setup still carries the sound, and every shared feature is there, switched off, for a command to switch on)
     async def test_no_cues_sends_only_the_participants_map(self) -> None:
-        harness = build_harness(self.consumer, "map_task", "no_cues", None)
+        harness = build_harness(self.consumer, "map_task", "no_cues", None, "en-US")
         await harness.start()
         self.assertEqual([call.args[0]["type"] for call in self.consumer.send_json.await_args_list], ["avatar_setup", "task_card"])
         self.assertEqual(self.consumer.send_json.await_args_list[0].args[0]["data"]["sounds"], SOUNDS)
@@ -612,7 +618,7 @@ class MapTaskIntroTests(unittest.IsolatedAsyncioTestCase):
             replaced.start()
             self.addCleanup(replaced.stop)
         self.consumer = SimpleNamespace(send_json=AsyncMock(), broadcast_task_monitor=AsyncMock(), streaming_active=True, use_backend_TTS=False, request_harness_turn=Mock(return_value=Mock()))
-        self.harness  = build_harness(self.consumer, "map_task", None, None)
+        self.harness  = build_harness(self.consumer, "map_task", None, None, "en-US")
 
     # The user's answer to the intro's question
     def answer(self, text: str) -> TurnAttempt:
@@ -624,7 +630,7 @@ class MapTaskIntroTests(unittest.IsolatedAsyncioTestCase):
         self.consumer.request_harness_turn.assert_called_once_with()
 
         outcome = await self.harness.generate(TurnAttempt(context=[], user_text="", trigger="harness", publish_mood=AsyncMock(), publish_plan=AsyncMock()))
-        self.assertEqual(outcome.message, f"Hi! {MAP_TASK_INTRO.about} {INTRO_QUESTION}")
+        self.assertEqual(outcome.message, f"Hi! {MAP_TASK_INTRO['en'].about} {INTRO_QUESTION['en']}")
         self.assertEqual((outcome.state.path, outcome.state.replies, outcome.state.intro.stage), ((DEMO_START,), (), "asked"))
         self.assertEqual(outcome.task_snapshot["intro"], {"knew_task": None, "explained": False, "questions": 0, "finished": False})
         self.assertEqual((outcome.avatar_plan["steps"][0]["gaze"]["on"], outcome.avatar_plan["steps"][0]["face"]), ("user", REACTIONS["smile"].actions["face"]))
@@ -633,7 +639,7 @@ class MapTaskIntroTests(unittest.IsolatedAsyncioTestCase):
     async def test_an_opening_nobody_heard_is_said_again(self) -> None:
         for heard, stage in (("", "opening"), ("Hi! Today we're", "asked")):
             with self.subTest(heard=heard):
-                harness = build_harness(self.consumer, "map_task", None, None)
+                harness = build_harness(self.consumer, "map_task", None, None, "en-US")
                 opening = TurnAttempt(context=[], user_text="", trigger="harness", publish_mood=AsyncMock(), publish_plan=AsyncMock())
                 outcome = await harness.generate(opening)
                 harness.on_reply_saved(outcome)
@@ -647,7 +653,7 @@ class MapTaskIntroTests(unittest.IsolatedAsyncioTestCase):
         self.harness.state = replace(self.harness.state, intro=IntroState(stage="asked"))
         self.reading.read.return_value = IntroReading(basis="Never played.", knows_task=False, next_step="explain", answer=None)
         with self.assertLogs(HARNESSES_LOGGER, level="INFO"): outcome = await self.harness.generate(self.answer("No, what is it?"))
-        self.assertEqual(outcome.message, f"{MAP_TASK_INTRO.rules} {INTRO_READY}")
+        self.assertEqual(outcome.message, f"{MAP_TASK_INTRO['en'].rules} {INTRO_READY['en']}")
         self.assertEqual((outcome.state.path, outcome.state.replies, outcome.state.intro.explained), ((DEMO_START,), (), True))
         self.api.follow.assert_not_awaited()
 
@@ -672,7 +678,7 @@ class MapTaskCueTests(unittest.IsolatedAsyncioTestCase):
         no_intro.start()
         self.addCleanup(no_intro.stop)
         self.consumer = make_consumer()
-        self.harness  = build_harness(self.consumer, "map_task", "cues", None)
+        self.harness  = build_harness(self.consumer, "map_task", "cues", None, "en-US")
         self.addCleanup(self.harness.stop)
 
     # The cue of one type
@@ -728,7 +734,7 @@ class MapTaskMonitorTests(unittest.IsolatedAsyncioTestCase):
     # A listener that joins gets both maps and the avatar's path from the primary connection
     async def test_a_joining_listener_gets_the_view(self) -> None:
         consumer = SimpleNamespace(channel_layer=SimpleNamespace(send=AsyncMock()))
-        consumer.harness = build_harness(consumer, "map_task", None, None)
+        consumer.harness = build_harness(consumer, "map_task", None, None, "en-US")
         await ChatConsumer.ws_listener_joined(consumer, {"reply_channel": "listener-1"})
 
         channel, event = consumer.channel_layer.send.await_args.args
@@ -738,6 +744,193 @@ class MapTaskMonitorTests(unittest.IsolatedAsyncioTestCase):
     # A chat type without a view sends nothing
     async def test_a_chat_type_without_a_view_sends_nothing(self) -> None:
         consumer = SimpleNamespace(channel_layer=SimpleNamespace(send=AsyncMock()))
-        consumer.harness = build_harness(consumer, None, None, None)
+        consumer.harness = build_harness(consumer, None, None, None, "en-US")
         await ChatConsumer.ws_listener_joined(consumer, {"reply_channel": "listener-1"})
         consumer.channel_layer.send.assert_not_awaited()
+
+
+# ================================================================================
+# Maps and Turns in German and Greek
+# ================================================================================
+class TranslatedMapTests(unittest.IsolatedAsyncioTestCase):
+    """
+    A translation names the landmarks and changes nothing else, and a turn in its
+    language is read with that language's words: its landmark names in any of
+    their forms, its question and movement words, and its direction words.
+    """
+    # The demo map in each translation
+    GERMAN_MAP = MAP_TASK_MAPS["de"]["demo"]
+    GREEK_MAP  = MAP_TASK_MAPS["el"]["demo"]
+
+    # A translation keeps each landmark on both maps where the English file puts it, under its own name
+    def test_a_translation_renames_landmarks_and_moves_nothing(self) -> None:
+        for content in ("de", "el"):
+            for variant, english in MAP_TASK_MAPS["en"].items():
+                with self.subTest(content=content, variant=variant):
+                    translated = MAP_TASK_MAPS[content][variant]
+                    self.assertEqual((translated.start, translated.shape, translated.giver.route), (english.start, english.shape, english.giver.route))
+                    for ours, theirs in ((english.landmarks, translated.landmarks), (english.giver.landmarks, translated.giver.landmarks)):
+                        self.assertEqual(list(theirs), list(ours))
+                        for landmark_id, landmark in ours.items():
+                            named = theirs[landmark_id]
+                            self.assertEqual((named.at, named.radius, named.icon), (landmark.at, landmark.radius, landmark.icon))
+                            self.assertNotEqual(named.label, landmark.label, landmark_id)
+
+    # Each landmark carries its name in the forms its language's lines use, and English carries none
+    def test_every_landmark_has_its_languages_name_forms(self) -> None:
+        for content, task_maps in MAP_TASK_MAPS.items():
+            for variant, task_map in task_maps.items():
+                for landmark in (*task_map.landmarks.values(), *task_map.giver.landmarks.values()):
+                    with self.subTest(content=content, variant=variant, landmark=landmark.id):
+                        self.assertEqual(bool(landmark.acc), content != "en")
+                        self.assertEqual(bool(landmark.dat), content == "de")
+
+                        # Greek joins "σε" to the article its name starts with ("στη γέφυρα")
+                        if content == "el": self.assertTrue(landmark.acc.startswith("τ"), landmark.acc)
+
+    # A landmark the avatar's map calls something else has both names in each translation
+    def test_a_landmark_renamed_on_the_avatars_map_keeps_both_names(self) -> None:
+        for language, giver, follower in ((ENGLISH, "white water", "rapids"), (GERMAN, "Wildwasser", "Stromschnellen"), (GREEK, "αφρισμένα νερά", "ορμητικά νερά")):
+            with self.subTest(language.code):
+                task_map = MAP_TASK_MAPS[language.content]["hcrc_3"]
+                self.assertEqual((task_map.giver.landmarks["white_water"].label, task_map.landmarks["white_water"].label), (giver, follower))
+
+                # The participant's name for it is one the avatar's map doesn't have
+                self.assertEqual(read_turn(giver, task_map, task_map.start, language=language).missing, (giver.lower(),))
+
+    # A German turn is read with German words, and a statement that only looks like a question isn't one
+    def test_a_german_turn_is_read_with_german_words(self) -> None:
+        routes = {
+            "Haben Sie einen Bus?"                   : "simple_question",
+            "Wo ist der Bus"                         : "simple_question",
+            "Und sehen Sie den See"                  : "simple_question",
+            "Gehen Sie an den Felsen vorbei zum See" : "instruction",
+            "Dann haben Sie rechts eine Brücke."     : "instruction",
+            "Gehen Sie hoch zum Schloss"             : "mismatch",
+            "Das ist ja schön"                       : "other",
+        }
+        for text, route in routes.items():
+            with self.subTest(text): self.assertEqual(read_turn(text, self.GERMAN_MAP, DEMO_START, language=GERMAN).route, route)
+
+        # A landmark is found by any of its forms, and named as its map file writes it
+        reading = read_turn("Gehen Sie an den BÄUMEN vorbei, dann zu den Brücken.", self.GERMAN_MAP, DEMO_START, language=GERMAN)
+        self.assertEqual([mention.landmark.id for mention in reading.mentions], ["bridge"])
+        self.assertEqual([mention.name for mention in read_turn("Zwei Bäume und der Teich", self.GERMAN_MAP, DEMO_START, language=GERMAN).mentions], ["bäume", "teich"])
+
+    # A Greek turn has no punctuation and may come in any case or accents, and is read by its words
+    def test_a_greek_turn_is_read_with_greek_words(self) -> None:
+        routes = {
+            "έχετε λεωφορείο"                                     : "simple_question",
+            "ΕΧΕΤΕ ΛΕΩΦΟΡΕΙΟ"                                     : "simple_question",
+            "πού είναι το λεωφορείο"                              : "simple_question",
+            "περάστε δίπλα από τον βράχο και πηγαίνετε στη λίμνη" : "instruction",
+            "ανεβείτε προς το κάστρο"                             : "mismatch",
+            "ωραία μέρα σήμερα"                                   : "other",
+        }
+        for text, route in routes.items():
+            with self.subTest(text): self.assertEqual(read_turn(text, self.GREEK_MAP, DEMO_START, language=GREEK).route, route)
+
+        # A name is found in another case, with a second accent, or with none, and named as its file has it
+        for text in ("δίπλα στον βράχο", "ο βράχος μου", "του βράχου", "ΤΟΝ ΒΡΑΧΟ"):
+            with self.subTest(text): self.assertEqual([mention.landmark.id for mention in read_turn(text, self.GREEK_MAP, DEMO_START, language=GREEK).mentions], ["rock"])
+        self.assertEqual(read_turn("το λεωφορείό μου", self.GREEK_MAP, DEMO_START, language=GREEK).mentions[0].name, "λεωφορείο")
+
+    # An English plural ending is no German or Greek one: those maps list each form instead
+    def test_only_english_adds_a_plural_ending_by_rule(self) -> None:
+        self.assertEqual(len(read_turn("two buses",  DEMO_MAP,        DEMO_START, language=ENGLISH).mentions), 1)
+        self.assertEqual(len(read_turn("zwei Buss",  self.GERMAN_MAP, DEMO_START, language=GERMAN ).mentions), 0)
+        self.assertEqual(len(read_turn("zwei Busse", self.GERMAN_MAP, DEMO_START, language=GERMAN ).mentions), 1)
+
+    # A drafted answer names the landmark with the article its sentence needs, in the chat's language
+    def test_drafted_answers_are_in_the_chats_language(self) -> None:
+        answers = {
+            (GERMAN, "Haben Sie einen Bus?")   : "Ja, ich habe den Bus, weit rechts von mir.",
+            (GERMAN, "Wo ist der Bus?")        : "Ich sehe den Bus weit rechts von mir.",
+            (GREEK,  "έχετε λεωφορείο")        : "Ναι, έχω το λεωφορείο, μακριά δεξιά μου.",
+            (GREEK,  "πού είναι το λεωφορείο") : "Βλέπω το λεωφορείο μακριά δεξιά μου.",
+        }
+        for (language, text), answer in answers.items():
+            with self.subTest(text): self.assertEqual(draft_answer(read_turn(text, MAP_TASK_MAPS[language.content]["demo"], DEMO_START, language=language)), answer)
+
+        # Right beside it, the avatar says so
+        beside = read_turn("Haben Sie einen Bus?", self.GERMAN_MAP, self.GERMAN_MAP.landmarks["bus"].at, language=GERMAN)
+        self.assertEqual(draft_answer(beside), "Ja, ich habe den Bus, direkt neben mir.")
+
+    # Where the avatar says it is: its part of the map and the landmark beside it, in the right forms
+    def test_where_the_avatar_is_is_said_in_the_chats_language(self) -> None:
+        self.assertEqual(where_am_i(self.GERMAN_MAP, DEMO_START,   "de"), "auf der linken Seite, links über dem Baum")
+        self.assertEqual(where_am_i(self.GERMAN_MAP, DEMO_FINISH,  "de"), "in der oberen linken Ecke, direkt neben der Brücke")
+        self.assertEqual(where_am_i(self.GERMAN_MAP, (0.05, 0.60), "de"), "auf der linken Seite")
+        self.assertEqual(where_am_i(self.GREEK_MAP,  DEMO_START,   "el"), "στην αριστερή πλευρά, πάνω αριστερά από το δέντρο")
+        self.assertEqual(where_am_i(self.GREEK_MAP,  DEMO_FINISH,  "el"), "στην πάνω αριστερή γωνία, ακριβώς δίπλα στη γέφυρα")
+
+        # The avatar's check of its spot, and the closing line, are fixed lines of the chat's language
+        check = finish_step(self.GERMAN_MAP, (0.14, 0.40), "finish", "Okay.", asked=False, ended=None, content="de")
+        done  = finish_step(self.GREEK_MAP,  DEMO_FINISH,  "finish", "Okay.", asked=False, ended=None, content="el")
+        self.assertEqual((check.message, check.asked), ("Gut, ich bin auf der linken Seite, unter der Brücke. Ist das das Ziel?", True))
+        self.assertEqual((done.message,  done.ended ), (MSG_REACHED_FINISH["el"], "reached_finish"))
+
+    # The glance cues listen for the chat's own direction words
+    def test_direction_words_are_the_chats_own(self) -> None:
+        heard = {
+            ("de", "Biegen Sie dann links ab")   : "left",
+            ("de", "Gehen Sie nach oben")        : "up",
+            ("de", "weiter nach Süden")          : "down",
+            ("de", "auf der rechten Seite, rechts vom See") : "right",
+            ("el", "στρίψτε αριστερά")           : "left",
+            ("el", "πηγαίνετε προς τα πάνω")     : "up",
+            ("el", "ΚΑΤΩ από τη γέφυρα")         : "down",
+            ("el", "προς τα δεξιά")              : "right",
+        }
+        for (content, text), way in heard.items():
+            with self.subTest(text):
+                found = [name for name, pattern in MAP_TASK_SPOKEN_DIRECTIONS[content].items() if pattern.search(matching_text(text))]
+                self.assertEqual(found, [way])
+
+    # A German chat opens in German: its listening sound, its map's labels, and the intro's lines
+    async def test_a_german_chat_starts_in_german(self) -> None:
+        consumer = SimpleNamespace(send_json=AsyncMock(), broadcast_task_monitor=AsyncMock(), streaming_active=True, use_backend_TTS=False, request_harness_turn=Mock(return_value=Mock()))
+        with patch(SYNTHESIZE_SOUNDS, AsyncMock(return_value=SOUNDS)) as synthesize:
+            harness = build_harness(consumer, "map_task", None, None, "de-DE")
+            await harness.start()
+        synthesize.assert_awaited_once_with({"mm_hm": "Mhm."}, GERMAN)
+
+        card = next(call.args[0]["data"] for call in consumer.send_json.await_args_list if call.args[0]["type"] == "task_card")
+        self.assertEqual([landmark["label"] for landmark in card["landmarks"]], ["Brücke", "Felsen", "Bus", "Baum", "Schloss"])
+
+        opening = await harness.generate(TurnAttempt(context=[], user_text="", trigger="harness", publish_mood=AsyncMock(), publish_plan=AsyncMock()))
+        self.assertEqual(opening.message, f"{INTRO_HELLO['de']} {MAP_TASK_INTRO['de'].about} {INTRO_QUESTION['de']}")
+
+    # A translation file is checked against its English map: each landmark named once, and nothing moved
+    def test_broken_translation_files_are_refused_by_field(self) -> None:
+        breakages = {
+            "landmarks: missing castle"             : lambda names, data: names.pop("castle"),
+            "landmarks: unknown fountain"           : lambda names, data: names.update(fountain=dict(names["bus"])),
+            r"landmarks\.bridge: missing dat"       : lambda names, data: names["bridge"].pop("dat"),
+            r"landmarks\.bus: unknown at"           : lambda names, data: names["bus"].update(at=[0.5, 0.5]),
+            r"landmarks\.bridge\.follower: needed"  : lambda names, data: names["bridge"].update(follower={"label": "Steg", "acc": "den Steg", "dat": "dem Steg"}),
+            r"landmarks\.rock\.follower: needed"    : lambda names, data: data["landmarks"][2].update(follower={"label": "stone"}),
+            r"landmarks\.rock\.follower: missing"   : lambda names, data: (data["landmarks"][2].update(follower={"label": "stone"}), names["rock"].update(follower={"label": "Stein"})),
+            r"landmarks\.rock\.follower: unknown"   : lambda names, data: (data["landmarks"][2].update(follower={"label": "stone"}), names["rock"].update(follower={"label": "Stein", "acc": "den Stein", "dat": "dem Stein", "at": [0.5, 0.5]})),
+        }
+        with tempfile.TemporaryDirectory() as folder, patch(MAPS_DIR_SETTING, Path(folder)):
+            (Path(folder) / "de").mkdir()
+            for fault, breaks in breakages.items():
+                with self.subTest(fault):
+                    data  = json.loads((MAP_TASK_MAPS_DIR / "demo.json").read_text(encoding="utf-8"))
+                    names = json.loads((MAP_TASK_MAPS_DIR / "de" / "demo.json").read_text(encoding="utf-8"))
+                    breaks(names["landmarks"], data)
+                    (Path(folder) / "demo.json").write_text(json.dumps(data), encoding="utf-8")
+                    (Path(folder) / "de" / "demo.json").write_text(json.dumps(names), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, f"de/demo.json {fault}"): load_map("demo", "de")
+
+            # With the rock renamed on the avatar's map in both files, it loads, and each map has its own name
+            data  = json.loads((MAP_TASK_MAPS_DIR / "demo.json").read_text(encoding="utf-8"))
+            names = json.loads((MAP_TASK_MAPS_DIR / "de" / "demo.json").read_text(encoding="utf-8"))
+            data["landmarks"][2].update(follower={"label": "stone"})
+            names["landmarks"]["rock"].update(follower={"label": "Stein", "acc": "den Stein", "dat": "dem Stein"})
+            (Path(folder) / "demo.json").write_text(json.dumps(data), encoding="utf-8")
+            (Path(folder) / "de" / "demo.json").write_text(json.dumps(names), encoding="utf-8")
+            renamed = load_map("demo", "de")
+        self.assertEqual((renamed.giver.landmarks["rock"].label, renamed.landmarks["rock"].label, renamed.landmarks["rock"].dat), ("Felsen", "Stein", "dem Stein"))
+        self.assertEqual(renamed.landmarks["rock"].names, ("stein",))

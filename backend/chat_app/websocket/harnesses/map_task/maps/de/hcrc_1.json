@@ -1,0 +1,20 @@
+{
+    "description": "German names for hcrc_1.json (HCRC Map Task Corpus map 1). The two lakes are called by their side of the map, since \"Ostsee\" is the Baltic Sea.",
+    "landmarks": {
+        "picket_fence"      : {"label": "Lattenzaun",            "acc": "den Lattenzaun",            "dat": "dem Lattenzaun",            "also_called": ["zaun", "lattenzauns", "zauns"]},
+        "parked_van"        : {"label": "geparkter Lieferwagen", "acc": "den geparkten Lieferwagen", "dat": "dem geparkten Lieferwagen", "also_called": ["lieferwagen", "geparkte lieferwagen", "geparkten lieferwagen", "transporter"]},
+        "east_lake"         : {"label": "östlicher See",         "acc": "den östlichen See",         "dat": "dem östlichen See",         "also_called": ["östliche see", "östlichen see", "ostsee"]},
+        "youth_hostel"      : {"label": "Jugendherberge",        "acc": "die Jugendherberge",        "dat": "der Jugendherberge",        "also_called": ["herberge", "jugendherbergen"]},
+        "thatched_mud_hut"  : {"label": "Lehmhütte",             "acc": "die Lehmhütte",             "dat": "der Lehmhütte",             "also_called": ["hütte", "strohhütte", "lehmhütten"]},
+        "alpine_garden"     : {"label": "Alpengarten",           "acc": "den Alpengarten",           "dat": "dem Alpengarten",           "also_called": ["garten", "alpengartens"]},
+        "telephone_box"     : {"label": "Telefonzelle",          "acc": "die Telefonzelle",          "dat": "der Telefonzelle",          "also_called": ["telefonhäuschen", "telefonkabine", "telefonzellen"]},
+        "disused_monastery" : {"label": "verlassenes Kloster",   "acc": "das verlassene Kloster",    "dat": "dem verlassenen Kloster",   "also_called": ["kloster", "verlassene kloster", "verlassenen kloster", "klosters"]},
+        "camera_shop"       : {"label": "Fotogeschäft",          "acc": "das Fotogeschäft",          "dat": "dem Fotogeschäft",          "also_called": ["geschäft", "fotoladen", "kamerageschäft", "laden"]},
+        "allotments"        : {"label": "Schrebergärten",        "acc": "die Schrebergärten",        "dat": "den Schrebergärten",        "also_called": ["schrebergarten", "kleingärten", "kleingarten"]},
+        "parked_van_2"      : {"label": "geparkter Lieferwagen", "acc": "den geparkten Lieferwagen", "dat": "dem geparkten Lieferwagen", "also_called": ["geparkte lieferwagen", "geparkten lieferwagen"]},
+        "yacht_club"        : {"label": "Yachtclub",             "acc": "den Yachtclub",             "dat": "dem Yachtclub",             "also_called": ["jachtclub", "jachtklub", "yacht", "segelclub"]},
+        "level_crossing"    : {"label": "Bahnübergang",          "acc": "den Bahnübergang",          "dat": "dem Bahnübergang",          "also_called": ["übergang", "bahnübergangs", "bahnschranke"]},
+        "west_lake"         : {"label": "westlicher See",        "acc": "den westlichen See",        "dat": "dem westlichen See",        "also_called": ["westliche see", "westlichen see", "westsee"]},
+        "flight_museum"     : {"label": "Flugmuseum",            "acc": "das Flugmuseum",            "dat": "dem Flugmuseum",            "also_called": ["museum", "flugmuseums", "luftfahrtmuseum"]}
+    }
+}

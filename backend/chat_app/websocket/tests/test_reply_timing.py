@@ -25,6 +25,7 @@ from chat_app.services.llm.structured_api               import StructuredAPI
 from chat_app.services.step_timing                      import TimedStep, collect_steps, timed_step
 from chat_app.websocket.consumers.processing.playback   import handle_playback_event
 from chat_app.websocket.harnesses.base                  import ChatHarness, ResponseOutcome, TurnAttempt
+from chat_app.websocket.harnesses.languages             import CHAT_LANGUAGES
 from chat_app.websocket.services.chatHelpers            import ChatHandler
 from chat_app.websocket.services.chat_state             import StagedUtteranceBuffer
 from chat_app.websocket.services.reply_timing           import REPLY_TIMING_KEEP, ReplyTiming, finish_reply_timing, track_reply_timing
@@ -33,6 +34,9 @@ from chat_app.websocket.services.reply_timing           import REPLY_TIMING_KEEP
 HELPERS  = "chat_app.websocket.services.chatHelpers"
 PLAYBACK = "chat_app.websocket.consumers.processing.playback"
 TIMING   = "chat_app.websocket.services.reply_timing"
+
+# The language every stand-in chat here runs in
+ENGLISH = CHAT_LANGUAGES["en-US"]
 
 # The IDs the stand-in commit gives the user's turn and the reply
 USER_ID, REPLY_ID = 1, 2
@@ -52,7 +56,7 @@ class TimedHarness(ChatHarness):
 
     # Its signs of listening, switched on
     def __init__(self, consumer: SimpleNamespace) -> None:
-        super().__init__(consumer, condition="", variant="")
+        super().__init__(consumer, condition="", variant="", language=ENGLISH)
         self.features = {"backchannels": SimpleNamespace(on=True)}
 
     # Reply after one model call
@@ -72,6 +76,7 @@ def make_consumer(*, debug_mode: bool) -> SimpleNamespace:
         streaming_active          = True,
         run_biomarkers            = False,
         debug_mode                = debug_mode,
+        language                  = ENGLISH,
         send                      = AsyncMock(),
         send_json                 = AsyncMock(),
         _broadcast_monitor        = AsyncMock(),
@@ -103,7 +108,7 @@ def stage_turn(consumer: SimpleNamespace) -> None:
     consumer._staged_utterances.append(text="go left", words=words, timestamp=0.0)
 
 # Speech whose first sentence took a quarter of a second
-async def quick_tts(text: str, send: AsyncMock, response_id: int, on_first_audio: Callable[[float], None], on_piece: Callable[..., None]) -> None:
+async def quick_tts(text: str, send: AsyncMock, response_id: int, language: object, on_first_audio: Callable[[float], None], on_piece: Callable[..., None]) -> None:
     on_first_audio(0.25)
 
 # The `reply_timing` frames one sender was handed, in order
@@ -149,9 +154,9 @@ class StepTimingTests(unittest.IsolatedAsyncioTestCase):
         create = AsyncMock(side_effect=[Answer(), RuntimeError("the endpoint is down")])
 
         with patch.object(api, "client", SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))), collect_steps() as steps:
-            await api._request(label="reply", response_model=Answer, messages=[], temperature=0.0)
+            await api._request(label="reply", response_model=Answer, messages=[], temperature=0.0, language=ENGLISH)
             with self.assertRaises(RuntimeError), self.assertLogs("chat_app.services.llm.structured_api", level="WARNING"):
-                await api._request(label="check", response_model=Answer, messages=[], temperature=0.0)
+                await api._request(label="check", response_model=Answer, messages=[], temperature=0.0, language=ENGLISH)
 
         self.assertEqual([(step.label, step.kind) for step in steps], [("reply", "call"), ("check", "call")])
 

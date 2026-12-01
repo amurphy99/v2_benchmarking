@@ -9,10 +9,11 @@ clip synthesized once and sent in the chat's setup, then played by name beside
 any reply's audio (`HARNESS_PROTOCOL.md` §2 and §3.3), so newer speech can't
 cancel it and it is never saved as a message.
 
-A chat type styles its signs in a small subclass: the sounds its avatar can make,
-the signs it gives at pauses (in the order they take turns), and the gestures the
-reply check may pair with a sound (and its own pause length, word count, or gap,
-when the defaults in `config.py` don't suit it). While the reply check holds a
+A chat type styles its signs in a small subclass: the sounds its avatar can make
+(in each language the chat type runs in, under the same names), the signs it
+gives at pauses (in the order they take turns), and the gestures the reply check
+may pair with a sound (and its own pause length, word count, or gap, when the
+defaults in `config.py` don't suit it). While the reply check holds a
 reply, it gives the sign it picked through the same cue (`chosen_sign`), so signs
 of the two kinds never come close together.
 
@@ -73,7 +74,7 @@ class Backchannels(SilenceWatcher):
           `THRESHOLDS_SEC` has passed, the signs at pauses will be rare.
     """
     NAME           : str                           = "backchannels"              # Its name in `set_feature` and the control state
-    SOUNDS         : dict[str, str]                = {}                          # Name a sign plays -> the words the avatar's voice says
+    SOUNDS         : dict[str, dict[str, str]]     = {}                          # Content language -> the name a sign plays -> the words the avatar's voice says
     SIGNS          : tuple[dict[str, object], ...] = ()                          # Signs at pauses, in the order they take turns (some silent)
     GESTURES       : tuple[str, ...]               = tuple(BACKCHANNEL_GESTURES) # Gestures the reply check may pick for its sign
     THRESHOLDS_SEC : tuple[float, ...]             = (BACKCHANNEL_PAUSE_SEC,)    # The pause that gets a sign
@@ -83,14 +84,15 @@ class Backchannels(SilenceWatcher):
     # Start with nothing heard and no sign given, switched on only in the conditions that use it
     def __init__(self, harness: ChatHarness) -> None:
         super().__init__(harness)
-        self.on         = (harness.condition in FEATURE_BACKCHANNELS_CONDITIONS)  # Gives signs (this connection's switch)
-        self._words     = 0                                                       # Words in the utterance so far
-        self._signs     = 0                                                       # Signs given (in each plan's id, and picking the next pause sign)
-        self._last_sign : float | None = None                                     # When the last sign was given, on the monotonic clock
+        self.on          = (harness.condition in FEATURE_BACKCHANNELS_CONDITIONS)  # Gives signs (this connection's switch)
+        self.sound_words = self.SOUNDS[harness.language.content]                   # This chat's sounds in its language: the name a sign plays -> the words said
+        self._words      = 0                                                       # Words in the utterance so far
+        self._signs      = 0                                                       # Signs given (in each plan's id, and picking the next pause sign)
+        self._last_sign  : float | None = None                                     # When the last sign was given, on the monotonic clock
 
     # The setup's sounds in the avatar's own voice (made even while switched off, ready for a switch back on)
     async def sounds(self) -> AvatarSounds:
-        return await synthesize_sounds(self.SOUNDS)
+        return await synthesize_sounds(self.sound_words, self.harness.language)
 
     # --------------------------------------------------------------------------------
     # Pauses in the User's Speech

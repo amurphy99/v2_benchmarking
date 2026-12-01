@@ -21,6 +21,7 @@ import asyncio, re, time
 from ..services.bg_helpers import fire_and_log
 from  .avatar              import listening_plan, send_avatar_plan
 from  .base                import ChatHarness, Cue, CutOffReply, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
+from  .languages           import matching_text
 
 
 # --------------------------------------------------------------------------------
@@ -37,6 +38,9 @@ class KeywordCue(Cue):
     interim), and then the count starts over for the next utterance.
 
     With `ON = "final"`, only finals are checked: later, but never on a misheard interim.
+
+    Patterns are searched in the utterance as `languages.matching_text` leaves it
+    (without case, or the accents on Greek letters), so a pattern is written that way too.
 
     With `QUIET_WHILE_REPLYING`, an occurrence heard while a reply is being prepared
     or its audio plays is counted but not reacted to: a cue's plan would drop the
@@ -80,6 +84,7 @@ class KeywordCue(Cue):
     # Fire once for each occurrence beyond those already fired (a revision never lowers the count)
     def _check(self, text: str, *, quiet: bool) -> None:
         quiet = quiet or (self.QUIET_WHILE_REPLYING and (self._preparing or self._playing))
+        text  = matching_text(text)
         for name, pattern in self.PATTERNS.items():
             matches = list(pattern.finditer(text))
             if not quiet:

@@ -19,6 +19,7 @@ TODO: How/where to add the extra arguments for disabling "thinking"?
 """
 from __future__ import annotations
 from pydantic   import BaseModel
+from typing     import TYPE_CHECKING
 
 import time
 
@@ -31,6 +32,8 @@ from    .config                      import (
 )
 from    .prompts                     import build_assessment_messages, build_confirmation_messages, build_response_messages
 from    .response_models             import EndConfirmation, SpokenResponse, TurnAssessment, log_end_confirmation, log_spoken_response, log_turn_assessment
+
+if TYPE_CHECKING: from ..languages import ChatLanguage
 
 
 # Custom "Active-Listening" API error
@@ -65,13 +68,14 @@ class ActiveListeningAPI(StructuredAPI):
     # --------------------------------------------------------------------------------
     # Classify conversation state and response strategy for the latest user turn
     # --------------------------------------------------------------------------------
-    async def assess_turn(self, history: list[dict[str, str]]) -> TurnAssessment:
+    async def assess_turn(self, history: list[dict[str, str]], language: ChatLanguage) -> TurnAssessment:
         t0 = time.monotonic()
         response = await self._request(
             label          = "turn assessment",
             response_model = TurnAssessment,
             messages       = build_assessment_messages(history),
             temperature    = ACTIVE_LISTENING_ASSESSMENT_TEMP,
+            language       = language,
         )
         t1 = time.monotonic()
         log_turn_assessment(response, t0, t1)
@@ -80,13 +84,20 @@ class ActiveListeningAPI(StructuredAPI):
     # --------------------------------------------------------------------------------
     # Generate concise spoken text from conversation and private structured context
     # --------------------------------------------------------------------------------
-    async def generate_response(self, history: list[dict[str, str]], assessment: BaseModel, directive: str) -> SpokenResponse:
+    async def generate_response(
+        self,
+        history    : list[dict[str, str]],  # Conversation messages sent to the response model
+        assessment : BaseModel,             # Internal structured context from the preceding stage
+        directive  : str,                   # Route-specific response instruction
+        language   : ChatLanguage,          # The chat's language
+    ) -> SpokenResponse:
         t0 = time.monotonic()
         response = await self._request(
             label          = "spoken response",
             response_model = SpokenResponse,
             messages       = build_response_messages(history, assessment, directive),
             temperature    = ACTIVE_LISTENING_RESPONSE_TEMP,
+            language       = language,
         )
         t1 = time.monotonic()
         log_spoken_response(response, t0, t1)
@@ -95,13 +106,14 @@ class ActiveListeningAPI(StructuredAPI):
     # --------------------------------------------------------------------------------
     # Separate response structure specifically for confirming if the user is finished
     # --------------------------------------------------------------------------------
-    async def classify_end_confirmation(self, history: list[dict[str, str]]) -> EndConfirmation:
+    async def classify_end_confirmation(self, history: list[dict[str, str]], language: ChatLanguage) -> EndConfirmation:
         t0 = time.monotonic()
         response = await self._request(
             label          = "end confirmation",
             response_model = EndConfirmation,
             messages       = build_confirmation_messages(history),
             temperature    = ACTIVE_LISTENING_ASSESSMENT_TEMP,
+            language       = language,
         )
         t1 = time.monotonic()
         log_end_confirmation(response, t0, t1)

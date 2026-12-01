@@ -1,0 +1,11 @@
+{
+    "description": "German names for demo.json.",
+    "landmarks": {
+        "bridge" : {"label": "Brücke",  "acc": "die Brücke",  "dat": "der Brücke",  "also_called": ["brücken"]},
+        "lake"   : {"label": "See",     "acc": "den See",     "dat": "dem See",     "also_called": ["sees", "teich"]},
+        "rock"   : {"label": "Felsen",  "acc": "den Felsen",  "dat": "dem Felsen",  "also_called": ["fels", "felsbrocken", "stein"]},
+        "bus"    : {"label": "Bus",     "acc": "den Bus",     "dat": "dem Bus",     "also_called": ["busse", "busses"]},
+        "tree"   : {"label": "Baum",    "acc": "den Baum",    "dat": "dem Baum",    "also_called": ["bäume", "baumes", "baums"]},
+        "castle" : {"label": "Schloss", "acc": "das Schloss", "dat": "dem Schloss", "also_called": ["schlosses", "schlösser", "burg"]}
+    }
+}

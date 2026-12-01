@@ -18,7 +18,14 @@ stream that has run for `STT_ROTATE_AFTER_SEC` ends itself at the next quiet
 moment instead (a final, then no new speech for `STT_ROTATE_QUIET_SEC`), and a
 successor stream takes the audio queued behind it.
 
+The chat's language picks which of Google's two APIs recognizes it, and with
+which model (`recognition_api.py`). This class owns the audio queue and every
+stream's lifecycle either way, so both APIs give the chat the same interims,
+finals, and word times.
+
 """
+from __future__ import annotations
+
 import logging, asyncio, threading, weakref
 logger = logging.getLogger(__name__)
 
@@ -27,10 +34,7 @@ from datetime           import datetime, timedelta, timezone
 from queue              import Empty
 from time               import monotonic as now_ts
 from time               import time      as wall_ts
-from typing             import Any, Iterable
-
-# Google imports
-from google.cloud import speech
+from typing             import Any, Iterable, TYPE_CHECKING
 
 # From this project
 from .....services import logging_utils as lu
@@ -41,11 +45,12 @@ from ....harnesses.base              import FinalUtterance, InterimSpeech
 from  ...bg_helpers                  import threadsafe_fire_and_log as thread_FL
 from  ...chatHelpers                 import ChatHandler
 from    .audio_queue                 import AudioBarrier, AudioChunk, AudioInputQueue
+from    .recognition_api             import recognition_api
 from    .stream_state                import InterimProgressTracker
 
-# Constants
-SAMPLE_RATE   = 16_000   # Required input sample rate for the Google recognition stream
-LANGUAGE_CODE = "en-US"  # Recognition language supplied to Google STT
+if TYPE_CHECKING:
+    from ....consumers.consumers import ChatConsumer
+    from ....harnesses.languages import ChatLanguage
 
 # Config
 KEEP_ALIVE_SEC = 0.100                 # Seconds between silence frames while waiting for audio
@@ -61,9 +66,19 @@ STT_ROTATE_QUIET_SEC =   1.5  # Time since a final, with no interim after it, th
 # Streaming STT via audio bytes received from the ChatConsumer client
 # ================================================================================
 class SpeechToTextProvider:
-    def __init__(self, *, consumer, loop):
-        self._client              = speech.SpeechClient()
-        self._streaming_config    = None
+    # Build the language's recognition API, and start with nothing queued and no stream open
+    def __init__(
+        self,
+        *,
+
+        consumer : ChatConsumer,               # Chat connection whose speech this recognizes (kept as a weak reference)
+        loop     : asyncio.AbstractEventLoop,  # The consumer's event loop, which every result is handed to
+        language : ChatLanguage,               # The chat's language, which picks the Google API and its model
+    ) -> None:
+        # The Google API that recognizes this chat's language (its client and settings are built once)
+        self._api = recognition_api(language)
+
+        # Stream lifecycle
         self._audio_buffer        = AudioInputQueue()   # Custom class that takes "action" objects in addition to audio chunks
         self._accepting_audio     = True                # Desired listening state independent of thread shutdown timing
         self._closed              = False               # Terminal provider state after its consumer disconnects
@@ -90,8 +105,8 @@ class SpeechToTextProvider:
     # --------------------------------------------------------------------------------
     # Utilities
     # --------------------------------------------------------------------------------
-    # Generates StreamingRecognizeRequest objects from the audio Queue
-    def _audio_generator(self, ended_on: list[AudioBarrier]) -> Iterable[speech.StreamingRecognizeRequest]:
+    # Generates one stream's audio from the audio Queue (the recognition API wraps it in requests)
+    def _audio_generator(self, ended_on: list[AudioBarrier]) -> Iterable[bytes]:
         """
         Previously, we used a simple `Queue` object to store the incoming audio
         audio chunks. Now, our audio buffer is a custom object that can take
@@ -143,7 +158,7 @@ class SpeechToTextProvider:
 
             # Google's word offsets count from this stream's first chunk, so anchor them to when it arrived
             if self._stream_start_dt is None: self._stream_start_dt = datetime.now(timezone.utc) - timedelta(seconds=now_ts() - item.received_at)
-            yield speech.StreamingRecognizeRequest(audio_content=item.data)
+            yield item.data
 
     # A stream this old can end now: its last result was a final, and nothing has come since
     def _rotation_due(self, started: float) -> bool:
@@ -176,22 +191,6 @@ class SpeechToTextProvider:
         self._last_result_at    = now_ts()
         self._last_result_final = True
 
-        # Configure the stream
-        config = speech.RecognitionConfig(
-            encoding                     = speech.RecognitionConfig.AudioEncoding.LINEAR16,
-            sample_rate_hertz            = SAMPLE_RATE,
-            language_code                = LANGUAGE_CODE,
-            enable_automatic_punctuation = True,
-            enable_spoken_punctuation    = True,            # TODO: Maybe should be false? ("how are you question mark" -> "how are you?")
-            model                        = "latest_long",   # Model selection
-            use_enhanced                 = True,            # IDK it's supposed to be better
-            enable_word_time_offsets     = True,            # Word-level timestamps
-        )
-        self._streaming_config = speech.StreamingRecognitionConfig(
-            config          = config,
-            interim_results = True,
-        )
-
         # Reserve the worker before releasing the lock so state changes cannot start a duplicate
         thread       = threading.Thread(target=self._start_streaming_thread, daemon=True)
         self._thread = thread
@@ -213,13 +212,13 @@ class SpeechToTextProvider:
         if thread is not None: thread.start()
 
     # Main streaming thread
-    # The generator yields streaming recognition requests, and we send them to the Google Cloud STT API.
+    # The generator yields the stream's audio, and the recognition API sends it to Google Cloud STT.
     def _start_streaming_thread(self) -> None:
         ended_on : list[AudioBarrier] = []  # The barrier this stream ended on (local, so a dead generator cannot touch a live stream)
         staged   : list[Future]       = []  # Staging work scheduled for this stream's final results
         failed   = False
         try:
-            responses = self._client.streaming_recognize(config=self._streaming_config, requests=self._audio_generator(ended_on))
+            responses = self._api.responses(self._audio_generator(ended_on))
             self._listen_responses(responses, staged)
 
         # Retire this worker, then hand queued resume data to one successor if necessary
@@ -357,11 +356,12 @@ class SpeechToTextProvider:
                     if consumer is None: continue
 
                     # Repeated/revised interims for the same audio are not new speech
-                    speech = InterimSpeech(
+                    result_end = self._api.result_end(result)
+                    speech     = InterimSpeech(
                         text       = transcript,
-                        new_speech = self._interim_progress.has_new_speech(result, transcript),
+                        new_speech = self._interim_progress.has_new_speech(result_end, transcript),
                         stability  = result.stability,
-                        ended_at   = self._stream_start_dt + result.result_end_time,
+                        ended_at   = self._stream_start_dt + result_end,
                     )
                     self._loop.call_soon_threadsafe(handle_interim, consumer, speech)
 
@@ -373,7 +373,7 @@ class SpeechToTextProvider:
                 # --------------------------------------------------------------------------------
                 # 1) Make sure this isn't a duplicate transcript (a quiet moment can follow any final)
                 transcript = result.alternatives[0].transcript.strip()
-                self._interim_progress.record_final(result)
+                self._interim_progress.record_final(self._api.result_end(result))
                 self._last_result_at    = now_ts()
                 self._last_result_final = True
                 valid, transcript = self._check_transcript(transcript)
@@ -382,7 +382,7 @@ class SpeechToTextProvider:
                 # 2) Format the word-level timestamps how we want them
                 # Anchor to stream-start so absolute times reflect when each word was actually spoken
                 words = (
-                    SpeechToTextProvider._get_word_timestamps(self._stream_start_dt, result.alternatives[0].words)
+                    self._get_word_timestamps(self._stream_start_dt, result.alternatives[0].words)
                     if result.alternatives[0].words else []
                 )
 
@@ -409,13 +409,12 @@ class SpeechToTextProvider:
     # ================================================================================
     # Format STT results with timestamps
     # ================================================================================
-    @staticmethod
-    def _get_word_timestamps(stream_start: datetime, words: Iterable[Any]) -> list[dict[str, object]]:
+    def _get_word_timestamps(self, stream_start: datetime, words: Iterable[Any]) -> list[dict[str, object]]:
         """
         Stream start allows us to get the real, wall-clock time for each word.
         """
-        return [{
-            "word"  : word.word,
-            "start" : stream_start + word.start_time,
-            "end"   : stream_start + word.end_time
-        } for word in words]
+        timestamps = []
+        for word in words:
+            start, end = self._api.word_times(word)
+            timestamps.append({"word": word.word, "start": stream_start + start, "end": stream_start + end})
+        return timestamps

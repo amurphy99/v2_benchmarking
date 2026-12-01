@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of day_trip.json: planning a day trip when neither side can drive.",
+    "title"          : "Einen Tagesausflug planen",
+    "event"          : "einen Tagesausflug",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir diesen Tagesausflug zusammen planen. Wir müssen ein Ziel aussuchen, wie wir dorthin kommen und was wir zu Mittag essen. Haben Sie schon Ideen?",
+    "intro"          : "Heute planen wir zusammen einen Tagesausflug.",
+    "start_line"     : "Wir müssen ein Ziel aussuchen, wie wir dorthin kommen und was wir zu Mittag essen. Haben Sie schon Ideen?",
+    "closing_line"   : "Damit ist unser ganzer Tag geplant. Danke, dass Sie das mit mir geplant haben, das wird ein schöner Ausflug!",
+    "items": [
+        {"id": "destination", "label": "Ziel",        "also_called": ["ausflugsziel", "wohin", "reiseziel"]},
+        {"id": "transport",   "label": "Anreise",     "also_called": ["verkehrsmittel", "wie wir hinkommen", "hinfahrt", "fahrt"]},
+        {"id": "lunch",       "label": "Mittagessen", "also_called": ["mittag", "mittagspause"]}
+    ],
+    "participant": {
+        "brief": "Sie sind mit Ihrem Gegenüber befreundet und möchten zusammen einen Tagesausflug machen. Planen Sie den Tag.",
+        "constraints": [
+            {"id": "short_walks", "text": "Sie können nur wenige Minuten am Stück gehen."},
+            {"id": "no_car",      "text": "Sie haben kein Auto."},
+            {"id": "home_early",  "text": "Sie müssen um 16 Uhr wieder zu Hause sein."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, einen Tagesausflug.",
+        "constraints": [
+            {"id": "car_in_shop",     "text": "Ihr Auto ist diese Woche in der Werkstatt."},
+            {"id": "seafood_allergy", "text": "Sie sind allergisch gegen Meeresfrüchte."},
+            {"id": "stay_shaded",     "text": "Sie bekommen leicht einen Sonnenbrand und möchten deshalb drinnen oder im Schatten bleiben."}
+        ]
+    }
+}

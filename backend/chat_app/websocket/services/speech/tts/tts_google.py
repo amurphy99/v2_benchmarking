@@ -6,6 +6,9 @@ Text-to-Speech Provider (using Gemini TTS)
 Google-sourced text-to-speech. This
 
 """
+from __future__ import annotations
+from typing     import TYPE_CHECKING
+
 import logging, io, wave
 logger = logging.getLogger(__name__)
 
@@ -18,13 +21,13 @@ from google.cloud import texttospeech as g_tts
 from .....services import logging_utils as lu
 from .....services.logging_utils import RESET, BOLD, UNBOLD, TTS_MAIN
 
+if TYPE_CHECKING: from ....harnesses.languages import ChatLanguage
+
 # Config (Gemini TTS)
 GEMINI_VOICE_NAME = "Kore"
 STYLE_PREFIX      = "Say: "  # "Say cheerfully: "
 
-# Config (Google Cloud TTS)
-LANGUAGE_CODE    = "en-US"
-CLOUD_VOICE_NAME = "en-US-Chirp-HD-F"            # "en-US-Standard-C" | en-US-Chirp-HD-F
+# Config (Google Cloud TTS; the voice comes from the chat's language, `harnesses/languages.py`)
 VOICE_GENDER     = g_tts.SsmlVoiceGender.NEUTRAL # Not needed for Chirp voices
 AUDIO_FMT        = g_tts.AudioEncoding.LINEAR16  # LINEAR16 | OGG_OPUS | PCM
 SAMPLE_RATE_HZ   = 24_000
@@ -81,11 +84,12 @@ class TextToSpeechProvider_Gemini:
 # Text-to-Speech Provider (Google Cloud TTS)
 # ================================================================================
 class TextToSpeechProvider:
-    def __init__(self):
+    # Build the client, with the voice that speaks the chat's language
+    def __init__(self, language: ChatLanguage) -> None:
         self._client = g_tts.TextToSpeechClient()
         self._voice  = g_tts.VoiceSelectionParams(
-            language_code = LANGUAGE_CODE,
-            name          = CLOUD_VOICE_NAME,
+            language_code = language.code,
+            name          = language.tts_voice,
         )
         self._audio_config = g_tts.AudioConfig(
             audio_encoding    = AUDIO_FMT,

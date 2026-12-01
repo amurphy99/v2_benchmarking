@@ -20,6 +20,7 @@ import asyncio, unittest
 from chat_app.websocket.harnesses.base                    import CutOffReply, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
 from chat_app.websocket.harnesses.features.overlap.config import OVERLAP_ONSET_SEC
 from chat_app.websocket.harnesses.features.overlap.cue    import Overlap
+from chat_app.websocket.harnesses.languages               import CHAT_LANGUAGES
 
 # Where the cue looks up the wait these tests shorten
 YIELD_SEC = "chat_app.websocket.harnesses.features.overlap.cue.OVERLAP_YIELD_SEC"
@@ -38,10 +39,10 @@ MID_REPLY_SEC = 2.0
 # --------------------------------------------------------------------------------
 # Test Doubles
 # --------------------------------------------------------------------------------
-# The cue for a chat in one condition, on a connection that records what the cue asks of it
-def make_cue(condition: str = "cues", *, backend_tts: bool = True) -> tuple[Overlap, SimpleNamespace]:
+# The cue for a chat in one condition and language, on a connection that records what it is asked
+def make_cue(condition: str = "cues", *, backend_tts: bool = True, language: str = "en-US") -> tuple[Overlap, SimpleNamespace]:
     consumer = SimpleNamespace(send_json=AsyncMock(), answer_staged=AsyncMock(), cut_off_reply=Mock(), use_backend_TTS=backend_tts, _sent_replies={})
-    return Overlap(SimpleNamespace(NAME="stub_chat", condition=condition, consumer=consumer)), consumer
+    return Overlap(SimpleNamespace(NAME="stub_chat", condition=condition, consumer=consumer, language=CHAT_LANGUAGES[language])), consumer
 
 # One reply attempt for a user's turn
 def make_attempt(trigger: str = "automatic") -> TurnAttempt:
@@ -82,8 +83,8 @@ async def audio_frames(consumer: SimpleNamespace) -> list[str]:
 
 # Builds each test's cue, and stops it once the test ends (so no wait outlives its test)
 class OverlapTestCase(unittest.IsolatedAsyncioTestCase):
-    def make(self, condition: str = "cues", *, backend_tts: bool = True) -> tuple[Overlap, SimpleNamespace]:
-        cue, consumer = make_cue(condition, backend_tts=backend_tts)
+    def make(self, condition: str = "cues", *, backend_tts: bool = True, language: str = "en-US") -> tuple[Overlap, SimpleNamespace]:
+        cue, consumer = make_cue(condition, backend_tts=backend_tts, language=language)
         self.addCleanup(cue.stop)
         return cue, consumer
 
@@ -105,6 +106,28 @@ class ListeningWordTests(OverlapTestCase):
                 self.assertEqual(await audio_frames(consumer), [])
                 self.assertTrue(cue.weighing)
                 consumer.cut_off_reply.assert_not_called()
+
+    # A German or Greek chat hears its own signs of listening, however they are accented or cased
+    async def test_each_language_has_its_own_signs_of_listening(self) -> None:
+        cases = {"de-DE": ("Ja, genau.", "Mhm.", "Ach so, okay.", "Ich verstehe."), "el-GR": ("ναι", "Εντάξει, σωστά.", "ΑΧΑ", "κατάλαβα")}
+        for language, texts in cases.items():
+            for text in texts:
+                with self.subTest(language=language, text=text):
+                    cue, consumer = self.make(language=language)
+                    hear_reply(cue, consumer)
+
+                    cue.on_interim(interim(text))
+                    cue.on_final(final(text))
+                    self.assertEqual(cue.route(), "backchannel")
+                    self.assertEqual(await audio_frames(consumer), [])
+
+    # Another language's listening words are ordinary speech: an English "yeah" pauses a Greek reply
+    async def test_another_languages_listening_words_are_ordinary_speech(self) -> None:
+        cue, consumer = self.make(language="el-GR")
+        hear_reply(cue, consumer)
+        cue.on_interim(interim("Yeah"))
+        cue.on_interim(interim("Yeah right"))
+        self.assertEqual(await audio_frames(consumer), ["pause_audio"])
 
     # A listening word followed by anything else is ordinary speech from its second word on
     async def test_a_listening_word_with_more_after_it_is_weighed(self) -> None:
@@ -182,6 +205,24 @@ class WordCountTests(OverlapTestCase):
         cue.on_final(final("Not pizza."))
         self.assertEqual(cue.route(), "hold")
         self.assertTrue(cue.weighing)
+
+    # A word counts once in any script: an umlaut doesn't split one, and Greek words count like others
+    async def test_words_in_any_script_count_once_each(self) -> None:
+        cases = {"de-DE": ("Für", "Für die", "Für die Brücke", "Für die Brücke über"), "el-GR": ("Πού", "Πού είναι", "Πού είναι το", "Πού είναι το λεωφορείο")}
+        for language, texts in cases.items():
+            with self.subTest(language):
+                cue, consumer = self.make(language=language)
+                hear_reply(cue, consumer)
+
+                # One word leaves the reply alone, a second pauses it, and a fourth takes the turn
+                cue.on_interim(interim(texts[0]))
+                self.assertEqual(await audio_frames(consumer), [])
+                cue.on_interim(interim(texts[1]))
+                cue.on_interim(interim(texts[2]))
+                self.assertEqual(await audio_frames(consumer), ["pause_audio"])
+                consumer.cut_off_reply.assert_not_called()
+                cue.on_interim(interim(texts[3]))
+                consumer.cut_off_reply.assert_called_once_with(REPLY_ID)
 
     # The end of the utterance lets a paused reply go on at once, without waiting out the quiet
     async def test_the_end_of_the_utterance_lets_a_paused_reply_go_on(self) -> None:

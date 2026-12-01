@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of club_event.json: two members of a student club planning an event with no money, a short room booking, and few helpers.",
+    "title"          : "Eine Veranstaltung der Hochschulgruppe planen",
+    "event"          : "eine Veranstaltung für eine Hochschulgruppe",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir die Veranstaltung unserer Hochschulgruppe zusammen planen. Wir müssen ein Motto aussuchen, wer welche Aufgabe übernimmt und wie wir die Leute einladen. Haben Sie schon Ideen?",
+    "intro"          : "Heute planen wir zusammen eine Veranstaltung für unsere Hochschulgruppe.",
+    "start_line"     : "Wir müssen ein Motto aussuchen, wer welche Aufgabe übernimmt und wie wir die Leute einladen. Haben Sie schon Ideen?",
+    "closing_line"   : "Damit ist die ganze Veranstaltung geplant. Danke, dass Sie das mit mir geplant haben, die Gruppe wird begeistert sein!",
+    "items": [
+        {"id": "theme",      "label": "Motto",              "also_called": ["thema", "art der veranstaltung", "mottos"]},
+        {"id": "roles",      "label": "Aufgabenverteilung", "also_called": ["aufgaben", "rollen", "wer was macht", "wer welche aufgabe übernimmt"]},
+        {"id": "invitation", "label": "Einladung",          "also_called": ["einladungen", "wie wir einladen", "werbung"]}
+    ],
+    "participant": {
+        "brief": "Sie studieren, und Sie und Ihr Gegenüber, mit dem Sie befreundet sind, organisieren eine Veranstaltung für Ihre Hochschulgruppe. Planen Sie sie gemeinsam.",
+        "constraints": [
+            {"id": "no_money",         "text": "Die Gruppe hat kein Geld, deshalb darf die Veranstaltung weder Eintritt kosten noch selbst etwas kosten."},
+            {"id": "two_hours",        "text": "Der Raum ist nur für zwei Stunden gebucht."},
+            {"id": "three_volunteers", "text": "Die Gruppe hat nur drei Freiwillige, Sie beide mitgezählt."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie studieren und planen gemeinsam mit Ihrem Gegenüber eine Veranstaltung für Ihre Hochschulgruppe. Sie sind mit Ihrem Gegenüber befreundet, und Sie beide gehören zur selben Gruppe. Einigen Sie sich bei der Aufgabenverteilung darauf, wer wann welche Aufgabe übernimmt.",
+        "constraints": [
+            {"id": "first_hour",   "text": "Sie können nur in der ersten Stunde mithelfen."},
+            {"id": "no_speaking",  "text": "Sie sprechen ungern vor einer großen Gruppe."},
+            {"id": "no_equipment", "text": "Ihnen wäre eine Aktivität lieber, für die man keine besondere Ausrüstung braucht."}
+        ]
+    }
+}

@@ -136,11 +136,12 @@ class ReplyGate:
     async def _check(self, attempt: TurnAttempt, checks: tuple[GateCheck, ...]) -> Reply | Wait | Clarify:
         signs    = self.backchannels
         names    = {check.NAME for check in checks}
-        model    = check_model(tuple(signs.SOUNDS), signs.GESTURES, turn_end=(TurnEndCheck.NAME in names), misheard=(MisheardCheck.NAME in names))
-        messages = build_check_messages(checks, signs.SOUNDS, signs.GESTURES, prepare_LLM_messages(attempt.context), attempt.user_text)
+        language = self.harness.language
+        model    = check_model(tuple(signs.sound_words), signs.GESTURES, turn_end=(TurnEndCheck.NAME in names), misheard=(MisheardCheck.NAME in names))
+        messages = build_check_messages(checks, signs.sound_words, signs.GESTURES, prepare_LLM_messages(attempt.context), attempt.user_text, language.sentence_ends)
 
         started = time.monotonic()
-        try: result = await get_reply_check_api().check(messages, model)
+        try: result = await get_reply_check_api().check(messages, model, language)
         except ReplyCheckAPIError:
             logger.exception(f"{LLM_MAIN}[Reply check] The check failed, so the reply goes out unchecked.{RESET}")
             return Reply(next_step="reply")

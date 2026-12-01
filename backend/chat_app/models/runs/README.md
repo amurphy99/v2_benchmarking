@@ -41,7 +41,7 @@ backend/chat_app/models/runs/
 | `variant` | `CharField(32)`, default `""` | Its task content: a map (`demo`, `hcrc_1`, ...), a planning scenario, or an elicitation topic |
 | `avatar` | `CharField(32)`, choices `AVATAR_CHOICES`, default `""` | The avatar the client showed (`smiley`, `smiley-brows`, `robot`, `qt`, or `buddy`); `""` when not recorded |
 | `subtitles` | `BooleanField(null=True)`, default `None` | Whether subtitles were on when the chat started (a debug-mode switch later on isn't counted); `None` when not recorded |
-| `language` | `CharField(16)`, choices `Profile.LANGUAGE_CHOICES`, default `""` | The account's `Profile.language` when the chat started; `""` on runs from before it was recorded |
+| `language` | `CharField(16)`, choices `Profile.LANGUAGE_CHOICES`, default `""` | The language the chat ran in: the account's `Profile.language` when its chat type has that language, and `en-US` otherwise (`websocket/harnesses/README.md`, "Languages"); `""` on runs from before it was recorded. A run from before chats followed the profile's language saved the profile's setting, though the chat itself ran in English. The post-chat analysis is given this language (`ChatService.get_session_language`) |
 
 The client sends the avatar and subtitles when it connects (`CLIENT_PROTOCOL.md` §1, Step 5),
 and a client that leaves one out (the robots do) leaves it unrecorded. `AVATAR_CHOICES` is the
@@ -85,11 +85,12 @@ sessions from before chat types were recorded have no run. For them,
 1. **The chat connects.** `ChatConsumer.connect` checks the `avatar` and `subtitles` query
    parameters (refusing a value off their lists with `4005`), then calls
    `get_or_create_active_session(user, source=..., chat_type=harness.NAME,
-   condition=harness.condition, variant=harness.variant, avatar=..., subtitles=...)`, which
-   creates the session and its run in one transaction, taking the run's `language` from the
-   profile. An active session is reused only when it ran the same thing: the lookup goes
-   through the run, locking only the session row (`select_for_update(of=("self",))`). A reused
-   session keeps the setup it started with.
+   condition=harness.condition, variant=harness.variant, avatar=..., subtitles=...,
+   language=self.language.code)`, which creates the session and its run in one transaction.
+   The run's `language` is the one the chat runs in, which its harness was built with. An
+   active session is reused only when it ran the same thing: the lookup goes through the run,
+   locking only the session row (`select_for_update(of=("self",))`). A reused session keeps
+   the setup it started with.
 2. **Before the harness starts**, the consumer saves `harness.history_view()` through
    `ChatService.save_task_snapshot`, which creates the snapshot with the task's materials.
 3. **Each saved reply** carries `ResponseOutcome.task_snapshot`, which `add_message` or
@@ -210,6 +211,7 @@ snapshot later is absent from the snapshots saved before it.
 
 | File | Covers |
 |---|---|
-| `chat_app/tests/test_session_task_history.py` | A run recorded when a task chat connects, with its starting setup and the profile's language (and none for other chats), snapshots saved with each exchange, and the task history's access rules and fallbacks |
+| `chat_app/tests/test_session_task_history.py` | A run recorded when a task chat connects, with its starting setup and the language it runs in (and none for other chats), snapshots saved with each exchange, and the task history's access rules and fallbacks |
+| `chat_app/tests/test_post_chat_analysis.py` | The language a closing session's post-chat analysis is given: its run's, and US English for a chat without a run or an older run holding another tag |
 | `chat_app/tests/test_chat_session_filters.py` | The list's run fields and filters (`""` matches chats without a run), and one chat's starting setup, which the list leaves out |
 | `chat_app/websocket/tests/test_chat_types.py` | An `avatar` or `subtitles` value off its list refused with `4005` before a session exists |

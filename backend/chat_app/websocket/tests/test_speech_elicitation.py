@@ -28,6 +28,7 @@ from chat_app.websocket.harnesses.cues                                import Bac
 from chat_app.websocket.harnesses.features.backchannels.config        import BACKCHANNEL_MIN_WORDS, BACKCHANNEL_PAUSE_SEC
 from chat_app.websocket.harnesses.features.overlap.cue                import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Reply, check_model
+from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES, asks_question
 from chat_app.websocket.harnesses.reactions                           import REACTIONS
 from chat_app.websocket.harnesses.registry                            import build_harness
 from chat_app.websocket.harnesses.speech_elicitation.behaviors        import ELICITATION_SIGNS, ELICITATION_SOUNDS
@@ -40,7 +41,10 @@ from chat_app.websocket.harnesses.speech_elicitation.response_models  import Beh
 from chat_app.websocket.harnesses.speech_elicitation.topics           import ELICITATION_TOPICS
 
 # The topic every test talks about (the default variant)
-TOPIC = ELICITATION_TOPICS["pet_person"]
+TOPIC = ELICITATION_TOPICS["en"]["pet_person"]
+
+# The language the chats here run in, unless a test says otherwise
+ENGLISH = CHAT_LANGUAGES["en-US"]
 
 # Where the harness, the reply gate, and the signs of listening look up what these tests replace
 HARNESS      = "chat_app.websocket.harnesses.speech_elicitation.harness"
@@ -48,7 +52,7 @@ GATE         = "chat_app.websocket.harnesses.features.reply_gate.gate"
 BACKCHANNELS = "chat_app.websocket.harnesses.features.backchannels.cue"
 
 # The setup's sounds as the stand-in synthesis returns them
-SOUNDS = {name: {"audio": "AAA=", "sample_rate": 24_000} for name in ELICITATION_SOUNDS}
+SOUNDS = {name: {"audio": "AAA=", "sample_rate": 24_000} for name in ELICITATION_SOUNDS["en"]}
 
 
 # --------------------------------------------------------------------------------
@@ -96,10 +100,21 @@ class ReplyTests(unittest.TestCase):
         self.assertEqual(turn("Dogs are great. What was yours called?").move, "follow_up")
         self.assertEqual(turn("Thanks for the chat! End it whenever you're ready.", move="wind_down").move, "wind_down")
 
-    # Every topic's opening line is itself a question
+    # Every topic's opening line is itself a question, in every language
     def test_every_topic_opens_with_a_question(self) -> None:
-        for variant, topic in ELICITATION_TOPICS.items():
-            with self.subTest(variant): self.assertTrue(topic.opening.endswith("?"))
+        for content, topics in ELICITATION_TOPICS.items():
+            for variant, topic in topics.items():
+                with self.subTest(content=content, variant=variant): self.assertTrue(asks_question(topic.opening))
+
+    # Every language has every topic, with an opening of its own and the shared angles
+    def test_every_language_has_every_topic(self) -> None:
+        english = ELICITATION_TOPICS["en"]
+        for content in ("de", "el"):
+            with self.subTest(content):
+                self.assertEqual(list(ELICITATION_TOPICS[content]), list(english))
+                for variant, topic in ELICITATION_TOPICS[content].items():
+                    self.assertNotEqual(topic.opening, english[variant].opening)
+                    self.assertEqual(topic.angles, english[variant].angles)
 
     # Code tells the reply when the chat is flagging: a silence, a short answer, or short answers in a row
     def test_the_directive_follows_how_much_the_user_said(self) -> None:
@@ -148,7 +163,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         replace_for_test(self, f"{HARNESS}.get_elicitation_api",    Mock(return_value=api))
         replace_for_test(self, f"{GATE}.get_reply_check_api",       Mock(return_value=check or done_check()))
         replace_for_test(self, f"{BACKCHANNELS}.synthesize_sounds", AsyncMock(return_value=SOUNDS))
-        harness = build_harness(consumer, "speech_elicitation", condition, None)
+        harness = build_harness(consumer, "speech_elicitation", condition, None, "en-US")
         self.addCleanup(harness.stop)
         return harness, consumer, api
 
@@ -168,7 +183,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
     def test_every_listening_sound_is_in_the_setup(self) -> None:
         played = {step["sound"]["name"] for step in ELICITATION_SIGNS if "sound" in step}
         self.assertTrue(played)
-        self.assertLessEqual(played, set(ELICITATION_SOUNDS))
+        self.assertLessEqual(played, set(ELICITATION_SOUNDS["en"]))
 
     # The avatar's first turn asks the topic's question, with no LLM call, and starts the first thread
     async def test_the_opening_turn_asks_the_topics_question(self) -> None:
@@ -234,7 +249,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
     # A likely misheard word gets the reply check's question instead, asked with a curious look; the thread stays where it was, and the question is counted
     async def test_a_misheard_word_gets_a_question_instead(self) -> None:
         question = "Sorry, did you say 'tad person'?"
-        verdict  = check_model(tuple(ELICITATION_SOUNDS), ElicitationBackchannels.GESTURES, turn_end=True, misheard=True).model_validate({"basis": "b", "verdict": {"next_step": "clarify", "misheard": "tad person", "message": question}})
+        verdict  = check_model(tuple(ELICITATION_SOUNDS["en"]), ElicitationBackchannels.GESTURES, turn_end=True, misheard=True).model_validate({"basis": "b", "verdict": {"next_step": "clarify", "misheard": "tad person", "message": question}})
         harness, _, _ = self.make(reply=turn("A tad person! What's that?"), check=SimpleNamespace(check=AsyncMock(return_value=verdict)))
         harness.state = opened("follow_up", "follow_up")
 
@@ -247,8 +262,9 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         harness, _, _ = self.make(reply=ElicitationAPIError("down"))
         harness.state = opened()
         with self.assertLogs(HARNESS, level="ERROR"): outcome = await harness.generate(make_attempt("Dogs, because they are loyal."))
-        self.assertEqual((outcome.message, outcome.state.threads[-1].replies), (MSG_SAY_MORE, ("fallback",)))
-        self.assertTrue(MSG_SAY_MORE.endswith("?"))
+        self.assertEqual((outcome.message, outcome.state.threads[-1].replies), (MSG_SAY_MORE["en"], ("fallback",)))
+        for content, line in MSG_SAY_MORE.items():
+            with self.subTest(content): self.assertTrue(asks_question(line))
 
     # Each reply is saved with the topic and every thread, and once the chat ends the participant is shown the threads
     async def test_the_threads_go_into_the_history_and_the_reveal(self) -> None:
@@ -311,7 +327,7 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         replace_for_test(self, f"{GATE}.get_reply_check_api", Mock(return_value=done_check()))
         self.consumer = make_consumer()
-        self.harness  = build_harness(self.consumer, "speech_elicitation", "cues", None)
+        self.harness  = build_harness(self.consumer, "speech_elicitation", "cues", None, "en-US")
 
     # Stop the cues, so no silence timer outlives the test
     async def asyncTearDown(self) -> None:
@@ -342,7 +358,7 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
 
     # Without cues the avatar gives no sign of listening and doesn't go back to listening on its own, but it still speaks up after a silence
     async def test_without_cues_only_the_quiet_prompt_acts(self) -> None:
-        plain = build_harness(make_consumer(), "speech_elicitation", "no_cues", None)
+        plain = build_harness(make_consumer(), "speech_elicitation", "no_cues", None, "en-US")
         self.addCleanup(plain.stop)
         self.assertFalse(plain.backchannels.on)
         self.assertEqual([type(cue) for cue in plain.cues], [QuietPrompt, ElicitationBackchannels, Overlap])
@@ -361,14 +377,26 @@ class SetupSoundTests(unittest.IsolatedAsyncioTestCase):
     async def test_each_sound_is_synthesized_once(self) -> None:
         provider = Mock(synthesize_speech=Mock(return_value=(b"\x01\x02", 24_000, 1, 16)))
         with patch(self.PROVIDER, Mock(return_value=provider)), patch.dict(self.CLIPS, clear=True):
-            sounds = await synthesize_sounds({"yeah": "Yeah.", "right": "Right."})
-            again  = await synthesize_sounds({"yeah": "Yeah."})
+            sounds = await synthesize_sounds({"yeah": "Yeah.", "right": "Right."}, ENGLISH)
+            again  = await synthesize_sounds({"yeah": "Yeah."}, ENGLISH)
         self.assertEqual(sounds, {"yeah": {"audio": "AQI=", "sample_rate": 24_000}, "right": {"audio": "AQI=", "sample_rate": 24_000}})
         self.assertEqual(again, {"yeah": sounds["yeah"]})
         self.assertEqual(provider.synthesize_speech.call_count, 2)
+
+    # The same words are synthesized again for another language's voice, never shared between the two
+    async def test_each_voice_keeps_its_own_clips(self) -> None:
+        german    = CHAT_LANGUAGES["de-DE"]
+        providers = {ENGLISH.code: Mock(synthesize_speech=Mock(return_value=(b"\x01", 24_000, 1, 16))), german.code: Mock(synthesize_speech=Mock(return_value=(b"\x02", 24_000, 1, 16)))}
+        with patch(self.PROVIDER, Mock(side_effect=lambda language: providers[language.code])) as provider_class, patch.dict(self.CLIPS, clear=True):
+            in_english = await synthesize_sounds({"oh_wow": "Oh, wow."}, ENGLISH)
+            in_german  = await synthesize_sounds({"oh_wow": "Oh, wow."}, german)
+            again      = await synthesize_sounds({"oh_wow": "Oh, wow."}, ENGLISH)
+        self.assertEqual((in_english["oh_wow"]["audio"], in_german["oh_wow"]["audio"]), ("AQ==", "Ag=="))
+        self.assertEqual(again, in_english)
+        self.assertEqual([call.args[0].code for call in provider_class.call_args_list], [ENGLISH.code, german.code])
 
     # A sound that comes back empty stops the chat from starting as a cue session without it
     async def test_an_empty_clip_is_refused(self) -> None:
         provider = Mock(synthesize_speech=Mock(return_value=(b"", 24_000, 1, 16)))
         with patch(self.PROVIDER, Mock(return_value=provider)), patch.dict(self.CLIPS, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "No audio was synthesized"): await synthesize_sounds({"yeah": "Yeah."})
+            with self.assertRaisesRegex(RuntimeError, "No audio was synthesized"): await synthesize_sounds({"yeah": "Yeah."}, ENGLISH)

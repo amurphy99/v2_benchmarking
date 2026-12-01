@@ -131,7 +131,7 @@ def _stop_backend_recognition(consumer: ChatConsumer) -> None:
     Buddy's own recognizer takes over. The recording pause becomes silence if
     backend audio resumes, which keeps word timestamps aligned.
     """
-    replacement = SpeechToTextProvider(consumer=consumer, loop=asyncio.get_running_loop())
+    replacement = SpeechToTextProvider(consumer=consumer, loop=asyncio.get_running_loop(), language=consumer.language)
     replacement.stop()
 
     if consumer.streaming_active: consumer.audio_recorder.pause(time.monotonic())

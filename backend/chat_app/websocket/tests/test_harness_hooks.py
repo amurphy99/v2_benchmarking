@@ -24,8 +24,12 @@ from chat_app.websocket.consumers.processing.playback        import handle_playb
 from chat_app.websocket.consumers.processing.speech          import handle_final, handle_interim
 from chat_app.websocket.harnesses.base                       import ChatHarness, Cue, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
 from chat_app.websocket.harnesses.cues                       import KeywordCue, SilenceWatcher
+from chat_app.websocket.harnesses.languages                  import CHAT_LANGUAGES
 from chat_app.websocket.services.chatHelpers                 import ChatHandler
 from chat_app.websocket.services.chat_state                  import StagedUtteranceBuffer
+
+# The language every stand-in chat here runs in
+ENGLISH = CHAT_LANGUAGES["en-US"]
 
 # Logger the avatar feedback handler writes each event to
 FEEDBACK_LOGGER = "chat_app.websocket.consumers.processing.avatar_feedback"
@@ -65,7 +69,7 @@ class ScriptedHarness(ChatHarness):
 
     # Reply with fixed text; hold `generate` while `gate` is set and unopened
     def __init__(self, consumer: SimpleNamespace, gate: asyncio.Event | None = None) -> None:
-        super().__init__(consumer, condition="", variant="")
+        super().__init__(consumer, condition="", variant="", language=ENGLISH)
         self.gate     = gate
         self.entered  = asyncio.Event()       # Set once `generate` is running
         self.attempts : list[TurnAttempt] = []
@@ -90,6 +94,7 @@ def make_consumer(gate: asyncio.Event | None = None) -> SimpleNamespace:
         streaming_active          = True,
         run_biomarkers            = True,
         debug_mode                = False,
+        language                  = ENGLISH,
         send                      = AsyncMock(),
         send_json                 = AsyncMock(),
         _broadcast_monitor        = AsyncMock(),
@@ -240,7 +245,7 @@ class ReplyLifecycleTests(PipelineTestCase):
         speaking = asyncio.Event()
 
         # Stand in for TTS that is still streaming when newer speech arrives
-        async def slow_tts(text: str, send: AsyncMock, response_id: int, on_first_audio: Callable[[float], None], on_piece: Callable[..., None]) -> None:
+        async def slow_tts(text: str, send: AsyncMock, response_id: int, language: object, on_first_audio: Callable[[float], None], on_piece: Callable[..., None]) -> None:
             speaking.set()
             await asyncio.Event().wait()
 

@@ -7,7 +7,9 @@ We use TTS to synthesize audio for the assistant messages here, and then we
 stream it to the frontend for playback to the user. Each response is spoken one
 sentence at a time: a sentence's audio goes out as soon as Google returns it,
 and the next sentence is synthesized while the frontend plays it, so playback
-starts after the first sentence instead of after the whole response.
+starts after the first sentence instead of after the whole response. The chat's
+language picks the voice, and the marks a sentence ends on (Greek ends a
+question with ";").
 
 NOTE: Not all of our "frontend" interfaces use this -- some just need to get the
       assistant's text response back from us and they will handle TTS on their
@@ -27,23 +29,27 @@ NOTE: Additionally, we used to attempt to combine the actual raw TTS output that
       and more, so that function has been cut.
 
 """
-import asyncio, base64, json, logging, re
+from __future__ import annotations
+
+import asyncio, base64, functools, json, logging, re
 logger = logging.getLogger(__name__)
 
 from asgiref.sync import sync_to_async
 from time         import monotonic as now_ts
-from typing       import Awaitable, Callable
+from typing       import Awaitable, Callable, TYPE_CHECKING
 
 # From this project
 from .....services               import logging_utils as lu
 from .....services.logging_utils import RESET, BOLD, UNBOLD, TTS_MAIN
 from     .tts_google             import TextToSpeechProvider
 
+if TYPE_CHECKING: from ....harnesses.languages import ChatLanguage
+
 # Chunk size (bytes) of TTS audio streamed back to frontend client.
 CHUNK_SIZE = 8_192  # Maximum PCM bytes included in one outbound TTS WebSocket chunk
 
-# Where a response splits into sentences: after ., !, or ? (and any closing quote or bracket), or at a line break
-TTS_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|(?<=[.!?][\"'”’)\]])\s+|\s*\n\s*")
+# The closing quotes and brackets that can follow the mark a sentence ends on
+TTS_SENTENCE_CLOSERS = "\"'”’)]"
 
 # Shortest text synthesized on its own (a shorter sentence joins the next, which keeps "Dr." or "Oh." attached)
 TTS_MIN_PIECE_CHARS = 24
@@ -62,6 +68,7 @@ async def synthesize_and_stream_tts(
     system_resp    : str,                                    # Response text to speak
     send_callback  : SendCallback,                           # Active frontend WebSocket sender
     response_id    : int,                                    # Assistant message the audio belongs to
+    language       : ChatLanguage,                           # The chat's language: its voice, and the marks its sentences end on
     on_first_audio : Callable[[float], None] | None = None,  # Told the first sentence's synthesis time once its audio starts going out
     on_piece       : PieceCallback | None           = None,  # Told each piece's text and audio once synthesized, before any of it is sent
 ) -> None:
@@ -84,13 +91,13 @@ async def synthesize_and_stream_tts(
           could not otherwise track.
     """
     t0       = now_ts()
-    pieces   = _speech_pieces(system_resp)
+    pieces   = _speech_pieces(system_resp, language.sentence_ends)
     sender   = _AudioChunkSender(send_callback, response_id)
     first_at = 0.0
 
     # Synthesize and send one piece at a time
     # NOTE: This is a synchronous network call, so we run it in a thread
-    tts_provider = TextToSpeechProvider()
+    tts_provider = TextToSpeechProvider(language)
     for index, piece in enumerate(pieces):
         # Not Django's one shared thread: every chat's database calls would wait out the synthesis there
         audio_bytes, sr, ch, bps = await sync_to_async(tts_provider.synthesize_speech, thread_sensitive=False)(piece)
@@ -114,10 +121,10 @@ async def synthesize_and_stream_tts(
 # Sentence Pieces
 # --------------------------------------------------------------------------------
 # Split a response into the pieces synthesized one at a time (a too-short sentence joins the next)
-def _speech_pieces(text: str) -> list[str]:
+def _speech_pieces(text: str, sentence_ends: str) -> list[str]:
     pieces : list[str] = []
     pending = ""
-    for sentence in TTS_SENTENCE_BREAK.split(text.strip()):
+    for sentence in _sentence_break(sentence_ends).split(text.strip()):
         pending = f"{pending} {sentence}".strip()
         if len(pending) >= TTS_MIN_PIECE_CHARS: pieces.append(pending); pending = ""
 
@@ -125,6 +132,12 @@ def _speech_pieces(text: str) -> list[str]:
     if pending and pieces: pieces[-1] = f"{pieces[-1]} {pending}"
     elif pending:          pieces.append(pending)
     return pieces
+
+# Where a response splits: after a sentence-ending mark (and any closing quote), or at a line break
+@functools.cache
+def _sentence_break(sentence_ends: str) -> re.Pattern[str]:
+    ends, closers = re.escape(sentence_ends), re.escape(TTS_SENTENCE_CLOSERS)
+    return re.compile(rf"(?<=[{ends}])\s+|(?<=[{ends}][{closers}])\s+|\s*\n\s*")
 
 
 # --------------------------------------------------------------------------------

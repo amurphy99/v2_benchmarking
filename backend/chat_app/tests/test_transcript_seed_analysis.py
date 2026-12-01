@@ -17,6 +17,7 @@ from chat_app.management.seed_data.transcript import (
     _resolve_post_chat_analysis,
     _validate_post_chat_analysis,
 )
+from chat_app.websocket.harnesses.languages import CHAT_LANGUAGES, DEFAULT_CHAT_LANGUAGE
 
 
 # Return one complete cached-analysis object for validation and resolution tests
@@ -56,7 +57,7 @@ class TranscriptSeedAnalysisTests(SimpleTestCase):
             result = _resolve_post_chat_analysis({}, [], Path("test_01/transcript_config.json"))
 
         self.assertEqual(result, expected)
-        analysis_call.assert_awaited_once_with([])
+        analysis_call.assert_awaited_once_with([], CHAT_LANGUAGES[DEFAULT_CHAT_LANGUAGE])
 
     # Reject incomplete cached data instead of silently seeding partial results
     def test_cached_analysis_requires_every_field(self) -> None:

@@ -29,11 +29,12 @@ from .plan_state import apply_changes
 from .prompts    import directive_for
 
 if TYPE_CHECKING:
-    from .plan_state      import PlanningState, Side
-    from .planning_api    import PlanningAPI
-    from .prompts         import Directive
-    from .response_models import Behavior, Change, PlanningModels
-    from .scenarios       import Scenario
+    from ..languages       import ChatLanguage
+    from  .plan_state      import PlanningState, Side
+    from  .planning_api    import PlanningAPI
+    from  .prompts         import Directive
+    from  .response_models import Behavior, Change, PlanningModels
+    from  .scenarios       import Scenario
 
 # Proposed changes and who proposed each, in the order they apply
 ProposedChanges = tuple[tuple["Side", "Change"], ...]
@@ -45,11 +46,12 @@ ProposedChanges = tuple[tuple["Side", "Change"], ...]
 # Everything a pipeline knows about one turn
 @dataclass(frozen=True, slots=True)
 class PlanningTurn:
-    scenario : Scenario              # The scenario being planned
+    scenario : Scenario              # The scenario being planned, in the chat's language
     models   : PlanningModels        # Its responses (`models_for_scenario`)
     state    : PlanningState         # The plan before this turn
     history  : list[dict[str, str]]  # The conversation, ending with the user's latest message
     nudge    : bool                  # A turn of the avatar's own, with nothing new from the user
+    language : ChatLanguage          # The chat's language (every call's instructions end with its rules)
 
 # What every pipeline returns: the words and the behavior, and the changes the exchange proposes
 @dataclass(frozen=True, slots=True)

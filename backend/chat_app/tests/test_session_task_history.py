@@ -22,6 +22,7 @@ from chat_app.models                                             import Access, 
 from chat_app.services.db_services                               import ChatService
 from chat_app.websocket.harnesses.cooperative_planning.harness    import PLANNING_SCENARIOS
 from chat_app.websocket.harnesses.cooperative_planning.plan_state import initial_state, planning_history
+from chat_app.websocket.harnesses.languages                       import CHAT_LANGUAGES
 from chat_app.websocket.harnesses.map_task.harness                import MapTaskHarness, MapTaskState
 from chat_app.websocket.harnesses.speech_elicitation.topics       import ELICITATION_TOPICS
 
@@ -88,12 +89,12 @@ class SessionTaskHistoryTests(TestCase):
         self.session.save()
         self.run.save()
         view = self.client.get(self.url).data["view"]
-        self.assertEqual((view["kind"], view["opening"], view["threads"]), ("speech_elicitation", ELICITATION_TOPICS["pet_person"].opening, None))
+        self.assertEqual((view["kind"], view["opening"], view["threads"]), ("speech_elicitation", ELICITATION_TOPICS["en"]["pet_person"].opening, None))
 
     # Archived materials take precedence over later map-file edits
     def test_snapshot_is_saved_with_the_exchange_and_returned_unchanged(self) -> None:
         # Save a two-step path with one exchange
-        harness  = MapTaskHarness(SimpleNamespace(), condition="no_cues", variant="demo")
+        harness  = MapTaskHarness(SimpleNamespace(), condition="no_cues", variant="demo", language=CHAT_LANGUAGES["en-US"])
         path     = (harness.state.position, (0.4, 0.5), (0.6, 0.5))
         snapshot = harness.history_view(MapTaskState(position=path[-1], path=path))
         ChatService.add_exchange(self.session.id, "Go right", "Okay", task_snapshot=snapshot)
@@ -113,7 +114,7 @@ class SessionTaskHistoryTests(TestCase):
     # Opening replies without a user message also preserve the scenario
     def test_single_reply_keeps_both_sides_of_the_scenario(self) -> None:
         # Save the opening reply with the starting plan
-        scenario = PLANNING_SCENARIOS["dinner_party"]
+        scenario = PLANNING_SCENARIOS["en"]["dinner_party"]
         snapshot = planning_history(scenario, initial_state(scenario))
         ChatService.add_message(self.session.id, "assistant", "Let's plan dinner", task_snapshot=snapshot)
 
@@ -134,22 +135,27 @@ class SessionTaskHistoryTests(TestCase):
 # Recording a Run
 # ================================================================================
 class ChatRunRecordingTests(TestCase):
-    # A participant with no chats yet, whose profile's language isn't the default
+    # A participant with no chats yet, whose profile's language is one no chat type runs in
     def setUp(self) -> None:
         self.user = get_user_model().objects.create_user(username="run_owner")
         Profile.objects.create(account=Account.objects.create(user=self.user, role="patient"), language="es-MX")
 
-    # A task chat records its run and starting setup as it starts, and finds the same session again
+    # A task chat records its run, setup, and language as it starts, and finds the same session again
     def test_a_task_chat_records_its_run(self) -> None:
-        session = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="map_task", condition="cues", variant="demo", avatar="robot", subtitles=False)
+        # The run keeps the language the chat runs in (German here), never the profile's own setting
+        session = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="map_task", condition="cues", variant="demo", avatar="robot", subtitles=False, language="de-DE")
         self.assertEqual((session.run.condition, session.run.variant),                      ("cues", "demo"))
-        self.assertEqual((session.run.avatar, session.run.subtitles, session.run.language), ("robot", False, "es-MX"))
+        self.assertEqual((session.run.avatar, session.run.subtitles, session.run.language), ("robot", False, "de-DE"))
 
-        again = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="map_task", condition="cues", variant="demo", avatar="robot", subtitles=False)
+        again = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="map_task", condition="cues", variant="demo", avatar="robot", subtitles=False, language="de-DE")
         self.assertEqual((again.id, ChatRun.objects.count()), (session.id, 1))
+
+    # The language a chat is built with comes from the participant's profile
+    def test_the_profile_language_is_read_for_the_chat(self) -> None:
+        self.assertEqual(ChatService.get_profile_language(self.user), "es-MX")
 
     # A chat with no condition or variant (open conversation) records no run
     def test_another_chat_records_none(self) -> None:
-        session = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="unguided", condition="", variant="", avatar="smiley", subtitles=True)
+        session = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="unguided", condition="", variant="", avatar="smiley", subtitles=True, language="en-US")
         self.assertIsNone(session.run_or_none)
         self.assertEqual(ChatRun.objects.count(), 0)

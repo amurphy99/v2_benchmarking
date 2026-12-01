@@ -55,14 +55,18 @@ class InterimProgressTracker:
     # --------------------------------------------------------------------------------
     # Check if an interim contains speech beyond the previous progress "watermark"
     # --------------------------------------------------------------------------------
-    def has_new_speech(self, result: Any, transcript: str) -> bool:
+    def has_new_speech(self, result_end: Any | None, transcript: str) -> bool:
+        """
+        `result_end` is how far into the stream's audio the interim reaches, as the
+        recognition API reads it from Google's result (`recognition_api.py`).
+        """
         normalized = self._normalize(transcript)
         previous   = self._latest_interim
 
-        result_end = self._duration_seconds(getattr(result, "result_end_time", None))
-        if (result_end is not None) and (result_end > 0):
-            timing_advanced          = result_end > (self._max_result_end_sec + self._epsilon_sec)
-            self._max_result_end_sec = max(self._max_result_end_sec, result_end)
+        end_sec = self._duration_seconds(result_end)
+        if (end_sec is not None) and (end_sec > 0):
+            timing_advanced          = end_sec > (self._max_result_end_sec + self._epsilon_sec)
+            self._max_result_end_sec = max(self._max_result_end_sec, end_sec)
 
             # Ignore delayed revisions that do not move beyond the recognized boundary,
             # so they do not become the baseline for genuinely new speech
@@ -81,8 +85,8 @@ class InterimProgressTracker:
         else:            return len(normalized.split()) > len(previous.split())
 
     # Advance the timing "watermark" and start a fresh interim comparison segment
-    def record_final(self, result : Any) -> None:
-        result_end = self._duration_seconds(getattr(result, "result_end_time", None))
-        if result_end is not None:
-            self._max_result_end_sec = max(self._max_result_end_sec, result_end)
+    def record_final(self, result_end: Any | None) -> None:
+        end_sec = self._duration_seconds(result_end)
+        if end_sec is not None:
+            self._max_result_end_sec = max(self._max_result_end_sec, end_sec)
         self._latest_interim = ""

@@ -33,14 +33,16 @@ from chat_app.websocket.harnesses.cooperative_planning.response_models import Be
 from chat_app.websocket.harnesses.cooperative_planning.scenarios       import PLANNING_SCENARIOS_DIR, load_scenario
 from chat_app.websocket.harnesses.features.intro.flow                  import IntroState
 from chat_app.websocket.harnesses.features.intro.intro_api             import IntroReading
-from chat_app.websocket.harnesses.features.intro.prompts               import INTRO_QUESTION
+from chat_app.websocket.harnesses.features.intro.prompts               import INTRO_HELLO, INTRO_QUESTION
 from chat_app.websocket.harnesses.features.overlap.cue                 import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models  import CheckResult, Reply, check_model
+from chat_app.websocket.harnesses.languages                            import CHAT_LANGUAGES
 from chat_app.websocket.harnesses.reactions                            import REACTIONS
 from chat_app.websocket.harnesses.registry                             import build_harness
 
-# The scenario every test plans, and its responses
-SCENARIO = PLANNING_SCENARIOS["dinner_party"]
+# The language every test's chat runs in, the scenario it plans, and its responses
+ENGLISH  = CHAT_LANGUAGES["en-US"]
+SCENARIO = PLANNING_SCENARIOS["en"]["dinner_party"]
 MODELS   = models_for_scenario(SCENARIO.item_ids, SCENARIO.avatar_constraint_ids)
 
 # Where the harness module looks its collaborators up (patched there)
@@ -65,7 +67,7 @@ CHECK_DONE = CheckResult(basis="done", verdict=Reply(next_step="reply"))
 
 # A check that thinks "tear a misu" was misheard, and the question it would ask
 CHECK_QUESTION = "Sorry, did you say tiramisu?"
-CHECK_MISHEARD = check_model(tuple(PLANNING_SOUNDS), PlanningBackchannels.GESTURES, turn_end=True, misheard=True).model_validate(
+CHECK_MISHEARD = check_model(tuple(PLANNING_SOUNDS["en"]), PlanningBackchannels.GESTURES, turn_end=True, misheard=True).model_validate(
     {"basis": "b", "verdict": {"next_step": "clarify", "misheard": "tear a misu", "message": CHECK_QUESTION}}
 )
 
@@ -165,17 +167,49 @@ class ScenarioFileTests(unittest.TestCase):
         self.assertEqual(len(SCENARIO.participant.constraints), 3)
         self.assertEqual(SCENARIO.avatar_constraint_ids, ("broken_oven", "no_spicy", "make_ahead"))
 
-    # The task's first line, said after the intro's "Hi!", never says hi again
+    # The task's first line, said after the intro's "Hi!", never says hi again, in any language
     def test_no_scenario_starts_its_task_with_a_second_hello(self) -> None:
-        for variant, scenario in PLANNING_SCENARIOS.items():
-            with self.subTest(variant): self.assertFalse(scenario.start_line.startswith("Hi"), scenario.start_line)
+        for content, scenarios in PLANNING_SCENARIOS.items():
+            hello = INTRO_HELLO[content].rstrip("!")
+            for variant, scenario in scenarios.items():
+                with self.subTest(content=content, variant=variant): self.assertFalse(scenario.start_line.startswith(hello), scenario.start_line)
 
-    # Every scenario has the same shape, so a session's variant never changes how much there is to plan
+    # Every scenario has the same shape, so no variant or language changes how much there is to plan
     def test_every_scenario_has_three_items_and_three_constraints_a_side(self) -> None:
-        for variant, scenario in PLANNING_SCENARIOS.items():
-            with self.subTest(variant):
-                self.assertEqual(len(scenario.items), 3)
-                self.assertEqual((len(scenario.participant.constraints), len(scenario.avatar.constraints)), (3, 3))
+        for content, scenarios in PLANNING_SCENARIOS.items():
+            for variant, scenario in scenarios.items():
+                with self.subTest(content=content, variant=variant):
+                    self.assertEqual(len(scenario.items), 3)
+                    self.assertEqual((len(scenario.participant.constraints), len(scenario.avatar.constraints)), (3, 3))
+
+    # A translation keeps its English scenario's items and constraints, with every text its own
+    def test_every_translation_keeps_its_scenarios_ids_and_translates_every_text(self) -> None:
+        for content in ("de", "el"):
+            for variant, english in PLANNING_SCENARIOS["en"].items():
+                with self.subTest(content=content, variant=variant):
+                    translated = PLANNING_SCENARIOS[content][variant]
+                    self.assertEqual(translated.ids, english.ids)
+                    for field in ("title", "event", "opening_line", "intro", "start_line", "closing_line"):
+                        self.assertNotEqual(getattr(translated, field), getattr(english, field), field)
+                    for side in ("participant", "avatar"):
+                        theirs, ours = getattr(translated, side), getattr(english, side)
+                        self.assertNotEqual(theirs.brief, ours.brief)
+                        for constraint, original in zip(theirs.constraints, ours.constraints): self.assertNotEqual(constraint.text, original.text, constraint.id)
+
+    # A translation that plans other items than its English scenario is refused, naming its file
+    def test_a_translation_with_other_ids_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, patch("chat_app.websocket.harnesses.cooperative_planning.scenarios.PLANNING_SCENARIOS_DIR", Path(folder)):
+            data = json.loads((PLANNING_SCENARIOS_DIR / "dinner_party.json").read_text(encoding="utf-8"))
+            (Path(folder) / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
+
+            # The same file under a language's folder loads; with one item renamed, it doesn't
+            (Path(folder) / "de").mkdir()
+            (Path(folder) / "de" / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(load_scenario("dinner_party", "de").ids, load_scenario("dinner_party", "en").ids)
+
+            data["items"][0]["id"] = "soup"
+            (Path(folder) / "de" / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "de/dinner_party.json.*ids must match"): load_scenario("dinner_party", "de")
 
     # A broken scenario file is refused, naming the file and what is wrong
     def test_broken_scenario_files_are_refused_by_field(self) -> None:
@@ -192,7 +226,7 @@ class ScenarioFileTests(unittest.TestCase):
                     data = json.loads((PLANNING_SCENARIOS_DIR / "dinner_party.json").read_text(encoding="utf-8"))
                     breaks(data)
                     (Path(folder) / "broken.json").write_text(json.dumps(data), encoding="utf-8")
-                    with self.assertRaisesRegex(ValueError, f"broken.json[\\s\\S]*{fault}"): load_scenario("broken")
+                    with self.assertRaisesRegex(ValueError, f"broken.json[\\s\\S]*{fault}"): load_scenario("broken", "en")
 
 
 # ================================================================================
@@ -330,22 +364,24 @@ class PromptTests(unittest.TestCase):
                 for constraint in SCENARIO.participant.constraints:
                     with self.subTest(task=task[:20], directive=directive, constraint=constraint.id): self.assertNotIn(constraint.text, system)
 
-    # Every scenario's prompt opens with the avatar's own brief, and never carries the participant's
+    # Every scenario's prompt opens with the avatar's brief and never carries the participant's
     def test_each_prompt_opens_with_the_avatars_brief_and_never_shows_the_participants(self) -> None:
-        for variant, scenario in PLANNING_SCENARIOS.items():
-            with self.subTest(variant):
-                system = build_messages(REPLY_TASK, scenario, initial_state(scenario), [], None)[0]["content"]
-                self.assertTrue(system.startswith(scenario.avatar.brief))
-                self.assertNotIn(scenario.participant.brief, system)
+        for content, scenarios in PLANNING_SCENARIOS.items():
+            for variant, scenario in scenarios.items():
+                with self.subTest(content=content, variant=variant):
+                    system = build_messages(REPLY_TASK, scenario, initial_state(scenario), [], None)[0]["content"]
+                    self.assertTrue(system.startswith(scenario.avatar.brief))
+                    self.assertNotIn(scenario.participant.brief, system)
 
     # The participant's card carries their own brief and constraints, and nothing of the avatar's
     # (each line holds just the item, its label, and the agreed choice)
     def test_the_card_carries_the_participants_brief_and_none_of_the_avatars_materials(self) -> None:
-        for variant, scenario in PLANNING_SCENARIOS.items():
-            with self.subTest(variant):
-                card = card_frame(scenario, initial_state(scenario))["data"]
-                self.assertEqual(card["brief"], scenario.participant.brief)
-                self.assertNotIn(scenario.avatar.brief, json.dumps(card))
+        for content, scenarios in PLANNING_SCENARIOS.items():
+            for variant, scenario in scenarios.items():
+                with self.subTest(content=content, variant=variant):
+                    card = card_frame(scenario, initial_state(scenario))["data"]
+                    self.assertEqual(card["brief"], scenario.participant.brief)
+                    self.assertNotIn(scenario.avatar.brief, json.dumps(card, ensure_ascii=False))
                 for constraint in scenario.avatar.constraints: self.assertNotIn(constraint.text, json.dumps(card))
                 for line in card["items"]: self.assertEqual(set(line), {"id", "label", "value"})
 
@@ -408,7 +444,9 @@ class PromptTests(unittest.TestCase):
 
     # The read-back lists the agreed choices in the card's order, and asks if they'd change anything
     def test_the_recap_reads_the_plan_back(self) -> None:
-        self.assertEqual(recap_line(SCENARIO, every_item_settled()), "So that's breadsticks, pasta, and tiramisu. Anything you'd change?")
+        self.assertEqual(recap_line(SCENARIO, every_item_settled(), "en"), "So that's breadsticks, pasta, and tiramisu. Anything you'd change?")
+        self.assertEqual(recap_line(SCENARIO, every_item_settled(), "de"), "Das wären also breadsticks, pasta und tiramisu. Möchten Sie noch etwas ändern?")
+        self.assertEqual(recap_line(SCENARIO, every_item_settled(), "el"), "Έχουμε λοιπόν breadsticks, pasta και tiramisu. Θα θέλατε να αλλάξετε κάτι;")
 
     # The reply check's notes name every idea on the table so far, the agreed ones marked
     def test_the_misheard_notes_list_the_ideas_on_the_table(self) -> None:
@@ -423,7 +461,7 @@ class PromptTests(unittest.TestCase):
 class PipelineTests(unittest.IsolatedAsyncioTestCase):
     # One turn after the opening line
     def setUp(self) -> None:
-        self.turn = PlanningTurn(SCENARIO, MODELS, starter_settled(), [{"role": "user", "content": "How about pasta?"}], nudge=False)
+        self.turn = PlanningTurn(SCENARIO, MODELS, starter_settled(), [{"role": "user", "content": "How about pasta?"}], nudge=False, language=ENGLISH)
 
     # The reply sees the plan with the user's changes already in it, and both sides' changes come back in order
     async def test_track_then_reply_replies_from_the_plan_the_users_changes_leave(self) -> None:
@@ -493,7 +531,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
             started = patch(target, value)
             started.start()
             self.addCleanup(started.stop)
-        return build_harness(consumer, "cooperative_planning", condition, None), consumer, api
+        return build_harness(consumer, "cooperative_planning", condition, None, "en-US"), consumer, api
 
     # With cues: settings (with the listening sound), picking up the card, the participant's card, then the avatar's own opening turn
     async def test_start_sets_the_avatar_up_shows_the_card_and_opens_the_chat(self) -> None:
@@ -554,7 +592,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
             with self.assertLogs(HARNESSES_LOGGER, level="INFO"): started = await harness.generate(make_attempt("Yes, I have."))
         await asyncio.sleep(0)
 
-        self.assertEqual((opening.message, opening.behavior), (f"Hi! {SCENARIO.intro} {INTRO_QUESTION}", "smile"))
+        self.assertEqual((opening.message, opening.behavior), (f"Hi! {SCENARIO.intro} {INTRO_QUESTION['en']}", "smile"))
         self.assertEqual((started.message, started.state.intro), (f"Great, let's begin! {SCENARIO.start_line}", IntroState(stage="done", knew_task=True)))
         self.assertEqual(api.calls, [])
         self.assertNotIn("task_card", sent_types(consumer))  # The intro's progress alone doesn't send the card again
@@ -643,13 +681,13 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         harness, _, api = self.make()
         harness.state = every_item_settled("final_check")
         outcome = await harness.generate(make_attempt("", trigger="harness"))
-        self.assertEqual((outcome.message, outcome.state.stage, api.calls), (recap_line(SCENARIO, harness.state), "final_check", []))
+        self.assertEqual((outcome.message, outcome.state.stage, api.calls), (recap_line(SCENARIO, harness.state, "en"), "final_check", []))
 
     # A call that fails every attempt gets the scripted line, and the plan stays as it was
     async def test_a_failed_call_says_it_again_and_keeps_the_plan(self) -> None:
         harness, _, _ = self.make(track=PlanningAPIError("down"))
         with self.assertLogs(HARNESS, level="ERROR"): outcome = await harness.generate(make_attempt("Soup?"))
-        self.assertEqual((outcome.message, outcome.state, outcome.results), (MSG_SAY_AGAIN, initial_state(SCENARIO), ()))
+        self.assertEqual((outcome.message, outcome.state, outcome.results), (MSG_SAY_AGAIN["en"], initial_state(SCENARIO), ()))
         self.assertEqual(outcome.avatar_plan["steps"][0]["state"], "listening")
 
     # reply_then_track: the reply leaves the plan alone, its tracking applies once it is saved, and the next turn waits for it
@@ -724,7 +762,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((harness.state.stage, harness.state.all_agreed), ("planning", True))
 
         again = await harness.generate(make_attempt("", trigger="harness"))
-        self.assertEqual(again.message, recap_line(SCENARIO, harness.state))
+        self.assertEqual(again.message, recap_line(SCENARIO, harness.state, "en"))
 
     # When the call that reads the reply again fails, the plan stays as it was saved
     async def test_a_failed_reading_keeps_the_plan_as_saved(self) -> None:
@@ -756,7 +794,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_heard_call_lists_the_replys_changes_by_number(self) -> None:
         api          = PlanningAPI()
         api._request = AsyncMock(return_value=heard_changes(2))
-        turn         = PlanningTurn(SCENARIO, MODELS, initial_state(SCENARIO), [{"role": "user", "content": "What should we have?"}], nudge=False)
+        turn         = PlanningTurn(SCENARIO, MODELS, initial_state(SCENARIO), [{"role": "user", "content": "What should we have?"}], nudge=False, language=ENGLISH)
         changes      = [avatar_change(op="suggest", item="main", choice="pasta"), avatar_change(op="reveal", constraint=SCENARIO.avatar_constraint_ids[0])]
         await api.heard(turn, "How about", "pasta for the main course?", changes)
 
@@ -778,7 +816,7 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
         no_intro.start()
         self.addCleanup(no_intro.stop)
         self.consumer = make_consumer()
-        self.harness  = build_harness(self.consumer, "cooperative_planning", "cues", None)
+        self.harness  = build_harness(self.consumer, "cooperative_planning", "cues", None, "en-US")
 
     # Stop the cues, so no silence timer outlives the test
     async def asyncTearDown(self) -> None:
@@ -811,7 +849,10 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
     # While a reply is worked out the avatar reads its card over (published before any call), and listens again when newer speech cancels it
     async def test_the_avatar_reads_its_card_while_thinking_and_listens_again_when_cancelled(self) -> None:
         attempt = make_attempt("Soup?")
-        with patch(f"{HARNESS}.get_planning_api", Mock(return_value=StubPlanningAPI(combined=combined_turn("Soup sounds nice.")))):
+        with (
+            patch(f"{HARNESS}.get_planning_api", Mock(return_value=StubPlanningAPI(combined=combined_turn("Soup sounds nice.")))),
+            patch(GET_REPLY_CHECK,               Mock(return_value=SimpleNamespace(check=AsyncMock(return_value=CHECK_DONE)))),
+        ):
             self.harness.on_reply_started(attempt)
             await self.harness.generate(attempt)
         thinking = attempt.publish_plan.await_args.args[0]

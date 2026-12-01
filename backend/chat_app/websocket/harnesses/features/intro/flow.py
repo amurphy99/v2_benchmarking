@@ -17,7 +17,8 @@ One LLM call reads each answer (`intro_api.py`) and picks what comes next:
 * `task`: their answer already starts the task (a direction, an idea for the
   plan). The task answers it, and the intro is over.
 
-Every line but an answer is fixed, so every participant hears the same words. A
+Every line but an answer is fixed, so every participant hears the same words in
+their language (the chat type gives its script in the chat's language). A
 harness turn while the intro waits (a nudge after a silence) asks its question
 again. A reading that fails asks the user to say that again, and the intro stays
 where it was (a specified fallback, logged once).
@@ -94,10 +95,11 @@ class IntroTurn:
 class Intro:
     NAME = "intro"
 
-    # Switch it on where its condition says (`features/config.py`), with the chat type's lines
+    # Switch it on where its condition says, with the chat type's lines in the chat's language
     def __init__(self, harness: ChatHarness, script: IntroScript) -> None:
-        self.on     = (harness.condition in FEATURE_INTRO_CONDITIONS)
-        self.script = script
+        self.on       = (harness.condition in FEATURE_INTRO_CONDITIONS)
+        self.script   = script
+        self.language = harness.language
 
     # Where a chat starts: before the intro's opening (None runs no intro)
     def initial_state(self) -> IntroState | None:
@@ -109,26 +111,27 @@ class Intro:
     # The intro's reply to one turn, and where it leaves the intro (newer speech may cancel it)
     async def take_turn(self, attempt: TurnAttempt, state: IntroState) -> IntroTurn:
         # 1) The chat's first words, and a quiet user's question asked again (a nudge brings no words)
-        if state.stage == "opening": return IntroTurn(replace(state, stage="asked"), f"{INTRO_HELLO} {self.script.about} {INTRO_QUESTION}", "opening")
-        if not attempt.user_text:    return IntroTurn(state, INTRO_QUESTION if (state.stage == "asked") else INTRO_READY, "ask_again")
+        content = self.language.content
+        if state.stage == "opening": return IntroTurn(replace(state, stage="asked"), f"{INTRO_HELLO[content]} {self.script.about} {INTRO_QUESTION[content]}", "opening")
+        if not attempt.user_text:    return IntroTurn(state, INTRO_QUESTION[content] if (state.stage == "asked") else INTRO_READY[content], "ask_again")
 
         # 2) Read their answer (a failed reading asks them to say it again, and the intro stays put)
         started  = time.monotonic()
         messages = build_intro_messages(self.script, state.stage, prepare_LLM_messages(attempt.context))
-        try: reading = await get_intro_api().read(messages)
+        try: reading = await get_intro_api().read(messages, self.language)
         except IntroAPIError:
             logger.exception(f"{LLM_MAIN}[Intro] The reading failed; asking the user to say that again.{RESET}")
-            return IntroTurn(state, INTRO_SAY_AGAIN, "say_again")
+            return IntroTurn(state, INTRO_SAY_AGAIN[content], "say_again")
         _log_reading(reading, time.monotonic() - started)
 
         # 3) Reply with the step's fixed lines (what they first say about having done one is kept)
         knew = reading.knows_task if (state.knew_task is None) else state.knew_task
         step = reading.next_step
-        if step == "start":   return IntroTurn(replace(state, stage="done", knew_task=knew), f"{INTRO_BEGIN} {self.script.start}", "start")
+        if step == "start":   return IntroTurn(replace(state, stage="done", knew_task=knew), f"{INTRO_BEGIN[content]} {self.script.start}", "start")
         if step == "task":    return IntroTurn(replace(state, stage="done", knew_task=knew), None, "task")
-        if step == "explain": return IntroTurn(replace(state, stage="ready_check", knew_task=knew, explained=True), f"{self.script.rules} {INTRO_READY}", "explain")
-        if step == "answer":  return IntroTurn(replace(state, stage="ready_check", knew_task=knew, questions=state.questions + 1), f"{reading.answer} {INTRO_READY}", "answer")
-        return IntroTurn(replace(state, knew_task=knew), INTRO_WAIT, "wait")
+        if step == "explain": return IntroTurn(replace(state, stage="ready_check", knew_task=knew, explained=True), f"{self.script.rules} {INTRO_READY[content]}", "explain")
+        if step == "answer":  return IntroTurn(replace(state, stage="ready_check", knew_task=knew, questions=state.questions + 1), f"{reading.answer} {INTRO_READY[content]}", "answer")
+        return IntroTurn(replace(state, knew_task=knew), INTRO_WAIT[content], "wait")
 
 
 # The intro after a reply was cut off: an opening nobody heard any of is said again

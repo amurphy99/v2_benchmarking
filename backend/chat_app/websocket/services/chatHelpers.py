@@ -555,7 +555,7 @@ class ChatHandler:
         played then trims the reply to the words heard (`reply_cut_off.py`).
         """
         consumer._tts_streaming, sent.sending = True, True
-        try: await synthesize_and_stream_tts(sent.text, sent.send, sent.response_id, on_first_audio=on_first_audio, on_piece=sent.add_piece)
+        try: await synthesize_and_stream_tts(sent.text, sent.send, sent.response_id, consumer.language, on_first_audio=on_first_audio, on_piece=sent.add_piece)
 
         # Cancelled mid-stream: the reply's cut-off is due, and the client drops what it has buffered
         except asyncio.CancelledError:

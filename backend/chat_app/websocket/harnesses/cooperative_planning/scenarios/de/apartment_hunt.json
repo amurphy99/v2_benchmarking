@@ -1,0 +1,30 @@
+{
+    "description"    : "German translation of apartment_hunt.json: three named apartments, where each side's favorite is ruled out by something only the other knows. The street names are German ones.",
+    "title"          : "Eine gemeinsame Wohnung aussuchen",
+    "event"          : "eine gemeinsame Wohnung und den Einzug dort",
+    "opening_line"   : "Hallo! Ich freue mich so, dass wir bald zusammenwohnen. Wir müssen eine Wohnung aussuchen, einen Einzugstermin und wie wir unsere Sachen transportieren. Welche Wohnung gefällt Ihnen?",
+    "intro"          : "Heute suchen wir eine gemeinsame Wohnung aus, denn wir ziehen bald zusammen.",
+    "start_line"     : "Wir müssen eine Wohnung aussuchen, einen Einzugstermin und wie wir unsere Sachen transportieren. Welche Wohnung gefällt Ihnen?",
+    "closing_line"   : "Damit ist alles entschieden. Danke, dass Sie das mit mir geklärt haben, ich kann den Einzug kaum erwarten!",
+    "items": [
+        {"id": "apartment",   "label": "Wohnung",       "also_called": ["wohnungen", "bleibe"]},
+        {"id": "move_in",     "label": "Einzugstermin", "also_called": ["einzugstag", "umzugstag", "umzugstermin", "einzugsdatum", "wann wir einziehen"]},
+        {"id": "moving_help", "label": "Umzugshilfe",   "also_called": ["hilfe beim umzug", "umzugsfirma", "umzugshelfer", "transport"]}
+    ],
+    "participant": {
+        "brief": "Sie sind mit Ihrem Gegenüber befreundet und ziehen bald zusammen. Drei Wohnungen sind in der engeren Wahl: Ahornstraße (die günstigste), Eichenallee (die größte) und Flussweg (die neueste). Ihnen gefällt die Ahornstraße am besten. Entscheiden Sie gemeinsam.",
+        "constraints": [
+            {"id": "oak_stairs", "text": "Die Wohnung in der Eichenallee liegt im vierten Stock ohne Aufzug, und mit Ihrem kranken Knie schaffen Sie die Treppen nicht."},
+            {"id": "lease_ends", "text": "Ihr Mietvertrag endet am 10., bis dahin müssen Sie ausgezogen sein."},
+            {"id": "no_lifting", "text": "Wegen Ihres Knies können Sie keine schweren Kartons tragen."}
+        ]
+    },
+    "avatar": {
+        "brief": "Sie und Ihr Gegenüber, mit dem Sie befreundet sind, ziehen bald zusammen und wählen zwischen drei Wohnungen: Ahornstraße (die günstigste), Eichenallee (die größte) und Flussweg (die neueste). Ihnen gefällt die Eichenallee am besten: Schlagen Sie sie früh vor, und geben Sie sie erst auf, wenn Ihr Gegenüber Ihnen einen Grund nennt.",
+        "constraints": [
+            {"id": "cat",      "text": "Sie haben eine Katze, und in der Ahornstraße sind keine Haustiere erlaubt."},
+            {"id": "away",     "text": "Sie sind bis zum 6. beruflich unterwegs."},
+            {"id": "van_once", "text": "Ihr Bruder leiht Ihnen seinen Transporter für den Umzug, aber nur am Sonntag, dem 9."}
+        ]
+    }
+}

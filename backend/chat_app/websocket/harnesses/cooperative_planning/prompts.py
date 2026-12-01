@@ -28,6 +28,11 @@ that idea. The shared intro (`features/intro/`) gets how planning works, the
 same for every scenario, with each scenario's own words for what the task is and
 its first line.
 
+The prompts stay in English for every chat. What the avatar says from code (the
+read-back, and how planning works) is kept per content language, and so is the
+scenario itself (`scenarios.py`), so a chat in German or Greek puts that
+language's item names, brief, and constraints into these English instructions.
+
 """
 from __future__ import annotations
 from typing     import Literal, TYPE_CHECKING, get_args
@@ -44,8 +49,19 @@ if TYPE_CHECKING:
 # What code asks a reply to do this turn (`directive_for`)
 Directive = Literal["nudge"]
 
-# The read-back once every item is agreed (`choices`: the agreed choices, in the card's order)
-PLANNING_RECAP = "So that's {choices}. Anything you'd change?"
+# The read-back once every item is agreed, by content language (`choices`: in the card's order)
+PLANNING_RECAP = {
+    "en" : "So that's {choices}. Anything you'd change?",
+    "de" : "Das wären also {choices}. Möchten Sie noch etwas ändern?",
+    "el" : "Έχουμε λοιπόν {choices}. Θα θέλατε να αλλάξετε κάτι;",
+}
+
+# What joins a read-back's last two choices, by content language: when there are two, and when more
+PLANNING_RECAP_JOINS = {
+    "en" : (" and ", ", and "),
+    "de" : (" und ", " und "),
+    "el" : (" και ", " και "),
+}
 
 
 # --------------------------------------------------------------------------------
@@ -234,12 +250,24 @@ PLANNING_TURN_END_NOTES = """
   the avatar is finished.
 """.strip()
 
-# How planning works, for the shared intro (the same for every scenario; the card lists the items)
-PLANNING_INTRO_RULES = (
-    "Here's how it works. We need to agree on everything on your card. Your card shows your side of things, "
-    "and I have a few things of my own that you can't see. Tell me your ideas and what matters to you, and "
-    "I'll do the same. Once we agree on something, it goes on the card."
-)
+# How planning works, for the shared intro, by content language (the same for every scenario)
+PLANNING_INTRO_RULES = {
+    "en": (
+        "Here's how it works. We need to agree on everything on your card. Your card shows your side of things, "
+        "and I have a few things of my own that you can't see. Tell me your ideas and what matters to you, and "
+        "I'll do the same. Once we agree on something, it goes on the card."
+    ),
+    "de": (
+        "So funktioniert es: Wir müssen uns bei allem einigen, was auf Ihrer Karte steht. Ihre Karte zeigt Ihre Seite, "
+        "und ich habe ein paar eigene Punkte, die Sie nicht sehen können. Sagen Sie mir Ihre Ideen und was Ihnen wichtig ist, "
+        "und ich mache es genauso. Sobald wir uns bei etwas einig sind, kommt es auf die Karte."
+    ),
+    "el": (
+        "Να πώς γίνεται. Πρέπει να συμφωνήσουμε για όλα όσα είναι στην κάρτα σας. Η κάρτα σας δείχνει τη δική σας πλευρά, "
+        "κι εγώ έχω μερικά δικά μου πράγματα που δεν μπορείτε να δείτε. Πείτε μου τις ιδέες σας και τι έχει σημασία για εσάς, "
+        "και θα κάνω κι εγώ το ίδιο. Μόλις συμφωνήσουμε σε κάτι, μπαίνει στην κάρτα."
+    ),
+}
 
 # What an answer to the intro that already starts the planning holds
 PLANNING_INTRO_STARTS_TASK = "an idea for the plan, or something they need or want"
@@ -282,11 +310,12 @@ def _directive_text(directive: Directive, scenario: Scenario, state: PlanningSta
     label = next(item.label.lower() for item in scenario.items if item.id == state.open_items[0])
     return DIRECTIVES[directive].format(label=label)
 
-# The read-back once every item is agreed ("So that's soup and pie. Anything you'd change?")
-def recap_line(scenario: Scenario, state: PlanningState) -> str:
-    choices = [state.items[item.id].agreed for item in scenario.items]
-    spoken  = f"{', '.join(choices[:-1])}, and {choices[-1]}" if (len(choices) > 2) else " and ".join(choices)
-    return PLANNING_RECAP.format(choices=spoken)
+# The read-back in the chat's language ("So that's soup and pie. Anything you'd change?")
+def recap_line(scenario: Scenario, state: PlanningState, content: str) -> str:
+    choices   = [state.items[item.id].agreed for item in scenario.items]
+    two, more = PLANNING_RECAP_JOINS[content]
+    spoken    = f"{', '.join(choices[:-1])}{more}{choices[-1]}" if (len(choices) > 2) else two.join(choices)
+    return PLANNING_RECAP[content].format(choices=spoken)
 
 # The misheard check's notes as it runs: what is planned, its items, and the ideas on the table
 def misheard_notes(scenario: Scenario, state: PlanningState) -> str:
@@ -302,9 +331,9 @@ def _ideas_text(scenario: Scenario, state: PlanningState) -> str:
         if ideas: parts.append(f"{item.label.lower()}: {', '.join(ideas)}")
     return "; ".join(parts) or "none yet"
 
-# The intro's lines for one scenario: its description and first line, and how planning works
-def intro_script(scenario: Scenario) -> IntroScript:
-    return IntroScript(about=scenario.intro, rules=PLANNING_INTRO_RULES, start=scenario.start_line, starts_task=PLANNING_INTRO_STARTS_TASK)
+# One scenario's intro lines in its language: its description, first line, and how planning works
+def intro_script(scenario: Scenario, content: str) -> IntroScript:
+    return IntroScript(about=scenario.intro, rules=PLANNING_INTRO_RULES[content], start=scenario.start_line, starts_task=PLANNING_INTRO_STARTS_TASK)
 
 
 # --------------------------------------------------------------------------------

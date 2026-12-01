@@ -17,6 +17,9 @@ from typing     import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+# From this project
+from ..languages import asks_question
+
 # What a reply does to the conversation (`wind_down`: the user wants to stop, so it asks nothing)
 ReplyMove = Literal["follow_up", "share", "challenge", "new_angle", "wind_down"]
 
@@ -42,5 +45,5 @@ class ElicitationTurn(BaseModel):
     # Every reply hands the turn back with a question, unless the user wants to stop
     @model_validator(mode="after")
     def ends_with_a_question(self) -> Self:
-        if (self.move != "wind_down") and (not self.message.endswith("?")): raise ValueError("the message must end with a question")
+        if (self.move != "wind_down") and (not asks_question(self.message)): raise ValueError("the message must end with a question")
         return self

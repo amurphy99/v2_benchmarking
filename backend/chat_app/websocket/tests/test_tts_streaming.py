@@ -14,6 +14,7 @@ import json, unittest
 from unittest.mock import patch
 
 # From this project
+from chat_app.websocket.harnesses.languages import CHAT_LANGUAGES
 from chat_app.websocket.services.speech.tts import tts_streaming
 
 # Fake synthesis length: two and a half chunks of audio for every piece of text
@@ -39,8 +40,8 @@ class SentenceStreamingTests(unittest.IsolatedAsyncioTestCase):
     """
     Speak a response through the fake synthesizer and record every frame sent.
     """
-    # Speak one response, returning the request/send log and the chunks the frontend received
-    async def speak(self, text: str) -> tuple[list[str], list[dict[str, object]]]:
+    # Speak one response in one language, returning the request/send log and the chunks received
+    async def speak(self, text: str, language: str = "en-US") -> tuple[list[str], list[dict[str, object]]]:
         events : list[str]               = []
         chunks : list[dict[str, object]] = []
 
@@ -50,8 +51,8 @@ class SentenceStreamingTests(unittest.IsolatedAsyncioTestCase):
             events.append(f"send: {data['sequence']}")
             chunks.append(data)
 
-        with patch.object(tts_streaming, "TextToSpeechProvider", lambda: FakeTextToSpeech(events)):
-            await tts_streaming.synthesize_and_stream_tts(text, send, response_id=7)
+        with patch.object(tts_streaming, "TextToSpeechProvider", lambda language: FakeTextToSpeech(events)):
+            await tts_streaming.synthesize_and_stream_tts(text, send, response_id=7, language=CHAT_LANGUAGES[language])
         return events, chunks
 
     # Send each sentence's audio before synthesizing the next one (only its newest chunk waits)

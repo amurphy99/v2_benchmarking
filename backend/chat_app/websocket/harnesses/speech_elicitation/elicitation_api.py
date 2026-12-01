@@ -17,8 +17,9 @@ from    .prompts                     import build_messages
 from    .response_models             import ElicitationTurn
 
 if TYPE_CHECKING:
-    from .prompts import Directive
-    from .topics  import Topic
+    from ..languages import ChatLanguage
+    from  .prompts   import Directive
+    from  .topics    import Topic
 
 # Process-wide client shared by every speech elicitation chat
 _elicitation_api: ElicitationAPI | None = None
@@ -52,12 +53,14 @@ class ElicitationAPI(StructuredAPI):
         history   : list[dict[str, str]],  # The conversation so far, ending with the user's turn
         directive : Directive | None,      # What code asks of this reply (None for nothing)
         angles    : bool,                  # Whether the reply is offered the topic's fresh angles
+        language  : ChatLanguage,          # The chat's language
     ) -> ElicitationTurn:
         return await self._request(
             label          = "reply",
             response_model = ElicitationTurn,
             messages       = build_messages(topic, history, directive, angles),
             temperature    = ELICITATION_REPLY_TEMP,
+            language       = language,
             thinking       = ELICITATION_REPLY_THINKING,
         )
 

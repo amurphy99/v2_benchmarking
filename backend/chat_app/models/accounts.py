@@ -39,6 +39,7 @@ class Profile(models.Model):
     The boolean flag values are all read when each new chat connects.
     """
     # Chat languages as BCP-47 tags (`LANGUAGE_CHOICES` in `frontend/src/api/models.ts` copies these)
+    # (a chat runs in one only where its chat type has it: `websocket/harnesses/languages.py`)
     LANGUAGE_CHOICES = [
         ("en-US", "English (US)"         ), ("en-GB", "English (UK)"         ),
         ("de-DE", "German"               ), ("el-GR", "Greek"                ),
@@ -62,7 +63,7 @@ class Profile(models.Model):
     save_audio_by_default = models.BooleanField(default=False)  # Toggle automatic audio saving
     run_biomarkers        = models.BooleanField(default=False)  # Toggle speech biomarker analysis for chats
     debug_mode            = models.BooleanField(default=False)  # Toggle the chat page's debug mode (its chats are marked as debug sessions)
-    language = models.CharField(max_length=16, choices=LANGUAGE_CHOICES, default="en-US")  # TODO: Select the chat's STT, LLM, and TTS language
+    language = models.CharField(max_length=16, choices=LANGUAGE_CHOICES, default="en-US")  # Language their chats are recognized, answered, and spoken in (read as each chat connects)
 
 
     def __str__(self): return f"Profile for {self.account.user.username}"

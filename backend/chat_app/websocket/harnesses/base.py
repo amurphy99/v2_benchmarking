@@ -46,7 +46,9 @@ from ...services.logging_utils import RESET, CC_MAIN, CC_H, CC_R
 from  ..services.bg_helpers    import fire_and_log
 from   .avatar                 import AvatarPlan, ResponseMood
 
-if TYPE_CHECKING: from ..consumers.consumers import ChatConsumer
+if TYPE_CHECKING:
+    from ..consumers.consumers import ChatConsumer
+    from  .languages           import ChatLanguage
 
 
 # --------------------------------------------------------------------------------
@@ -138,13 +140,18 @@ class ChatHarness(ABC):
     when it leaves that parameter out; an empty tuple means the chat type takes none.
     A subclass builds the `cues` for its condition in its own `__init__`.
 
+    `LANGUAGES` lists the languages a chat type has its spoken lines, word lists, and
+    task files in (`languages.py`). A chat whose participant's profile is set to any
+    other runs in US English, as a whole (`registry.build_harness`).
+
     Every hook runs on the chat's event loop and must not block; start async work
     with `fire_and_log`. `generate` is the only hook a harness must write. The others
     pass the event on to each cue, so a subclass that overrides one calls `super()`.
     """
-    NAME       : str                   # `chat_type` value that selects this harness (saved on the session)
-    CONDITIONS : tuple[str, ...] = ()  # Cue sets a client can pick with `condition`
-    VARIANTS   : tuple[str, ...] = ()  # Task content (a map, a scenario) a client can pick with `variant`
+    NAME       : str                                   # `chat_type` value that selects this harness (saved on the session)
+    CONDITIONS : tuple[str, ...] = ()                  # Cue sets a client can pick with `condition`
+    VARIANTS   : tuple[str, ...] = ()                  # Task content (a map, a scenario) a client can pick with `variant`
+    LANGUAGES  : tuple[str, ...] = ("en-US", "en-GB")  # Languages it can run in, by their tags (`languages.CHAT_LANGUAGES`)
 
     # Dialogue state every chat starts in (`on_reply_saved` replaces it on the instance)
     state : object = None
@@ -152,11 +159,20 @@ class ChatHarness(ABC):
     # Unspoken assistant line the LLM context starts with (None starts it empty)
     CONTEXT_OPENER : str | None = "How can I help you today?"
 
-    # Keep the connection this harness serves, the options it was picked with, its cues, and its shared features
-    def __init__(self, consumer: ChatConsumer, *, condition: str, variant: str) -> None:
+    # Keep its connection, the options and language it was picked with, its cues, and shared features
+    def __init__(
+        self,
+        consumer : ChatConsumer,  # Connection this harness serves
+        *,
+
+        condition : str,           # Cue set it runs ("" for a chat type without one)
+        variant   : str,           # Task content it runs ("" for a chat type without one)
+        language  : ChatLanguage,  # Language the whole chat runs in (`registry.build_harness` picks it)
+    ) -> None:
         self.consumer                      = consumer
         self.condition                     = condition
         self.variant                       = variant
+        self.language                      = language
         self.cues     : list[Cue]          = []
         self.features : dict[str, Feature] = {}  # Shared features this chat type uses, by name (`set_feature` switches them)
         self.turn_number                   = 0   # Reply attempts so far (avatar plans carry it as their `turn`)

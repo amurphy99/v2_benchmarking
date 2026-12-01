@@ -6,7 +6,7 @@ How a task chat ran: its settings, the setup it started with, and its record.
 A task chat (the Map Task, cooperative planning, or speech elicitation) records
 a `ChatRun` beside its `ChatSession`: the settings it ran with, which the chat
 lists show and filter on, and the setup it started with (the avatar, whether
-subtitles were on, and the account's language), which the admin chat pages
+subtitles were on, and the language it ran in), which the admin chat pages
 show. Other chats (open conversation, the activity, and the chats from before
 runs were recorded) have none, so `ChatSession.run_or_none` is None for them.
 
@@ -42,7 +42,7 @@ class ChatRun(models.Model):
     # Its starting setup ("" or None when not recorded: an older run, or a client that left it out)
     avatar    = models.CharField(max_length=32, choices=AVATAR_CHOICES, blank=True, default="")            # Avatar the client showed
     subtitles = models.BooleanField(null=True, default=None)                                               # Subtitles on at the start (a debug-mode switch later isn't counted)
-    language  = models.CharField(max_length=16, choices=Profile.LANGUAGE_CHOICES, blank=True, default="")  # The account's language (`Profile.language`) at the start
+    language  = models.CharField(max_length=16, choices=Profile.LANGUAGE_CHOICES, blank=True, default="")  # Language the chat ran in (the profile's, or `en-US` where its chat type lacks that one)
 
     def __str__(self): return f"Run of ChatSession {self.session_id} ({self.condition}, {self.variant})"
 
