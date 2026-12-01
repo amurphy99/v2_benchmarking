@@ -9,14 +9,20 @@ its API for the three things that differ between the two: the client and its
 settings, the requests one stream sends, and where a result keeps its end time
 and its word times.
 
-* `RecognitionV2` runs the `chirp_2` model for English and German. A v2 stream
+* `RecognitionV2` runs the `long` model for English and German. A v2 stream
   names its recognizer and settings in its first request, and the audio follows.
-* `RecognitionV1` recognizes Greek with the `default` model. Neither v2 model
-  that knows Greek streams it with word times, which the word timestamps saved
-  with every chat depend on. The `default` model writes no punctuation.
+* `RecognitionV1` recognizes Greek with the `default` model, which writes no
+  punctuation. The v2 `long` model streams Greek too, but in tests it never
+  ended an utterance on its own, and a chat's reply waits for that.
 
 Either API ends a stream after about five minutes, so the provider's own stream
 rotation applies to both.
+
+NOTE: The Chirp models aren't used. When streaming, `chirp_2` and `chirp_3` send
+      one partial result per five seconds of audio, and the subtitles, the cues,
+      and noticing speech over a reply all need them as the words come.
+      `chirp_3` also refuses word times in a stream
+      (`services/speech/README.md`).
 
 """
 from __future__ import annotations
@@ -34,8 +40,9 @@ if TYPE_CHECKING: from ....harnesses.languages import ChatLanguage
 STT_SAMPLE_RATE_HZ = 16_000
 STT_AUDIO_CHANNELS = 1
 
-# Where the v2 model runs (`chirp_2` is offered in single regions, each with an endpoint of its own)
-STT_V2_LOCATION = "us-central1"
+# Where the v2 model runs: the `us` multi-region, the US location with `long` for each v2 language
+# (`us-central1` has it for US English only; each location has an endpoint of its own)
+STT_V2_LOCATION = "us"
 
 # Most audio one v2 request carries (Google refuses over 25 KB; an even count keeps samples whole)
 STT_V2_MAX_REQUEST_BYTES = 25_000
@@ -64,9 +71,9 @@ def recognition_api(language: ChatLanguage) -> RecognitionAPI:
 # --------------------------------------------------------------------------------
 # Speech-to-Text v2
 # --------------------------------------------------------------------------------
-# Streams to the v2 API's regional endpoint (a stream's first request carries its settings)
+# Streams to the v2 API at its location's endpoint (a stream's first request carries its settings)
 class RecognitionV2:
-    # Build the regional client, and the settings every stream opens with
+    # Build the location's client, and the settings every stream opens with
     def __init__(self, language: ChatLanguage) -> None:
         # The recognizer's path names the project the credentials belong to
         credentials, project = google_auth.default()

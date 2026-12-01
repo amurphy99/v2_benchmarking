@@ -77,13 +77,13 @@ class Answer(BaseModel):
 # The Language Table
 # ================================================================================
 class LanguageTableTests(unittest.TestCase):
-    # English and German are recognized by one v2 model, and Greek by the v1 model that streams it
+    # English and German are recognized by one v2 model, and Greek by the v1 model
     def test_each_language_sets_its_recognizer(self) -> None:
         recognizers = {code: (language.stt_api, language.stt_model, language.stt_punctuation) for code, language in CHAT_LANGUAGES.items()}
         self.assertEqual(recognizers, {
-            "en-US" : ("v2", "chirp_2", True ),
-            "en-GB" : ("v2", "chirp_2", True ),
-            "de-DE" : ("v2", "chirp_2", True ),
+            "en-US" : ("v2", "long",    True ),
+            "en-GB" : ("v2", "long",    True ),
+            "de-DE" : ("v2", "long",    True ),
             "el-GR" : ("v1", "default", False),
         })
 
@@ -330,11 +330,11 @@ class RecognitionApiTests(RecognitionTestCase):
                 api      = recognition_api(language)
                 settings = api._config.config
                 self.assertIsInstance(api, RecognitionV2)
-                self.assertEqual((settings.model, list(settings.language_codes)), ("chirp_2", [language.code]))
+                self.assertEqual((settings.model, list(settings.language_codes)), ("long", [language.code]))
                 self.assertEqual((settings.features.enable_automatic_punctuation, settings.features.enable_word_time_offsets), (True, True))
                 self.assertEqual((settings.explicit_decoding_config.sample_rate_hertz, settings.explicit_decoding_config.audio_channel_count), (16_000, 1))
                 self.assertTrue(api._config.streaming_features.interim_results)
-                self.assertEqual(api._recognizer, "projects/test-project/locations/us-central1/recognizers/_")
+                self.assertEqual(api._recognizer, "projects/test-project/locations/us/recognizers/_")
 
     # Greek streams go to the v1 model that has it, which writes no punctuation
     def test_greek_streams_to_the_v1_model(self) -> None:

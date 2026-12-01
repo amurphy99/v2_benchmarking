@@ -11,8 +11,8 @@ to every LLM call, and whether the biomarker models can score it.
 
 Every language speaks with the same named voice (`TTS_PERSONA`), so the avatar
 sounds like one speaker in all of them. English and German are recognized by one
-model. Greek has no model there that streams with word times, so it uses the
-older API's only Greek model, which writes no punctuation
+model. That model never ends a Greek utterance on its own, so Greek uses the
+older API's Greek model, which writes no punctuation
 (`services/speech/README.md`).
 
 What the avatar says, and the words code listens for, are kept per content
@@ -91,9 +91,9 @@ def _voice(code: str) -> str:
 
 # Every language a chat can run in, by its BCP-47 tag
 CHAT_LANGUAGES = {language.code: language for language in (
-    ChatLanguage(code="en-US", name="English", content="en", stt_api="v2", stt_model="chirp_2", stt_punctuation=True,  tts_voice=_voice("en-US"), sentence_ends=SENTENCE_ENDS, biomarkers=True,  llm_rules=None),
-    ChatLanguage(code="en-GB", name="English", content="en", stt_api="v2", stt_model="chirp_2", stt_punctuation=True,  tts_voice=_voice("en-GB"), sentence_ends=SENTENCE_ENDS, biomarkers=True,  llm_rules=None),
-    ChatLanguage(code="de-DE", name="German",  content="de", stt_api="v2", stt_model="chirp_2", stt_punctuation=True,  tts_voice=_voice("de-DE"), sentence_ends=SENTENCE_ENDS, biomarkers=False, llm_rules=LLM_LANGUAGE_RULES.format(name="German", formal="Sie, never du")),
+    ChatLanguage(code="en-US", name="English", content="en", stt_api="v2", stt_model="long",    stt_punctuation=True,  tts_voice=_voice("en-US"), sentence_ends=SENTENCE_ENDS, biomarkers=True,  llm_rules=None),
+    ChatLanguage(code="en-GB", name="English", content="en", stt_api="v2", stt_model="long",    stt_punctuation=True,  tts_voice=_voice("en-GB"), sentence_ends=SENTENCE_ENDS, biomarkers=True,  llm_rules=None),
+    ChatLanguage(code="de-DE", name="German",  content="de", stt_api="v2", stt_model="long",    stt_punctuation=True,  tts_voice=_voice("de-DE"), sentence_ends=SENTENCE_ENDS, biomarkers=False, llm_rules=LLM_LANGUAGE_RULES.format(name="German", formal="Sie, never du")),
     ChatLanguage(code="el-GR", name="Greek",   content="el", stt_api="v1", stt_model="default", stt_punctuation=False, tts_voice=_voice("el-GR"), sentence_ends=SENTENCE_ENDS + "".join(GREEK_QUESTION_ENDS), biomarkers=False, llm_rules=LLM_LANGUAGE_RULES.format(name="Greek", formal="εσείς, never εσύ") + "\n" + LLM_GREEK_RULES),
 )}
 
