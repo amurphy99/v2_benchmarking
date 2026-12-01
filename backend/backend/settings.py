@@ -163,6 +163,9 @@ ASGI_APPLICATION = 'backend.asgi.application'
 
 
 
+# Tests never call the LLM: the runner refuses every request, and fails the test that made it
+TEST_RUNNER = "chat_app.tests.runner.NoLLMTestRunner"
+
 # --------------------------------------------------------------------------------
 # Channels (for consumers communicating with eachother)
 # --------------------------------------------------------------------------------
