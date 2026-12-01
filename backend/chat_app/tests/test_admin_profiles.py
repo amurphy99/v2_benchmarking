@@ -85,18 +85,20 @@ class AdminProfileSettingsTests(TestCase):
     # A staff change is what the participant's next chat and chat page read
     def test_staff_change_reaches_the_participant(self) -> None:
         self.api.force_authenticate(user=self.staff)
-        response = self.api.patch(self.detail_url, {"save_audio_by_default": True, "run_biomarkers": True, "debug_mode": True, "modelChoice": "talkinghead", "language": "de-DE"}, format="json")
+        response = self.api.patch(self.detail_url, {"save_audio_by_default": True, "run_biomarkers": True, "run_post_chat_analysis": False, "debug_mode": True, "modelChoice": "talkinghead", "language": "de-DE"}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["modelChoice"], "talkinghead")
         self.assertEqual(response.data["language"   ], "de-DE")
         self.assertTrue (response.data["save_audio_by_default"])
+        self.assertFalse(response.data["run_post_chat_analysis"])
         self.assertTrue (response.data["debug_mode"])
 
-        # The next chat starts with its audio set to be saved, its biomarkers running, and marked as a debug session
+        # The next chat saves its audio, runs biomarkers, skips the analysis, and is a debug session
         next_chat = ChatService.get_or_create_active_session(self.patient, source="webapp", chat_type="unguided", condition="", variant="", avatar="", subtitles=None, language="en-US")
-        self.assertTrue(ChatService.get_audio_recording_default(next_chat.id))
-        self.assertTrue(ChatService.get_run_biomarkers         (next_chat.id))
-        self.assertTrue(next_chat.debug_mode)
+        self.assertTrue (ChatService.get_audio_recording_default(next_chat.id))
+        self.assertTrue (ChatService.get_run_biomarkers         (next_chat.id))
+        self.assertFalse(ChatService.get_run_post_chat_analysis (next_chat.id))
+        self.assertTrue (next_chat.debug_mode)
 
         # The participant's own settings (what the chat page loads) show the new avatar
         self.api.force_authenticate(user=self.patient)

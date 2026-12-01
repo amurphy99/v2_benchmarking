@@ -111,20 +111,21 @@ export interface Profile {
 
 // One participant on the admin settings page (`AdminProfileSerializer`)
 export interface AdminProfile {
-    id                    : number;
-    user                  : User;
-    save_audio_by_default : boolean;             // Whether each new chat starts with its audio set to be saved
-    run_biomarkers        : boolean;             // Whether their chats are scored for biomarkers (read as each chat starts)
-    debug_mode            : boolean;             // Their chat page opens in debug mode, and their chats are marked as debug sessions
-    language              : LanguageChoice;      // Language their chats run in, where the chat type has it (US English otherwise)
-    modelChoice           : AvatarModelChoice;   // Avatar their web chat page shows
-    chat_count            : number;              // Chats so far (demo sessions left out)
-    last_chat_at          : string | null;       // Start of the latest of those chats (null before the first)
-    password_from_env     : boolean;             // Startup resets their password from the server's .env (staff can't change it here)
+    id                     : number;
+    user                   : User;
+    save_audio_by_default  : boolean;             // Whether each new chat starts with its audio set to be saved
+    run_biomarkers         : boolean;             // Whether their chats are scored for biomarkers (read as each chat starts)
+    run_post_chat_analysis : boolean;             // Whether the LLM summarizes and rates each chat (read as each chat closes)
+    debug_mode             : boolean;             // Their chat page opens in debug mode, and their chats are marked as debug sessions
+    language               : LanguageChoice;      // Language their chats run in, where the chat type has it (US English otherwise)
+    modelChoice            : AvatarModelChoice;   // Avatar their web chat page shows
+    chat_count             : number;              // Chats so far (demo sessions left out)
+    last_chat_at           : string | null;       // Start of the latest of those chats (null before the first)
+    password_from_env      : boolean;             // Startup resets their password from the server's .env (staff can't change it here)
 }
 
 // Settings staff and caregivers can change for one participant (any of them may be sent alone; a password only by staff)
-export type UpdateAdminProfilePayload = Partial<Pick<AdminProfile, "save_audio_by_default" | "run_biomarkers" | "debug_mode" | "language" | "modelChoice">> & {password?: string};
+export type UpdateAdminProfilePayload = Partial<Pick<AdminProfile, "save_audio_by_default" | "run_biomarkers" | "run_post_chat_analysis" | "debug_mode" | "language" | "modelChoice">> & {password?: string};
 
 // --------------------------------------------------------------------------------
 // Admin Accounts
@@ -267,9 +268,10 @@ export interface ChatSessionSummary {
   notes     : string | null;
   summary   : string | null;
 
-  risk_level    : number;
-  risk_quotes   : string[];
-  risk_reason   : string;
+  // Null until the chat's analysis runs (and always, with the participant's analysis off)
+  risk_level    : number   | null;
+  risk_quotes   : string[] | null;
+  risk_reason   : string   | null;
 
   taskType      : string;
   taskSubtype   : string | null;

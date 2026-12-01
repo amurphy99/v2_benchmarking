@@ -107,6 +107,11 @@ class ChatService:
     def get_run_biomarkers(session_id: int) -> bool:
         return ChatSession.objects.values_list("profile__run_biomarkers", flat=True).get(id=session_id)
 
+    # Load whether the patient's profile has post-chat analysis turned on, for a closing session
+    @staticmethod
+    def get_run_post_chat_analysis(session_id: int) -> bool:
+        return ChatSession.objects.values_list("profile__run_post_chat_analysis", flat=True).get(id=session_id)
+
     # ===============================================================================
     # Close Session
     # ================================================================================
@@ -126,6 +131,12 @@ class ChatService:
         user, session, valid, messages = await database_sync_to_async(ChatService.prepare_session_for_analysis)(user_id, session_id)
         if not valid: return None
         logger.info(f"{RED}[DB] ChatSession {BOLD}{session.id}{UNBOLD}: valid={BOLD}{valid}{UNBOLD}, num messages={BOLD}{len(messages)}{UNBOLD}. {RESET}")
+
+        # With the participant's analysis switched off, no summary, topics, sentiment, or risk are kept
+        if not await database_sync_to_async(ChatService.get_run_post_chat_analysis)(session_id):
+            session = await database_sync_to_async(ChatService.save_session_task_type)(user, session)
+            logger.info(f"{RED}[DB] ChatSession {BOLD}{session_id}{UNBOLD} closed without post-chat analysis for {BOLD}{user.username}{UNBOLD} in {BOLD}{(time.time()-t0):.2f}s{UNBOLD}. {RESET}")
+            return session
 
         # Run a post-chat analysis in the chat's language to fill out the rest of the fields
         language = await database_sync_to_async(ChatService.get_session_language)(session_id)
@@ -194,22 +205,23 @@ class ChatService:
             risk_level=risk_level, risk_quotes=risk_quotes, risk_reason=risk_reason,
         )
 
-        # Set the other fields to update 
-        update_fields = ["image", "taskType", "taskSubtype"]
-
         # Get an AlbumImage for the session
-        album_image = get_image_for_topics(topics)
-        session.image = album_image
+        session.image = get_image_for_topics(topics)
+        session.save(update_fields=["image"])
 
-        # Get the chat type and subtype from the user's profile
+        # Then the chat type and subtype
+        return ChatService.save_session_task_type(user, session)
+
+    # Copy the user's chat type and subtype onto a closing session (analyzed or not)
+    @staticmethod
+    @transaction.atomic
+    def save_session_task_type(user: User, session: ChatSession) -> ChatSession:
         profile = get_profile(user)
         if profile is not None:
             settings = UserSettings.objects.get(profile=profile)
             session.taskType    = settings.taskType
             session.taskSubtype = settings.taskSubtype
-
-        # Save & return the session
-        session.save(update_fields=update_fields)
+        session.save(update_fields=["taskType", "taskSubtype"])
         return session
 
     # Persist metadata for an object that has already reached durable storage

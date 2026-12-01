@@ -43,6 +43,11 @@ English for a chat without a run), and a German or Greek chat has each of the an
 calls name that language. The analysis still writes in English, and quotes the user's words as
 they were said.
 
+The analysis runs only for a participant whose `Profile.run_post_chat_analysis` is on (the
+default; staff switch it on the admin Participants page). With it off, `close_session` makes no
+LLM call and guesses nothing locally either: the session closes with no summary, topics,
+sentiment, emotion, risk, or album picture, and still records its task type.
+
 Both `StructuredAPI._request` and `get_LLM_response` time each call, retries included, under
 its label (`services/step_timing.py`). Inside a reply attempt the call becomes a step of that
 reply's timing (`websocket/services/reply_timing.py`); outside one, nothing is kept.

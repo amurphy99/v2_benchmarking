@@ -60,9 +60,10 @@ class Profile(models.Model):
     locationStatus        = models.CharField(max_length=100, **init_args)
 
     # Configurable fields that change how the system works for users
-    save_audio_by_default = models.BooleanField(default=False)  # Toggle automatic audio saving
-    run_biomarkers        = models.BooleanField(default=False)  # Toggle speech biomarker analysis for chats
-    debug_mode            = models.BooleanField(default=False)  # Toggle the chat page's debug mode (its chats are marked as debug sessions)
+    save_audio_by_default  = models.BooleanField(default=False)  # Toggle automatic audio saving
+    run_biomarkers         = models.BooleanField(default=False)  # Toggle speech biomarker analysis for chats
+    run_post_chat_analysis = models.BooleanField(default=True )  # Toggle the LLM's summary, sentiment, and risk analysis as each chat closes
+    debug_mode             = models.BooleanField(default=False)  # Toggle the chat page's debug mode (its chats are marked as debug sessions)
     language = models.CharField(max_length=16, choices=LANGUAGE_CHOICES, default="en-US")  # Language their chats are recognized, answered, and spoken in (read as each chat connects)
 
 

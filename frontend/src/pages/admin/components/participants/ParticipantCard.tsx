@@ -44,6 +44,7 @@ export function ParticipantCard({participant}: {
     // On/off settings shown as pills
     const recordOn     = participant.save_audio_by_default;
     const biomarkersOn = participant.run_biomarkers;
+    const analysisOn   = participant.run_post_chat_analysis;
     const debugOn      = participant.debug_mode;
 
     // --------------------------------------------------------------------------------
@@ -57,12 +58,13 @@ export function ParticipantCard({participant}: {
     // Something differs from what is saved
     const saved   = savedSettings(participant);
     const changed =
-        (draft.save_audio_by_default !== saved.save_audio_by_default) ||
-        (draft.run_biomarkers        !== saved.run_biomarkers)        ||
-        (draft.debug_mode            !== saved.debug_mode)            ||
-        (draft.language              !== saved.language)              ||
-        (draft.modelChoice           !== saved.modelChoice)           ||
-        (password                    !== "");
+        (draft.save_audio_by_default  !== saved.save_audio_by_default)  ||
+        (draft.run_biomarkers         !== saved.run_biomarkers)         ||
+        (draft.run_post_chat_analysis !== saved.run_post_chat_analysis) ||
+        (draft.debug_mode             !== saved.debug_mode)             ||
+        (draft.language               !== saved.language)               ||
+        (draft.modelChoice            !== saved.modelChoice)            ||
+        (password                     !== "");
 
     // Start a fresh draft from the saved values
     const startEditing = (): void => {
@@ -107,11 +109,12 @@ export function ParticipantCard({participant}: {
 
                     {/* Current settings */}
                     <div className="flex gap-2 flex-wrap">
-                        <Pill label="Avatar"     value={getAvatarEntry(participant.modelChoice).label} />
-                        <Pill label="Language"   value={languageLabel(participant.language)} />
-                        <Pill label="Recording"  value={recordOn     ? "On" : "Off"} variant={recordOn     ? "accent" : "offline"} dot />
-                        <Pill label="Biomarkers" value={biomarkersOn ? "On" : "Off"} variant={biomarkersOn ? "accent" : "offline"} dot />
-                        <Pill label="Debug mode" value={debugOn      ? "On" : "Off"} variant={debugOn      ? "accent" : "offline"} dot />
+                        <Pill label="Avatar"             value={getAvatarEntry(participant.modelChoice).label} />
+                        <Pill label="Language"           value={languageLabel(participant.language)} />
+                        <Pill label="Recording"          value={recordOn     ? "On" : "Off"} variant={recordOn     ? "accent" : "offline"} dot />
+                        <Pill label="Biomarkers"         value={biomarkersOn ? "On" : "Off"} variant={biomarkersOn ? "accent" : "offline"} dot />
+                        <Pill label="Post-chat analysis" value={analysisOn   ? "On" : "Off"} variant={analysisOn   ? "accent" : "offline"} dot />
+                        <Pill label="Debug mode"         value={debugOn      ? "On" : "Off"} variant={debugOn      ? "accent" : "offline"} dot />
                     </div>
                 </>
             )}
@@ -123,11 +126,12 @@ export function ParticipantCard({participant}: {
 // The participant's saved settings, in the shape the draft uses
 function savedSettings(participant: AdminProfile): ParticipantDraft {
     return {
-        save_audio_by_default : participant.save_audio_by_default,
-        run_biomarkers        : participant.run_biomarkers,
-        debug_mode            : participant.debug_mode,
-        language              : participant.language,
-        modelChoice           : participant.modelChoice,
+        save_audio_by_default  : participant.save_audio_by_default,
+        run_biomarkers         : participant.run_biomarkers,
+        run_post_chat_analysis : participant.run_post_chat_analysis,
+        debug_mode             : participant.debug_mode,
+        language               : participant.language,
+        modelChoice            : participant.modelChoice,
     };
 }
 

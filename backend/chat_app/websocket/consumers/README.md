@@ -461,7 +461,8 @@ whole callback task remains background work relative to response delivery.
 4. Cancel and await connection-owned response coordinator tasks.
 5. Flush any staged user text that never received a response.
 6. Finalize or discard the temporary user-only WAV according to the recording toggle.
-7. Attach `SessionAudio` metadata, mark the session inactive, then schedule slower analysis.
+7. Attach `SessionAudio` metadata, mark the session inactive, then schedule slower analysis
+   (skipped when the participant's `Profile.run_post_chat_analysis` is off).
 8. Leave every Channels group.
 9. Clear model/session references and reset per-session response state.
 

@@ -16,16 +16,17 @@ import      { getAvatarEntry, hasAvatarEntry                  } from "@/pages/co
 import      { AdminSwitch                                     } from "../ui/AdminSwitch";
 
 // The settings a participant card edits, as the backend names them
-export type ParticipantDraft = Pick<AdminProfile, "save_audio_by_default" | "run_biomarkers" | "debug_mode" | "language" | "modelChoice">;
+export type ParticipantDraft = Pick<AdminProfile, "save_audio_by_default" | "run_biomarkers" | "run_post_chat_analysis" | "debug_mode" | "language" | "modelChoice">;
 
 // One yes/no setting: the draft field its switch changes, and the text beside the switch
-type ParticipantSwitch = {key: "save_audio_by_default" | "run_biomarkers" | "debug_mode"; label: string; hint: string};
+type ParticipantSwitch = {key: "save_audio_by_default" | "run_biomarkers" | "run_post_chat_analysis" | "debug_mode"; label: string; hint: string};
 
 // Yes/no settings, in the order the card shows them
 const PARTICIPANT_SWITCHES: ParticipantSwitch[] = [
-    {key: "save_audio_by_default", label: "Save chat audio automatically", hint: "Each new chat starts with this. You can still change it during a live chat."},
-    {key: "run_biomarkers",        label: "Run biomarker analysis",        hint: "Scores their speech for biomarkers during each chat. Applies to chats that start after you save."},
-    {key: "debug_mode",            label: "Debug mode",                    hint: "Their chat page shows the debug panel and live timing, and their chats are marked as debug sessions. Applies to chats that start after you save."},
+    {key: "save_audio_by_default",  label: "Save chat audio automatically", hint: "Each new chat starts with this. You can still change it during a live chat."},
+    {key: "run_biomarkers",         label: "Run biomarker analysis",        hint: "Scores their speech for biomarkers during each chat. Applies to chats that start after you save."},
+    {key: "run_post_chat_analysis", label: "Run post-chat analysis",        hint: "After each chat, the LLM writes a summary and notes its topics, sentiment, and risk level. Applies to chats that end after you save."},
+    {key: "debug_mode",             label: "Debug mode",                    hint: "Their chat page shows the debug panel and live timing, and their chats are marked as debug sessions. Applies to chats that start after you save."},
 ];
 
 // Avatars that can be picked (reserved choices stay hidden until their avatar is built)
@@ -81,7 +82,7 @@ export function ParticipantSettingsFields({draft, disabled, onChange}: {
                 >
                     {LANGUAGE_CHOICES.map((choice: LanguageChoice) => <option key={choice} value={choice}>{languageLabel(choice)}</option>)}
                 </select>
-                <div className="text-xs text-admin-subtext mt-1">Saved for their speech recognition, responses, and voice. Chats are still in English for now.</div>
+                <div className="text-xs text-admin-subtext mt-1">Their chats run in it where the chat type has it, and in US English otherwise.</div>
             </div>
 
             {/* Avatar on their web chat page */}

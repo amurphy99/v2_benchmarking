@@ -1,12 +1,14 @@
 """
-The post-chat analysis is told the language its chat ran in.
+The post-chat analysis: the language it is told, and the switch that skips it.
 --------------------------------------------------------------------------------
 `backend.chat_app.tests.test_post_chat_analysis`
 
 The analysis writes in English for every chat. These tests check that a German
 or Greek chat has each call's instructions name its language, that an English
-chat's calls are left exactly as their prompts build them, and which language a
-closing session's analysis is given. The LLM client is a stand-in throughout.
+chat's calls are left exactly as their prompts build them, which language a
+closing session's analysis is given, and that a participant whose analysis is
+switched off has their chats close with none. The LLM client is a stand-in
+throughout.
 
 """
 from types         import SimpleNamespace
@@ -18,7 +20,7 @@ from django.contrib.auth import get_user_model
 from django.test         import TransactionTestCase
 
 # From this project
-from chat_app.models                                               import Account, ChatMessage, ChatRun, ChatSession, Profile
+from chat_app.models                                               import Account, ChatMessage, ChatRun, ChatSession, Profile, UserSettings
 from chat_app.services.db_services                                 import ChatService
 from chat_app.services.llm.non_chat                                import post_chat_analysis as analysis
 from chat_app.services.llm.non_chat.response_models.chat_risks     import build_risk_assessment_messages
@@ -113,3 +115,29 @@ class SessionLanguageTests(TransactionTestCase):
         messages, language = analysis_call.await_args.args
         self.assertEqual([message.content for message in messages], ["Guten Tag."])
         self.assertIs(language, GERMAN)
+
+
+# ================================================================================
+# Switching the Analysis Off
+# ================================================================================
+class AnalysisSwitchTests(TransactionTestCase):
+    # A participant whose analysis is switched off, partway through a chat
+    def setUp(self) -> None:
+        self.user    = get_user_model().objects.create_user(username="analysis_off")
+        self.profile = Profile.objects.create(account=Account.objects.create(user=self.user, role="patient"), run_post_chat_analysis=False)
+        UserSettings.objects.create(profile=self.profile, taskType="chattopic", taskSubtype="travel")
+        self.session = ChatSession.objects.create(profile=self.profile, chat_type="speech_elicitation", is_active=True)
+        ChatMessage.objects.create(session=self.session, role="user", content="Guten Tag.")
+
+    # It closes with no analysis or guessed stand-ins, and still records its task type
+    def test_the_chat_closes_without_any_analysis(self) -> None:
+        analysis_call = AsyncMock()
+        with patch("chat_app.services.db_services.post_chat_analysis", new=analysis_call):
+            asyncio.run(ChatService.close_session(self.user.id, self.session.id))
+        analysis_call.assert_not_awaited()
+
+        # No summary, topics, emotion, risk, or picture (no local topic or emotion guesses either)
+        session = ChatSession.objects.get(id=self.session.id)
+        self.assertFalse(session.is_active)
+        self.assertEqual((session.summary, session.topics, session.emotion, session.risk_level, session.image), (None, None, "N/A", None, None))
+        self.assertEqual((session.taskType, session.taskSubtype), ("chattopic", "travel"))

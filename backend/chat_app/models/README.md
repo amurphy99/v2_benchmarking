@@ -84,7 +84,8 @@ Activity
   ran (`chat_type`), when (`date`, `end_ts`, and the computed `start_ts` and `duration`),
   whether it is still running (`is_active`), whether it started in debug mode (`debug_mode`),
   and the post-chat analysis that `ChatService.close_session` fills in when it ends
-  (`summary`, `topics`, `sentiment`, `emotion`, and the `risk_*` fields).
+  (`summary`, `topics`, `sentiment`, `emotion`, and the `risk_*` fields). Those stay empty
+  when the participant's `Profile.run_post_chat_analysis` is off.
 * **What a chat records** (messages and their words, biomarker scores, the recording) are
   separate tables, so a page can show a chat's summary without loading its transcript.
 * **How a task chat was run** is on its `ChatRun`, which only task chats have.

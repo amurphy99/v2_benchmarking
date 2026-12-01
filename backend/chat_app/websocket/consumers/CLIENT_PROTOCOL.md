@@ -334,12 +334,12 @@ current value from `state` (section 3.6) and send the opposite:
 ```
 
 Closes the socket with code `1000` and runs the full session teardown (flush staged text,
-finalize/discard the recording, close the `ChatSession` row, run post-chat analysis). There
-is no body. A task chat type first sends its `task_reveal` (`HARNESS_PROTOCOL.md` §14);
-otherwise there is no response -- the socket simply closes. A client that wants the reveal
-waits for the backend's close instead of closing the socket itself. Simply dropping the TCP
-connection also works and runs the same teardown (with no reveal), but sending `end_chat` is
-cleaner.
+finalize/discard the recording, close the `ChatSession` row, run post-chat analysis when the
+participant's switch for it is on). There is no body. A task chat type first sends its
+`task_reveal` (`HARNESS_PROTOCOL.md` §14); otherwise there is no response -- the socket
+simply closes. A client that wants the reveal waits for the backend's close instead of
+closing the socket itself. Simply dropping the TCP connection also works and runs the same
+teardown (with no reveal), but sending `end_chat` is cleaner.
 
 ### 2.5 `tts_playback` (optional)
 
