@@ -7,6 +7,11 @@ Shown beside the avatar in the cooperative planning task, from the backend's
 their constraints are at the top (only they know them). Below, each item's line
 is written in, in handwriting, the moment both sides agree on a choice.
 
+Every word on the card comes from the frame, in the chat's language, and the
+card is marked with that language (`lang`), so a browser capitalizes the small
+headings by its rules (Greek capitals drop their accents) and a screen reader
+reads it in the right voice.
+
 */
 import type { ReactElement      } from "react";
 import      { BsCheckCircleFill } from "react-icons/bs";
@@ -23,14 +28,14 @@ export default function PlanningCardPanel({card}: {
     card : PlanningCard;  // The latest card from the backend
 }): ReactElement {
     return (
-        <div className="rounded-2xl border border-chat-border! bg-chat-panel shadow-sm p-6">
+        <div lang={card.language} className="rounded-2xl border border-chat-border! bg-chat-panel shadow-sm p-6">
             {/* Heading */}
-            <div className="text-xs font-semibold uppercase tracking-widest text-chat-subtext">Your card</div>
+            <div className="text-xs font-semibold uppercase tracking-widest text-chat-subtext">{card.labels.card}</div>
             <h2 className="mt-1 text-2xl font-semibold text-chat-text">{card.title}</h2>
             <p className="mt-3! mb-0 text-lg leading-snug text-chat-text">{card.brief}</p>
 
             {/* The participant's own constraints */}
-            <div className="mt-5! text-sm font-semibold text-chat-subtext">Only you know these:</div>
+            <div className="mt-5! text-sm font-semibold text-chat-subtext">{card.labels.constraints}</div>
             <ul className="mt-2 space-y-2">
                 {card.constraints.map((constraint: string) => (
                     <li key={constraint} className="flex gap-3! text-lg leading-snug text-chat-text">
@@ -56,7 +61,7 @@ export default function PlanningCardPanel({card}: {
             {/* The approved plan */}
             {card.complete ? (
                 <div className="mt-6 flex items-center gap-2 rounded-xl bg-chat-accentSoft px-4! py-3! text-lg font-semibold text-chat-accent">
-                    <BsCheckCircleFill aria-hidden="true" /> Plan complete
+                    <BsCheckCircleFill aria-hidden="true" /> {card.labels.complete}
                 </div>
             ) : null}
         </div>

@@ -1,5 +1,5 @@
 {
-    "description"    : "German translation of day_trip.json: planning a day trip when neither side can drive.",
+    "description"    : "German translation of day_trip.json: planning a day trip when neither side can drive. The participant's brief and constraints are a co-researcher's translation.",
     "title"          : "Einen Tagesausflug planen",
     "event"          : "einen Tagesausflug",
     "opening_line"   : "Hallo! Ich freue mich sehr, dass wir diesen Tagesausflug zusammen planen. Wir müssen ein Ziel aussuchen, wie wir dorthin kommen und was wir zu Mittag essen. Haben Sie schon Ideen?",
@@ -12,11 +12,11 @@
         {"id": "lunch",       "label": "Mittagessen", "also_called": ["mittag", "mittagspause"]}
     ],
     "participant": {
-        "brief": "Sie sind mit Ihrem Gegenüber befreundet und möchten zusammen einen Tagesausflug machen. Planen Sie den Tag.",
+        "brief": "Ihr beiden möchtet gemeinsam einen Tagesausflug machen. Plant den Tag.",
         "constraints": [
-            {"id": "short_walks", "text": "Sie können nur wenige Minuten am Stück gehen."},
-            {"id": "no_car",      "text": "Sie haben kein Auto."},
-            {"id": "home_early",  "text": "Sie müssen um 16 Uhr wieder zu Hause sein."}
+            {"id": "short_walks", "text": "Du kannst jeweils nur ein paar Minuten am Stück gehen."},
+            {"id": "no_car",      "text": "Du hast kein Auto."},
+            {"id": "home_early",  "text": "Du musst bis 16 Uhr zu Hause sein."}
         ]
     },
     "avatar": {

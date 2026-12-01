@@ -45,6 +45,9 @@ ENGLISH  = CHAT_LANGUAGES["en-US"]
 SCENARIO = PLANNING_SCENARIOS["en"]["dinner_party"]
 MODELS   = models_for_scenario(SCENARIO.item_ids, SCENARIO.avatar_constraint_ids)
 
+# A chat language for each content language the scenarios are translated into
+LANGUAGE_FOR = {"en": ENGLISH, "de": CHAT_LANGUAGES["de-DE"], "el": CHAT_LANGUAGES["el-GR"]}
+
 # Where the harness module looks its collaborators up (patched there)
 HARNESS = "chat_app.websocket.harnesses.cooperative_planning.harness"
 
@@ -379,11 +382,23 @@ class PromptTests(unittest.TestCase):
         for content, scenarios in PLANNING_SCENARIOS.items():
             for variant, scenario in scenarios.items():
                 with self.subTest(content=content, variant=variant):
-                    card = card_frame(scenario, initial_state(scenario))["data"]
+                    card = card_frame(scenario, initial_state(scenario), LANGUAGE_FOR[content])["data"]
                     self.assertEqual(card["brief"], scenario.participant.brief)
                     self.assertNotIn(scenario.avatar.brief, json.dumps(card, ensure_ascii=False))
                 for constraint in scenario.avatar.constraints: self.assertNotIn(constraint.text, json.dumps(card))
                 for line in card["items"]: self.assertEqual(set(line), {"id", "label", "value"})
+
+    # The card's own words come in the chat's language, with its tag for the client to mark the card
+    def test_the_cards_own_words_come_in_the_chats_language(self) -> None:
+        cards = {
+            code: card_frame(PLANNING_SCENARIOS[language.content]["dinner_party"], initial_state(SCENARIO), language)["data"]
+            for code, language in CHAT_LANGUAGES.items()
+        }
+        self.assertEqual({code: card["language"] for code, card in cards.items()}, {code: code for code in CHAT_LANGUAGES})
+        self.assertEqual(cards["en-US"]["labels"], {"card": "Your card", "constraints": "Only you know these:", "complete": "Plan complete"})
+        self.assertEqual(cards["en-GB"]["labels"], cards["en-US"]["labels"])
+        self.assertEqual((cards["de-DE"]["labels"]["card"], cards["de-DE"]["labels"]["constraints"]), ("Deine Karte", "Nur du weißt Folgendes:"))
+        self.assertEqual((cards["el-GR"]["labels"]["card"], cards["el-GR"]["labels"]["constraints"]), ("Η κάρτα σου", "Μόνο εσύ ξέρεις τα εξής:"))
 
     # The instructions settle a yes at once, say a user's idea works for the avatar too, and read a slip
     # against the ideas on the table

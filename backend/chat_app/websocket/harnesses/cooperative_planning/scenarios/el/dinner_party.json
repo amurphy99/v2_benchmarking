@@ -1,6 +1,6 @@
 {
-    "description"    : "Greek translation of dinner_party.json: planning a dinner party menu with three courses.",
-    "title"          : "Σχεδιάστε ένα δείπνο με καλεσμένους",
+    "description"    : "Greek translation of dinner_party.json: planning a dinner party menu with three courses. The participant's card (title, brief, and constraints) is a co-researcher's translation.",
+    "title"          : "Οργανώστε ένα dinner party",
     "event"          : "ένα δείπνο με καλεσμένους",
     "opening_line"   : "Γεια σας! Χαίρομαι πολύ που οργανώνουμε μαζί αυτό το δείπνο. Πρέπει να διαλέξουμε ένα ορεκτικό, ένα κυρίως πιάτο και ένα επιδόρπιο. Έχετε κάποια ιδέα;",
     "intro"          : "Σήμερα θα σχεδιάσουμε μαζί ένα δείπνο με καλεσμένους.",
@@ -12,11 +12,11 @@
         {"id": "dessert", "label": "Επιδόρπιο",    "also_called": ["γλυκό", "επιδορπίου", "γλυκού"]}
     ],
     "participant": {
-        "brief": "Εσείς και ένα φιλικό σας πρόσωπο κάνετε μαζί ένα τραπέζι με καλεσμένους. Σχεδιάστε μαζί το μενού.",
+        "brief": "Εσείς οι δύο φιλοξενείτε ένα dinner party. Σχεδιάστε μαζί το μενού.",
         "constraints": [
-            {"id": "no_fish",    "text": "Δεν μπορείτε να μαγειρέψετε ψάρι."},
+            {"id": "no_fish",    "text": "Δεν μπορείς να μαγειρέψεις ψάρι."},
             {"id": "vegetarian", "text": "Ένας από τους καλεσμένους είναι χορτοφάγος."},
-            {"id": "budget",     "text": "Τα χρήματα που διαθέτετε είναι περιορισμένα."}
+            {"id": "budget",     "text": "Ο προϋπολογισμός σου είναι περιορισμένος."}
         ]
     },
     "avatar": {

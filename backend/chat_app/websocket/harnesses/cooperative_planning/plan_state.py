@@ -25,9 +25,10 @@ their message, and a user's own "let's do X" is often noted as their yes.
 
 The participant's card shows their own brief and constraints, and the agreed
 choices. It goes out as a `task_card` frame (`HARNESS_PROTOCOL.md` §13) whenever
-a saved reply changes it. Once the chat ends, their client is shown the avatar's
-side too: its brief and constraints, marking the ones it mentioned
-(`task_reveal`, §14).
+a saved reply changes it, with the card's own few words ("Your card") in the
+chat's language (`PLANNING_CARD_LABELS`). Once the chat ends, their client is
+shown the avatar's side too: its brief and constraints, marking the ones it
+mentioned (`task_reveal`, §14).
 
 """
 from __future__  import annotations
@@ -37,6 +38,7 @@ from typing      import Literal, Sequence, TYPE_CHECKING
 if TYPE_CHECKING:
     from ...consumers.consumers import ChatConsumer
     from  ..features.intro.flow import IntroState
+    from  ..languages           import ChatLanguage
     from   .response_models     import Change
     from   .scenarios           import Scenario
 
@@ -45,6 +47,13 @@ Side = Literal["user", "avatar"]
 
 # Where the planning is: items still open, the avatar's read-back waiting for a yes, or the plan approved
 Stage = Literal["planning", "final_check", "approved"]
+
+# The card's own words by content language: over its title, over the constraints, and once approved
+PLANNING_CARD_LABELS = {
+    "en" : {"card": "Your card",   "constraints": "Only you know these:",     "complete": "Plan complete"},
+    "de" : {"card": "Deine Karte", "constraints": "Nur du weißt Folgendes:",  "complete": "Plan abgeschlossen"},
+    "el" : {"card": "Η κάρτα σου", "constraints": "Μόνο εσύ ξέρεις τα εξής:", "complete": "Το σχέδιο ολοκληρώθηκε"},
+}
 
 
 # --------------------------------------------------------------------------------
@@ -222,10 +231,12 @@ def _first_by(put_forward: tuple[Suggestion, ...], choice: str) -> Side | None:
 # ================================================================================
 # What the Participant Sees
 # ================================================================================
-# The card as the `task_card` frame carries it: the participant's brief and constraints, then each item's line
-def card_frame(scenario: Scenario, state: PlanningState) -> dict[str, object]:
+# The card as the `task_card` frame carries it, with its own words in the chat's language
+def card_frame(scenario: Scenario, state: PlanningState, language: ChatLanguage) -> dict[str, object]:
     return {"type": "task_card", "data": {
         "kind"        : "cooperative_planning",
+        "language"    : language.code,
+        "labels"      : PLANNING_CARD_LABELS[language.content],
         "title"       : scenario.title,
         "brief"       : scenario.participant.brief,
         "constraints" : [constraint.text for constraint in scenario.participant.constraints],
@@ -238,8 +249,13 @@ def _card_line(item_id: str, label: str, item: ItemState) -> dict[str, object]:
     return {"id": item_id, "label": label, "value": item.agreed}
 
 # Send the participant's card to the primary client
-async def send_task_card(consumer: ChatConsumer, scenario: Scenario, state: PlanningState) -> None:
-    await consumer.send_json(card_frame(scenario, state))
+async def send_task_card(
+    consumer : ChatConsumer,   # The participant's connection
+    scenario : Scenario,       # The scenario, in the chat's language
+    state    : PlanningState,  # The plan the card shows
+    language : ChatLanguage,   # The chat's language, for the card's own words
+) -> None:
+    await consumer.send_json(card_frame(scenario, state, language))
 
 # The avatar's side, shown to the participant once the chat ends: its brief, and each constraint with whether it mentioned it
 def planning_reveal(scenario: Scenario, state: PlanningState) -> dict[str, object]:

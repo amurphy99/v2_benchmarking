@@ -1,6 +1,6 @@
 {
-    "description"    : "German translation of dinner_party.json: planning a dinner party menu with three courses.",
-    "title"          : "Ein Abendessen mit Gästen planen",
+    "description"    : "German translation of dinner_party.json: planning a dinner party menu with three courses. The participant's card (title, brief, and constraints) is a co-researcher's translation.",
+    "title"          : "Plant ein Dinner",
     "event"          : "ein Abendessen mit Gästen",
     "opening_line"   : "Hallo! Ich freue mich sehr, dass wir dieses Abendessen zusammen planen. Wir müssen eine Vorspeise, ein Hauptgericht und einen Nachtisch aussuchen. Haben Sie schon Ideen?",
     "intro"          : "Heute planen wir zusammen ein Abendessen mit Gästen.",
@@ -12,11 +12,11 @@
         {"id": "dessert", "label": "Nachtisch",    "also_called": ["dessert", "nachspeise", "süßspeise"]}
     ],
     "participant": {
-        "brief": "Sie sind mit Ihrem Gegenüber befreundet, und Sie beide geben zusammen ein Abendessen für Gäste. Planen Sie gemeinsam das Menü.",
+        "brief": "Ihr beide seid Gastgeber eines Dinners. Plant gemeinsam das Menü.",
         "constraints": [
-            {"id": "no_fish",    "text": "Sie können keinen Fisch zubereiten."},
-            {"id": "vegetarian", "text": "Einer der Gäste isst vegetarisch."},
-            {"id": "budget",     "text": "Ihr Budget ist begrenzt."}
+            {"id": "no_fish",    "text": "Du kannst keinen Fisch zubereiten."},
+            {"id": "vegetarian", "text": "Einer der Gäste ist Vegetarier."},
+            {"id": "budget",     "text": "Dein Budget ist begrenzt."}
         ]
     },
     "avatar": {

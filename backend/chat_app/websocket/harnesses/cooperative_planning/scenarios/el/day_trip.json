@@ -1,5 +1,5 @@
 {
-    "description"    : "Greek translation of day_trip.json: planning a day trip when neither side can drive.",
+    "description"    : "Greek translation of day_trip.json: planning a day trip when neither side can drive. The participant's brief and constraints are a co-researcher's translation.",
     "title"          : "Σχεδιάστε μια ημερήσια εκδρομή",
     "event"          : "μια ημερήσια εκδρομή",
     "opening_line"   : "Γεια σας! Χαίρομαι πολύ που σχεδιάζουμε μαζί αυτή την εκδρομή. Πρέπει να διαλέξουμε έναν προορισμό, πώς θα πάμε εκεί και τι θα φάμε για μεσημεριανό. Έχετε κάποια ιδέα;",
@@ -12,11 +12,11 @@
         {"id": "lunch",       "label": "Μεσημεριανό", "also_called": ["μεσημεριανού", "μεσημεριανό φαγητό", "γεύμα"]}
     ],
     "participant": {
-        "brief": "Εσείς και ένα φιλικό σας πρόσωπο θέλετε να πάτε μαζί μια ημερήσια εκδρομή. Σχεδιάστε την ημέρα.",
+        "brief": "Εσείς οι δύο θέλετε να κάνετε μαζί μια ημερήσια εκδρομή. Σχεδιάστε τη μέρα.",
         "constraints": [
-            {"id": "short_walks", "text": "Δεν μπορείτε να περπατήσετε πάνω από λίγα λεπτά συνεχόμενα."},
-            {"id": "no_car",      "text": "Δεν έχετε αυτοκίνητο."},
-            {"id": "home_early",  "text": "Πρέπει να έχετε γυρίσει σπίτι μέχρι τις 4 το απόγευμα."}
+            {"id": "short_walks", "text": "Δεν μπορείς να περπατήσεις περισσότερο από λίγα λεπτά κάθε φορά."},
+            {"id": "no_car",      "text": "Δεν έχεις αυτοκίνητο."},
+            {"id": "home_early",  "text": "Πρέπει να είσαι σπίτι μέχρι τις 4."}
         ]
     },
     "avatar": {

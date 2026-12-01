@@ -221,14 +221,15 @@ content is kept per *content language* (`ChatLanguage.content`: `en`, `de`, or `
 |---|---|
 | A line the avatar says from code (a fallback line, the intro's lines, the read-back, a listening sound) | A dict beside the code that says it, keyed by content language (`MSG_SAY_AGAIN["de"]`) |
 | A word list code reads the user's speech with (listening words, the Map Task's question, movement, and direction words) | The same, as patterns or phrases per content language |
+| The planning card's own words ("Your card") | `PLANNING_CARD_LABELS` in `cooperative_planning/plan_state.py`, sent with the card (`task_card`), so the chat page holds no translations of its own |
 | A planning scenario | A whole translated copy, `cooperative_planning/scenarios/<de\|el>/<variant>.json` |
 | A map | Its landmarks' names only, `map_task/maps/<de\|el>/<variant>.json` (the Map Task README has the format) |
 | A speech elicitation topic | Its opening per content language in `topics.py` (the angles stay English: only the prompt reads them) |
 
 Every translated file is loaded and checked as the backend starts, like the English ones: a
-scenario's ids, and a map's landmark ids, must match its English file exactly. German and
-Greek content addresses the user formally, and names of people and places are ones a speaker
-of that language would say.
+scenario's ids, and a map's landmark ids, must match its English file exactly. The German and
+Greek lines the avatar says address the user formally, and names of people and places are ones
+a speaker of that language would say.
 
 Code compares the user's words with a word list through `languages.matching_text`, which
 drops case and the accents on Greek letters (Greek writes a word with one accent, two, or
@@ -242,8 +243,14 @@ dict and file above an entry for its content language, and add its tag to the ch
 `LANGUAGES`. `tests/test_chat_languages.py` fails for any table or file that is missing one.
 
 NOTE: The German and Greek translations were written alongside the code, not by a native
-      speaker. Have one review them (the fixed lines, the task files, and a sample of LLM
-      replies) before a study uses them.
+      speaker, except the participant's cards of three planning scenarios (`dinner_party`,
+      `day_trip`, `birthday_party`) and the card's two headings, which a co-researcher
+      translated. Have a native speaker review the rest (the fixed lines, the task files,
+      and a sample of LLM replies) before a study uses them.
+
+TODO: Those co-researcher cards address the participant informally (du, εσύ), while the
+      avatar's own lines, the LLM's replies, and the other cards are formal (Sie, εσείς).
+      Settle on one.
 
 <br>
 

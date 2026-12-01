@@ -620,13 +620,16 @@ replaces the last one completely. `kind` says which chat type's card it is, and 
 `data` depends on it. A client that can't show a kind ignores it.
 
 **`cooperative_planning`:** the participant's brief and private constraints, then one line per
-item to agree on.
+item to agree on. Every text on it is in the chat's language, the card's own few words
+(`labels`) included, so a client shows them as sent.
 
 ```json
 {"type": "task_card", "data": {
   "kind": "cooperative_planning",
+  "language": "en-US",
+  "labels": {"card": "Your card", "constraints": "Only you know these:", "complete": "Plan complete"},
   "title": "Plan a dinner party",
-  "brief": "You and your friend are hosting a dinner party. Plan the menu together.",
+  "brief": "You two are hosting a dinner party. Plan the menu together.",
   "constraints": ["You can't cook fish.", "One of the guests is vegetarian.", "Your budget is limited."],
   "items": [
     {"id": "starter", "label": "Starter",     "value": "breadsticks"},
@@ -639,6 +642,10 @@ item to agree on.
 
 | Field | Type | Meaning |
 |---|---|---|
+| `language` | string | The chat's language as a BCP-47 tag (`de-DE`), for marking the card's text (a browser's `lang`) |
+| `labels.card` | string | The line over the title ("Your card") |
+| `labels.constraints` | string | The line over the participant's constraints ("Only you know these:") |
+| `labels.complete` | string | The line shown once `complete` is true ("Plan complete") |
 | `title` | string | The card's heading |
 | `brief` | string | Who the participant is and the situation, worded to them (the avatar never sees this) |
 | `constraints` | array of strings | The participant's own constraints, in order (the avatar never sees these) |

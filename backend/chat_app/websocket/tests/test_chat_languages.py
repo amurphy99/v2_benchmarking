@@ -31,7 +31,7 @@ from pydantic import BaseModel, ValidationError
 from chat_app.models                                                   import Account, ChatRun, ChatSession, Profile, UserSettings
 from chat_app.services.db_services                                     import ChatService
 from chat_app.services.llm.structured_api                              import StructuredAPI
-from chat_app.websocket.harnesses.cooperative_planning                 import behaviors as planning_behaviors, harness as planning_harness, prompts as planning_prompts
+from chat_app.websocket.harnesses.cooperative_planning                 import behaviors as planning_behaviors, harness as planning_harness, plan_state as planning_state, prompts as planning_prompts
 from chat_app.websocket.harnesses.cooperative_planning.response_models import ClarifyingQuestion
 from chat_app.websocket.harnesses.features.intro                       import prompts as intro_prompts
 from chat_app.websocket.harnesses.features.overlap.config              import OVERLAP_LISTENING_PHRASES
@@ -207,6 +207,7 @@ class TranslatedContentTests(unittest.TestCase):
         "planning recap joins"      : planning_prompts.PLANNING_RECAP_JOINS,
         "planning intro rules"      : planning_prompts.PLANNING_INTRO_RULES,
         "planning sounds"           : planning_behaviors.PLANNING_SOUNDS,
+        "planning card labels"      : planning_state.PLANNING_CARD_LABELS,
         "map maps"                  : map_harness.MAP_TASK_MAPS,
         "map say again"             : map_harness.MSG_SAY_AGAIN,
         "map sounds"                : map_behaviors.MAP_TASK_SOUNDS,

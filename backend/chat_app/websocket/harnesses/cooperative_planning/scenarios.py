@@ -39,10 +39,17 @@ others of its kind.
 
 The files in `scenarios/` are the English ones. A translation is a whole copy of
 its scenario in `scenarios/<content language>/<variant>.json` (`de/`, `el/`),
-with every text translated, the user addressed formally, and the same item and
-constraint ids in the same order. Its `also_called` lists the forms of each
-item's name a speaker of that language might say. Names of people and places in
-a scenario are ones a speaker of the language would say.
+with every text translated, and the same item and constraint ids in the same
+order. Its `also_called` lists the forms of each item's name a speaker of that
+language might say. Names of people and places in a scenario are ones a speaker
+of the language would say. A file's `description` says which of its texts a
+co-researcher translated.
+
+TODO: The avatar's own lines address the user formally (Sie, εσείς), and so do
+      most participant cards. The three cards a co-researcher translated
+      (`dinner_party`, `day_trip`, `birthday_party`) address the participant
+      informally (du, εσύ), as do the card's own words in `plan_state.py`.
+      Settle on one.
 
 """
 from __future__ import annotations

@@ -186,7 +186,7 @@ class CooperativePlanningHarness(ChatHarness):
     async def start(self) -> None:
         await send_avatar_setup(self.consumer, setup_for(self.with_cues, await self.backchannels.sounds()))
         if self.with_cues: await send_avatar_plan(self.consumer, start_plan())
-        await send_task_card(self.consumer, self.scenario, self.state)
+        await send_task_card(self.consumer, self.scenario, self.state, self.language)
         self.request_turn()
 
     # --------------------------------------------------------------------------------
@@ -296,7 +296,7 @@ class CooperativePlanningHarness(ChatHarness):
         # The card shows the plan, so the intro's progress alone doesn't send it again
         before = self.state
         super().on_reply_saved(outcome)
-        if replace(self.state, intro=None) != replace(before, intro=None): fire_and_log(send_task_card(self.consumer, self.scenario, self.state), name="cooperative_planning::card")
+        if replace(self.state, intro=None) != replace(before, intro=None): fire_and_log(send_task_card(self.consumer, self.scenario, self.state, self.language), name="cooperative_planning::card")
         if isinstance(outcome, PlanningOutcome) and (outcome.follow_up is not None): self._tracking = fire_and_log(outcome.follow_up(), name="cooperative_planning::tracking")
 
     # Apply the saved exchange's changes once worked out (reply_then_track), then read back or close
@@ -310,7 +310,7 @@ class CooperativePlanningHarness(ChatHarness):
         settled    = _settled(self.state, state)
         await db_s2a(ChatService.save_task_snapshot)(self.consumer.session_id, self.history_view(state))
         self.state = state
-        await send_task_card(self.consumer, self.scenario, state)
+        await send_task_card(self.consumer, self.scenario, state, self.language)
         if self.with_cues and settled: await send_avatar_plan(self.consumer, writing_plan(self.scenario, self.turn_number, settled))
 
         # A turn of the avatar's own: the closing line once approved, or the read-back once finished
@@ -366,7 +366,7 @@ class CooperativePlanningHarness(ChatHarness):
         card_changed = replace(state, intro=None) != replace(self.state, intro=None)
         await db_s2a(ChatService.save_task_snapshot)(self.consumer.session_id, self.history_view(state))
         self.state = state
-        if card_changed: await send_task_card(self.consumer, self.scenario, state)
+        if card_changed: await send_task_card(self.consumer, self.scenario, state, self.language)
 
 
 # The items whose choice went on the card between two plans, in order

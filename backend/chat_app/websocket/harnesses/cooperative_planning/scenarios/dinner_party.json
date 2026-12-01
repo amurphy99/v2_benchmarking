@@ -12,7 +12,7 @@
         {"id": "dessert", "label": "Dessert",     "also_called": ["pudding", "sweet"]}
     ],
     "participant": {
-        "brief": "You and your friend are hosting a dinner party. Plan the menu together.",
+        "brief": "You two are hosting a dinner party. Plan the menu together.",
         "constraints": [
             {"id": "no_fish",    "text": "You can't cook fish."},
             {"id": "vegetarian", "text": "One of the guests is vegetarian."},
