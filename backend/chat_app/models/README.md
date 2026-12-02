@@ -58,13 +58,13 @@ type hints under `TYPE_CHECKING` (`ChatSession.run_or_none` returns a `ChatRun`)
 
 ```text
 User (django.contrib.auth)
- └─ Account                         1:1    role: patient, caregiver, family, physician, or other
-     ├─ Access                      many   as a caregiver: one row per participant this account sees
-     └─ Profile                     1:1    a participant: switches read as each chat connects, and language
+ └─ Account                         1:1    role: patient, caregiver, researcher, family, physician, or other
+     ├─ Access                      many   as a caregiver or researcher: one row per participant this account sees
+     └─ Profile                     1:1    a participant: switches read as each chat connects, language, and whether it is a study account
          ├─ UserSettings            1:1    their avatar (`modelChoice`), task type, what they may see
          ├─ Goal                    1:1    chats per period (`current` and `remaining` are counted live)
          ├─ Reminder                many
-         ├─ Access                  many   the caregivers linked to this participant
+         ├─ Access                  many   the caregivers and researchers linked to this participant
          └─ ChatSession             many   one chat; at most one active per profile
              ├─ ChatRun             1:1    task chats only: the condition, variant, and starting setup (runs/)
              │   └─ TaskSnapshot    1:1    the task's private materials and last committed state
@@ -158,7 +158,13 @@ Activity
   `SessionAudio.started_at` for playback (see `management/README.md` for seeded transcripts).
 * **Look chats up through the caller's access.** For client-supplied ids, use
   `api/mixins.py`'s `accessible_chat_sessions(user)` (staff see every chat, a participant
-  their own, a caregiver their linked participants'), never a bare `.get()`.
+  their own, a caregiver or researcher their linked participants'), never a bare `.get()`.
+* **A study account never reads its own chats.** Participants share a study account's
+  login (`Profile.study_account`, switched by staff and researchers on the admin Accounts
+  page), one after another, so `accessible_chat_sessions` gives that login none of its
+  profile's chats. Anything that returns a profile's chats to its owner must go through
+  that function, or refuse a study account as the data download does
+  (`owns_study_account`).
 * **Startup never changes existing data.** `close_stale_sessions` and `seed_demo` must not
   change or delete existing accounts, chats, or recordings (`management/README.md` §
   Persistence and Reset Rules), and the `backend_db_data` volume is never reset to fix a
@@ -184,6 +190,7 @@ Activity
 
    | Backend | Its copy |
    |---|---|
+   | `Account.ROLE_CHOICES` | `AccountRole` in `frontend/src/api/models.ts` (and `NewAccountRole`, the ones staff can create) |
    | `UserSettings.MODEL_CHOICES` | `AVATAR_MODEL_CHOICES` in `frontend/src/api/models.ts` |
    | `Profile.LANGUAGE_CHOICES` | `LANGUAGE_CHOICES` in `frontend/src/api/models.ts` |
    | `ChatBiomarkerScore.BIOMARKER_CHOICES` | `BiomarkerType` in `frontend/src/api/models.ts`, and `frontend/src/pages/admin/components/biomarkers/biomarkerInfo.ts` |

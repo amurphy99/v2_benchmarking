@@ -85,7 +85,7 @@ class ChatListenerConsumer(AsyncJsonWebsocketConsumer):
             logger.info("[WS] listener connect: invalid session_id=%s user=%s", self.session_id, self.scope["user"])
             await self.close(code=4404); return # custom "not found" code
 
-        # 4) Authorize (staff, the session's owner, and caregivers linked to that participant)
+        # 4) Authorize (the REST chat views' rule: `api/mixins.can_access_chat_session`)
         if not await db_s2a(can_access_chat_session)(self.user, self.session_id):
             logger.info(f"{lu.CL_MAIN} {self.user} not authorized (stage 2) {lu.RESET}")
             await self.close(code=4003); return

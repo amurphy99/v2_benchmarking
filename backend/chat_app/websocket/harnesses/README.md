@@ -688,7 +688,7 @@ task on screen and fill in what they couldn't see (`consumers/HARNESS_PROTOCOL.m
 | `speech_elicitation` | Every thread: the question that opened it, and what each reply on it did |
 
 It goes only to the participant's own client, and only as the chat ends. The completed task
-history (below) stays private to staff and linked caregivers.
+history (below) stays private to staff, and to linked caregivers and researchers.
 
 <br>
 
@@ -767,7 +767,7 @@ thread with what each reply on it did, how many questions asked about a misheard
 whether the participant said they wanted to stop. This is the final state, not a replayable
 sequence of task events.
 
-Staff and linked caregivers read `/api/chatsession/<id>/task-history/`; participants cannot
+Staff, and linked caregivers and researchers, read `/api/chatsession/<id>/task-history/`; participants cannot
 read this private view, and it is not in the ordinary session serializer. The response is
 `{recorded, view}`. When `recorded` is false, an older session may identify the current
 materials for its registered variant, but its results (path and replies, decisions, or

@@ -35,7 +35,8 @@ SEED_TRANSCRIPT_CHAT_DATA = django_settings.SEED_TRANSCRIPT_CHAT_DATA  # Ensure 
 TRANSCRIPT_FIXTURE_DIRS = ("test_02", "test_03", "test_04", "test_05")  # Imported transcript folders enabled for the workshop profile
 
 # Study logins as (username, first name, last name); their two passwords come from the environment
-STUDY_CAREGIVER    = ("study_caregiver_1", "Study", "Caregiver")
+# (the researcher keeps the username it was first created with, from when it was a caregiver)
+STUDY_RESEARCHER   = ("study_caregiver_1", "Study", "Researcher")
 STUDY_PARTICIPANTS = (
     ("p1_english", "John",     "England" ),
     ("p2_german",  "Hans",     "Germany" ),
@@ -122,15 +123,15 @@ class Command(BaseCommand):
         Goal        .objects.get_or_create(profile=profile, defaults={"target": 5, "start_date": days_ago})
         return profile
 
-    # Ensure a user has a caregiver account (staff admins need one to open any page)
-    def ensure_caregiver_account(self, user: AbstractBaseUser) -> Account:
-        account, _ = Account.objects.get_or_create(user=user, defaults={"role": "caregiver"})
-        if account.role != "caregiver": account.role = "caregiver"; account.save(update_fields=["role"])
+    # Ensure a user has an account that monitors participants (staff admins need one to open any page)
+    def ensure_monitor_account(self, user: AbstractBaseUser, role: str = "caregiver") -> Account:
+        account, _ = Account.objects.get_or_create(user=user, defaults={"role": role})
+        if account.role != role: account.role = role; account.save(update_fields=["role"])
         return account
 
-    # Link a caregiver to one more profile (links to other profiles are kept)
-    def ensure_caregiver_access(self, user: AbstractBaseUser, profile: Profile) -> None:
-        account = self.ensure_caregiver_account(user)
+    # Link a caregiver or researcher to one more profile (links to other profiles are kept)
+    def ensure_monitor_access(self, user: AbstractBaseUser, profile: Profile, role: str = "caregiver") -> None:
+        account = self.ensure_monitor_account(user, role)
         Access.objects.get_or_create(account=account, profile=profile)
 
     # ================================================================================
@@ -154,12 +155,12 @@ class Command(BaseCommand):
         if buddy_user:     self.ensure_patient_profile(   buddy_user, days_ago)
 
         # Admins always get a caregiver account, even when there is no workshop profile to link
-        if primary_admin:   self.ensure_caregiver_account(primary_admin  )
-        if secondary_admin: self.ensure_caregiver_account(secondary_admin)
+        if primary_admin:   self.ensure_monitor_account(primary_admin  )
+        if secondary_admin: self.ensure_monitor_account(secondary_admin)
 
         # Admins can monitor the protected workshop profile without owning it
-        if (workshop_profile) and (  primary_admin): self.ensure_caregiver_access(  primary_admin, workshop_profile)
-        if (workshop_profile) and (secondary_admin): self.ensure_caregiver_access(secondary_admin, workshop_profile)
+        if (workshop_profile) and (  primary_admin): self.ensure_monitor_access(  primary_admin, workshop_profile)
+        if (workshop_profile) and (secondary_admin): self.ensure_monitor_access(secondary_admin, workshop_profile)
 
         # Transcript fixtures need a target profile and a user for normal session fields
         if (SEED_TRANSCRIPT_CHAT_DATA) and (workshop_profile):
@@ -207,25 +208,29 @@ class Command(BaseCommand):
     # ================================================================================
     def setup_study_accounts(self, days_ago: date) -> None:
         """
-        Ensure one caregiver linked to three participants. Usernames are fixed above;
+        Ensure one researcher linked to three participants. Usernames are fixed above;
         both passwords come from the environment, and the group is skipped while either
         is blank. The environment passwords are set only when an account is created, so
         a password staff change on the Accounts page survives restarts. New participants
-        start on the model defaults (Smiley avatar, recording off, English).
+        start on the model defaults (Smiley avatar, recording off, English, and not yet
+        a study account: staff or the researcher switch that on the Accounts page).
+
+        The researcher's role is set on every run, so a login created as a caregiver
+        before the researcher role existed becomes a researcher at the next startup.
         """
-        caregiver_password   = django_settings.STUDY_CAREGIVER_PASSWORD
+        researcher_password  = django_settings.STUDY_CAREGIVER_PASSWORD
         participant_password = django_settings.STUDY_PARTICIPANT_PASSWORD
-        if (not caregiver_password) or (not participant_password): return
+        if (not researcher_password) or (not participant_password): return
 
-        # The caregiver login (never staff, so it sees only its own participants)
-        username, first_name, last_name = STUDY_CAREGIVER
-        caregiver = self.ensure_study_user(username, caregiver_password, first_name, last_name)
+        # The researcher login (never staff, so it sees only its own participants)
+        username, first_name, last_name = STUDY_RESEARCHER
+        researcher = self.ensure_study_user(username, researcher_password, first_name, last_name)
 
-        # Each participant gets a profile and a link to the caregiver
+        # Each participant gets a profile and a link to the researcher
         for username, first_name, last_name in STUDY_PARTICIPANTS:
             participant = self.ensure_study_user(username, participant_password, first_name, last_name)
             profile     = self.ensure_patient_profile(participant, days_ago)
-            self.ensure_caregiver_access(caregiver, profile)
+            self.ensure_monitor_access(researcher, profile, role="researcher")
 
     # Ensure one study login, using the environment password only when the login is first created
     def ensure_study_user(
@@ -259,7 +264,7 @@ class Command(BaseCommand):
         patient   = self.ensure_user(username="demo_patient",   password="1", first_name="John", last_name="Patient")
         caregiver = self.ensure_user(username="demo_caregiver", password="1", first_name="Jane", last_name="Caregiver", is_staff=False)
         profile   = self.ensure_patient_profile(patient, days_ago)
-        self.ensure_caregiver_access(caregiver, profile)
+        self.ensure_monitor_access(caregiver, profile)
 
         if not SEED_UI_SAMPLE_DATA: return
 
@@ -280,7 +285,7 @@ class Command(BaseCommand):
         patient   = self.ensure_user(username="sample_user", password="1", first_name="Analysis", last_name="Tester")
         caregiver = self.ensure_user(username="sample_care", password="1", first_name="Sample",   last_name="Caregiver", is_staff=False)
         profile   = self.ensure_patient_profile(patient, days_ago)
-        self.ensure_caregiver_access(caregiver, profile)
+        self.ensure_monitor_access(caregiver, profile)
 
         if SEED_UI_SAMPLE_DATA:
             seed_chats    (profile, days_back     = 10)

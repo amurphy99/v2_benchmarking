@@ -3,15 +3,25 @@ Resolve which profiles and chat sessions the logged-in user may reach.
 --------------------------------------------------------------------------------
 `backend.chat_app.api.mixins`
 
-A patient owns one profile. A caregiver owns none and reaches participants
-through `Access` links, and may hold several. Staff (`is_staff`) reach every
-profile and session.
+A patient owns one profile. A caregiver or a researcher owns none and reaches
+participants through `Access` links, and may hold several. Staff (`is_staff`)
+reach every profile and session.
+
+A study account (`Profile.study_account`) is the exception to a patient reading
+their own chats. Participants share one of these logins, one after another, so
+it reaches none of its profile's chats: anyone signed in to it could otherwise
+read every earlier participant's transcripts and recordings. The people who
+monitor it still reach them.
 
 """
 from rest_framework.exceptions import NotFound
 from django.db.models import Q, QuerySet
 
 from ..models import Profile, Account, Access, ChatSession
+
+# Roles that monitor the participants linked to them through `Access`
+MONITOR_ROLES = ("caregiver", "researcher")
+
 
 class ProfileMixin:
     """
@@ -54,15 +64,38 @@ def monitored_profiles(user: object) -> QuerySet[Profile]:
     if user.is_staff: return Profile.objects.all()
     return Profile.objects.filter(profile_access__account__user=user)
 
+
+# --------------------------------------------------------------------------------
+# Roles
+# --------------------------------------------------------------------------------
+# Whether the user runs studies: staff, or an account with the researcher role
+def is_researcher(user: object) -> bool:
+    return user.is_staff or Account.objects.filter(user=user, role="researcher").exists()
+
+# Whether the user monitors participants: staff, a caregiver, or a researcher
+def monitors_participants(user: object) -> bool:
+    return user.is_staff or Account.objects.filter(user=user, role__in=MONITOR_ROLES).exists()
+
+# Whether the user is signed in to a study account (a login participants share)
+def owns_study_account(user: object) -> bool:
+    return Profile.objects.filter(account__user=user, study_account=True).exists()
+
+
+# --------------------------------------------------------------------------------
+# Chat Session Access
+# --------------------------------------------------------------------------------
 # Return only sessions the authenticated user may inspect or play back
 def accessible_chat_sessions(user: object) -> QuerySet[ChatSession]:
+    """
+    Staff reach every chat. Anyone else reaches their own profile's chats, unless it
+    is a study account, and the chats of the participants linked to them.
+    """
     sessions = ChatSession.objects.all()
     if getattr(user, "is_staff", False): return sessions
 
-    return sessions.filter(
-        Q(profile__account__user                 = user) |
-        Q(profile__profile_access__account__user = user)
-    ).distinct()
+    own_chats    = Q(profile__account__user=user, profile__study_account=False)
+    linked_chats = Q(profile__profile_access__account__user=user)
+    return sessions.filter(own_chats | linked_chats).distinct()
 
 # Check session access without exposing whether an inaccessible ID exists
 def can_access_chat_session(user: object, session_id: int) -> bool:

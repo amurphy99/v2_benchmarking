@@ -4,7 +4,10 @@
 
 Staff on the Monitor page and its staff tools (Activity Instructions, Map Task
 Maps, Accounts) get the admin version: the same profile menu and "Monitor" title,
-with tabs for Chat History and each of those tools.
+with tabs for Chat History and each of those tools. A researcher gets the admin
+version too, with only the tabs they can open: Chat History, and the Accounts
+page under the name "Participants" (it shows them only their own participants'
+settings).
 
 */
 import { NavLink, useLocation } from "react-router-dom";
@@ -20,14 +23,25 @@ import { useProfile } from "@/hooks/queries/useProfile";
 import { Spinner } from "react-bootstrap";
 import type { IconType } from "react-icons";
 import { LuClipboardList, LuMap, LuMessagesSquare, LuSettings2, LuUsers } from "react-icons/lu";
+import { usesAdminHeader } from "@/routes/Protected";
+
+// One tab of the admin header
+type AdminTab = {to: string; label: string; icon: IconType};
 
 // The admin header's pages, in order, each with its icon (staff see the admin header on each of them)
-const ADMIN_NAV: {to: string; label: string; icon: IconType}[] = [
-    {to: "/admin",                 label: "Chat History",          icon: LuMessagesSquare},
-    {to: "/admin/chat/activities", label: "Activity Instructions", icon: LuClipboardList },
-    {to: "/admin/map-task/maps",   label: "Map Task Maps",         icon: LuMap           },
-    {to: "/admin/participants",    label: "Accounts",              icon: LuUsers         },
+// (`researcherLabel`: what a researcher's tab for the page is called, or null for a page only staff open)
+const ADMIN_NAV: (AdminTab & {researcherLabel: string | null})[] = [
+    {to: "/admin",                 label: "Chat History",          researcherLabel: "Chat History", icon: LuMessagesSquare},
+    {to: "/admin/chat/activities", label: "Activity Instructions", researcherLabel: null,           icon: LuClipboardList },
+    {to: "/admin/map-task/maps",   label: "Map Task Maps",         researcherLabel: null,           icon: LuMap           },
+    {to: "/admin/participants",    label: "Accounts",              researcherLabel: "Participants", icon: LuUsers         },
 ];
+
+// The admin header's tabs for one user: every page for staff, and a researcher's own pages under their names
+function adminTabs(isStaff: boolean): AdminTab[] {
+    if (isStaff) return ADMIN_NAV;
+    return ADMIN_NAV.flatMap(({to, researcherLabel, icon}): AdminTab[] => (researcherLabel === null) ? [] : [{to, label: researcherLabel, icon}]);
+}
 
 // One admin header tab's look (on a span inside the link: Bootstrap's link color and underline beat Tailwind's on the link itself)
 function adminTabClass(isActive: boolean): string {
@@ -83,8 +97,9 @@ export default function Header() {
 
     const title  = TITLES[pathname] ?? TITLES.default;
 
-    // Staff on the Monitor pages: the admin header, with a link to each one
-    if (account.user.is_staff && ADMIN_NAV.some(({to}) => to === pathname)) {
+    // Staff and researchers on the Monitor pages: the admin header, with a link to each page they can open
+    const tabs = adminTabs(account.user.is_staff);
+    if (usesAdminHeader(account) && tabs.some(({to}) => to === pathname)) {
         return (
             <header className="border-b border-admin-border bg-admin-panel text-admin-text">
                 <div className="grid grid-cols-[1fr_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-4 md:px-6 py-2.5">
@@ -94,9 +109,9 @@ export default function Header() {
                         <h1 className="m-0 text-2xl md:text-3xl font-semibold whitespace-nowrap" style={{fontFamily: "inherit"}}>{TITLES["/admin"]}</h1>
                     </div>
 
-                    {/* The four Monitor pages (Monitor matches only itself, not the pages under it) */}
+                    {/* The user's Monitor pages (Monitor matches only itself, not the pages under it) */}
                     <nav aria-label="Monitor pages" className="col-span-2 row-start-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 w-full sm:w-auto sm:justify-self-center grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-1 rounded-2xl sm:rounded-full border border-admin-border bg-admin-muted p-1">
-                        {ADMIN_NAV.map(({to, label, icon: TabIcon}) => (
+                        {tabs.map(({to, label, icon: TabIcon}) => (
                             <NavLink key={to} to={to} end style={{textDecoration: "none"}}>
                                 {({isActive}) => <span className={adminTabClass(isActive)}><TabIcon aria-hidden="true" size={18} className="hidden sm:block" /> {label}</span>}
                             </NavLink>

@@ -35,7 +35,7 @@ from    .primary_hooks import media_channel_of, primary_for_session
 # ================================================================================
 # One admin page watching one chat session's robot media
 class MediaViewerConsumer(AsyncWebsocketConsumer):
-    # Accept staff, the session's owner, and linked caregivers (the listener's rule)
+    # Accept whoever may reach the session (the listener's rule, `api/mixins.can_access_chat_session`)
     async def connect(self) -> None:
         self.user         = self.scope["user"]
         self.session_id   = int(self.scope["url_route"]["kwargs"]["session_id"])

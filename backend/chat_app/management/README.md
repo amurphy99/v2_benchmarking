@@ -251,22 +251,24 @@ DEMO_PASSWORD_0=...
 BUDDY_USERNAME=...     # owns an independent profile without seeded chat data
 BUDDY_PASSWORD=...
 
-STUDY_CAREGIVER_PASSWORD=...     # first password for the fixed "study_caregiver" login
-STUDY_PARTICIPANT_PASSWORD=...   # first password shared by "study_participant_1" to "study_participant_3"
+STUDY_CAREGIVER_PASSWORD=...     # first password for the study's researcher login ("study_caregiver_1")
+STUDY_PARTICIPANT_PASSWORD=...   # first password shared by the three study participant logins
 ```
 
 The seeded transcript chat is attached to the **DEMO_USERNAME_0** user's profile. Both configured admin users always get a caregiver account, plus `Access` to that profile when it exists. The Buddy user gets a separate patient profile and no seeded chat sessions. Re-running `seed_demo` can refresh the configured identity fields and environment-managed passwords, but it never deletes data linked to any of these accounts.
 
-The study usernames are fixed in [`seed_demo.py`](commands/seed_demo.py) (`STUDY_CAREGIVER`, `STUDY_PARTICIPANTS`); only their two passwords live in `.env`, and the group is skipped while either is blank. Unlike the other environment accounts, those passwords are set only when an account is first created: staff change them later on the admin Accounts page, and restarts keep that change. The admin, workshop, and Buddy passwords are reapplied from `.env` on every startup, so the Accounts page shows them as read-only. `study_caregiver` is not staff, so the Monitor pages show it only its three linked participants. New participants start on the model defaults: the Smiley avatar, recording off, and English (`en-US`). Those are only applied when a row is first created, so changes made later on the admin pages survive restarts.
+The study usernames are fixed in [`seed_demo.py`](commands/seed_demo.py) (`STUDY_RESEARCHER`, `STUDY_PARTICIPANTS`); only their two passwords live in `.env`, and the group is skipped while either is blank. Unlike the other environment accounts, those passwords are set only when an account is first created: staff change them later on the admin Accounts page, and restarts keep that change. The admin, workshop, and Buddy passwords are reapplied from `.env` on every startup, so the Accounts page shows them as read-only.
 
-A caregiver account may hold `Access` links to any number of participants. Staff accounts (`is_staff`) see every participant without links. Outside of seeding, staff create accounts and change caregiver links on the admin pages; there is no public signup.
+The study's researcher login keeps the username it was first created with (`study_caregiver_1`, from when it was a caregiver) and has the `researcher` role, which is set on every startup, so a database where it is still a caregiver changes it on its next start. It is not staff, so the Monitor pages show it only its three linked participants. New participants start on the model defaults: the Smiley avatar, recording off, English (`en-US`), and a regular account. Those are only applied when a row is first created, so changes made later on the admin pages survive restarts. That includes making one a study account (`Profile.study_account`): seeding never switches it on or off.
+
+A caregiver or researcher account may hold `Access` links to any number of participants. Staff accounts (`is_staff`) see every participant without links. Outside of seeding, staff create accounts and change those links on the admin pages; there is no public signup.
 
 The hardcoded `demo_patient` / `demo_caregiver` and `sample_user` / `sample_care` pairs own repository fixture data. Their fixture passwords are only assigned when the users are first created. Seeding does not reset their profiles or any conversations they later accumulate.
 
 Audio file access (see [`backend/media_view.py`](../../backend/media_view.py)) is restricted to:
 - Admins (`is_staff = True`), or
-- The user who owns the `ChatSession`, or
-- A caregiver linked to that profile through `Access`.
+- The user who owns the `ChatSession`, unless theirs is a study account (participants share its login), or
+- A caregiver or researcher linked to that profile through `Access`.
 
 Any other authenticated user requesting `/media/recordings/<file>.wav?token=...` gets a `403`.
 
@@ -295,7 +297,7 @@ When the backend container starts, the management commands execute the following
          otherwise runs `post_chat_analysis()` normally. It then saves the summary,
          sentiment, topics, and risk fields through the standard session helper.
 
-4. **`setup_study_accounts()`** — when both study passwords are set, ensures `study_caregiver` and `study_participant_1` to `_3`, gives each participant a profile, and links all three to the caregiver. Existing links and settings are kept.
+4. **`setup_study_accounts()`** — when both study passwords are set, ensures the study's researcher login and its three participant logins, gives each participant a profile, and links all three to the researcher. Existing links and settings are kept.
 
 5. **`setup_ui_sample_data()`** — ensures `demo_patient` + `demo_caregiver` and their profile. If `SEED_UI_SAMPLE_DATA`, it creates random `source="demo"` chats only when none exist, adds individually missing named reminders, ensures the shared activity, and creates missing RAG instructions without overwriting later edits.
 

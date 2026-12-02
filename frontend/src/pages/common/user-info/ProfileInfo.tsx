@@ -2,8 +2,9 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/common/user-info/ProfileInfo`
 
-Every caregiver gets a Monitor link. Staff land on Monitor and don't get the
-caregiver navigation bar there, so they also get a link to the caregiver pages.
+Every caregiver and researcher gets a Monitor link. Staff land on Monitor and
+don't get the caregiver navigation bar there, so they also get a link to the
+caregiver pages.
 
 */
 import { useState                } from "react";
@@ -51,7 +52,7 @@ export default function ProfileInfo({isCare, user, variant = "default"}: {
                     <NavLink to="/profile">
                         <button className="text-lg hover:text-blue-600">Profile Settings</button>
                     </NavLink>
-                    { isCare ? 
+                    { (isCare || (account.role === "researcher")) ? 
                         <NavLink to="/admin">
                             <button className="text-lg hover:text-blue-600">Monitor</button>
                         </NavLink> 

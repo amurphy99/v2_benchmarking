@@ -1,12 +1,13 @@
-/* One caregiver's card on the admin Accounts page.
+/* One caregiver's or researcher's card on the admin Accounts page.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/components/participants/CaregiverCard`
 
-Display mode lists the participants linked to the caregiver as plain chips. In
-edit mode each chip can be removed, the dropdown links another participant, and
-staff can type a new password. Nothing is saved until Save, which sends the
-caregiver's whole new set of links (and the password, when one was typed) in one
-request. The caregiver's Monitor pages show only the linked participants.
+A badge names the account's role. Display mode lists the participants linked to
+it as plain chips. In edit mode each chip can be removed, the dropdown links
+another participant, and staff can type a new password. Nothing is saved until
+Save, which sends the account's whole new set of links (and the password, when
+one was typed) in one request. Its Monitor pages show only the linked
+participants.
 
 */
 import type { ChangeEvent, ReactElement } from "react";
@@ -16,6 +17,7 @@ import      { LuX                       } from "react-icons/lu";
 // From this project
 import type { AdminCaregiver, AdminProfile, LinkedParticipant, UpdateCaregiverPayload } from "@/api";
 import { useUpdateCaregiver } from "@/hooks/queries/useAdminAccounts";
+import { Pill               } from "../ui/Pill";
 import { EditableCard       } from "./EditableCard";
 import { NewPasswordField   } from "./NewPasswordField";
 import { participantName    } from "./ParticipantCard";
@@ -23,13 +25,18 @@ import { participantName    } from "./ParticipantCard";
 // Shared chip styling
 const CHIP_CLASS = "inline-flex items-center gap-1 rounded-full border border-admin-border bg-admin-muted px-3 py-0.5 text-sm text-admin-text";
 
+// The role badge's text (the first letter is capitalized: "researcher" shows as "Researcher")
+function roleLabel(role: string): string {
+    return role.charAt(0).toUpperCase() + role.slice(1);
+}
+
 
 // ================================================================================
 // Caregiver Card
 // ================================================================================
-// Card with the caregiver's name and linked participants, editable in place
+// Card with the account's name, role, and linked participants, editable in place
 export function CaregiverCard({caregiver, participants}: {
-    caregiver    : AdminCaregiver;   // Caregiver shown, as last saved
+    caregiver    : AdminCaregiver;   // Caregiver or researcher shown, as last saved
     participants : AdminProfile[];   // Every participant (the dropdown offers the ones not yet linked)
 }): ReactElement {
     const update = useUpdateCaregiver();
@@ -77,6 +84,7 @@ export function CaregiverCard({caregiver, participants}: {
         <EditableCard
             name     = {participantName(caregiver.user)}
             username = {caregiver.user.username}
+            badge    = {<Pill variant={(caregiver.role === "researcher") ? "accent" : "info"} value={roleLabel(caregiver.role)} />}
             editing  = {editing}
             canSave  = {changed}
             saving   = {update.isPending}

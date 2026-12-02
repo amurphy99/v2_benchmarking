@@ -25,7 +25,9 @@ DAYS_OF_WEEK = ((0, 'Monday'), (1, 'Tuesday'), (2, 'Wednesday'), (3, 'Thursday')
 # Non-Chat Models
 # ================================================================================
 class Account(models.Model):
-    ROLE_CHOICES = [("patient", "Patient"), ("caregiver", "Caregiver"), ("family", "Family"), ("physician", "Physician"), ("other", "Other")]
+    # What the login is for. A patient owns a profile and chats. A caregiver or a researcher monitors the
+    # participants linked to them (`Access`), and a researcher also runs studies (`api/mixins.py`)
+    ROLE_CHOICES = [("patient", "Patient"), ("caregiver", "Caregiver"), ("researcher", "Researcher"), ("family", "Family"), ("physician", "Physician"), ("other", "Other")]
     user        = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="account_user")
     role        = models.CharField(max_length=32, choices=ROLE_CHOICES, **init_args)
 
@@ -64,6 +66,7 @@ class Profile(models.Model):
     run_biomarkers         = models.BooleanField(default=False)  # Toggle speech biomarker analysis for chats
     run_post_chat_analysis = models.BooleanField(default=True )  # Toggle the LLM's summary, sentiment, and risk analysis as each chat closes
     debug_mode             = models.BooleanField(default=False)  # Toggle the chat page's debug mode (its chats are marked as debug sessions)
+    study_account          = models.BooleanField(default=False)  # Study account: its login opens only its study session, and can't read its own chats (participants share it)
     language = models.CharField(max_length=16, choices=LANGUAGE_CHOICES, default="en-US")  # Language their chats are recognized, answered, and spoken in (read as each chat connects)
 
 

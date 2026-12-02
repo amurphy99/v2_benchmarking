@@ -6,7 +6,8 @@ Display mode shows who the participant is, how much they have chatted, and their
 current avatar, language, and on/off settings. Edit opens the same card in
 edit mode: the settings controls, plus a new-password field for staff. Changes
 stay on the card until Save, which sends them in one request. The card returns
-to display mode only once the backend confirms the save.
+to display mode only once the backend confirms the save. Staff and researchers
+also see, and can change, whether the login is a study account.
 
 */
 import type { ReactElement } from "react";
@@ -17,6 +18,7 @@ import type { AdminProfile, User    } from "@/api";
 import      { useAuth               } from "@/context/AuthProvider";
 import      { useUpdateAdminProfile } from "@/hooks/queries/useAdminProfiles";
 import      { getAvatarEntry        } from "@/pages/common/avatar/avatarRegistry";
+import      { usesAdminHeader       } from "@/routes/Protected";
 import      { dateFormatLong        } from "@/utils/styling/numFormatting";
 import      { formatTimeAgo         } from "../chat_lists/timeGrouping";
 import      { Pill                  } from "../ui/Pill";
@@ -35,8 +37,12 @@ import      { languageLabel, ParticipantSettingsFields } from "./ParticipantSett
 export function ParticipantCard({participant}: {
     participant : AdminProfile;   // Participant shown, as last saved
 }): ReactElement {
-    const isStaff = useAuth().account.user.is_staff;
+    const account = useAuth().account;
+    const isStaff = account.user.is_staff;
     const update  = useUpdateAdminProfile();
+
+    // Staff and researchers decide which logins are study accounts
+    const canSetStudyAccount = usesAdminHeader(account);
 
     // Latest chat (null before their first)
     const lastChat = (participant.last_chat_at === null) ? null : new Date(participant.last_chat_at);
@@ -46,6 +52,7 @@ export function ParticipantCard({participant}: {
     const biomarkersOn = participant.run_biomarkers;
     const analysisOn   = participant.run_post_chat_analysis;
     const debugOn      = participant.debug_mode;
+    const studyOn      = participant.study_account;
 
     // --------------------------------------------------------------------------------
     // Draft
@@ -62,6 +69,7 @@ export function ParticipantCard({participant}: {
         (draft.run_biomarkers         !== saved.run_biomarkers)         ||
         (draft.run_post_chat_analysis !== saved.run_post_chat_analysis) ||
         (draft.debug_mode             !== saved.debug_mode)             ||
+        (draft.study_account          !== saved.study_account)          ||
         (draft.language               !== saved.language)               ||
         (draft.modelChoice            !== saved.modelChoice)            ||
         (password                     !== "");
@@ -96,7 +104,7 @@ export function ParticipantCard({participant}: {
         >
             {editing ? (
                 <div className="flex flex-col gap-4">
-                    <ParticipantSettingsFields draft={draft} disabled={update.isPending} onChange={setDraft} />
+                    <ParticipantSettingsFields draft={draft} disabled={update.isPending} canSetStudyAccount={canSetStudyAccount} onChange={setDraft} />
                     {isStaff ? <NewPasswordField value={password} disabled={update.isPending} fromEnv={participant.password_from_env} onChange={setPassword} /> : null}
                 </div>
             ) : (
@@ -115,6 +123,7 @@ export function ParticipantCard({participant}: {
                         <Pill label="Biomarkers"         value={biomarkersOn ? "On" : "Off"} variant={biomarkersOn ? "accent" : "offline"} dot />
                         <Pill label="Post-chat analysis" value={analysisOn   ? "On" : "Off"} variant={analysisOn   ? "accent" : "offline"} dot />
                         <Pill label="Debug mode"         value={debugOn      ? "On" : "Off"} variant={debugOn      ? "accent" : "offline"} dot />
+                        {canSetStudyAccount ? <Pill label="Study account" value={studyOn ? "On" : "Off"} variant={studyOn ? "accent" : "offline"} dot /> : null}
                     </div>
                 </>
             )}
@@ -130,6 +139,7 @@ function savedSettings(participant: AdminProfile): ParticipantDraft {
         run_biomarkers         : participant.run_biomarkers,
         run_post_chat_analysis : participant.run_post_chat_analysis,
         debug_mode             : participant.debug_mode,
+        study_account          : participant.study_account,
         language               : participant.language,
         modelChoice            : participant.modelChoice,
     };

@@ -16,8 +16,9 @@ the inactive  chat list takes you to the "Inactive Chat" (AdminChatInactive.tsx)
 page.
 
 Staff reach the Activity Instructions, Map Task Maps, and Accounts pages from the
-admin header (`components/Header.tsx`); a caregiver gets a card between the two
-lists that links to their Participant Settings page. A filter bar above the lists
+admin header (`components/Header.tsx`), and a researcher their participants'
+settings; a caregiver gets a card between the two lists that links to their
+Participant Settings page. A filter bar above the lists
 narrows both to one chat type, condition, or variant
 (`components/chat_lists/ChatRunFilterBar`).
 
@@ -29,6 +30,7 @@ import { useNavigate                               } from "react-router-dom";
 import type { ChatSessionSummary                             } from "@/api";
 import      { useAuth                                        } from "@/context/AuthProvider";
 import      { useActiveChatSessions, useInactiveChatSessions } from "@/hooks/queries/useChatSessions";
+import      { usesAdminHeader                                } from "@/routes/Protected";
 import      { NON_DEMO_ONLY                                  } from "@/utils/misc/constants";
 import      { ChatList                                       } from "./components/chat_lists/ChatList";
 import        ChatRunFilterBar                                 from "./components/chat_lists/ChatRunFilterBar";
@@ -46,8 +48,8 @@ const COMPLETED_CHATS_PAGE_SIZE = 12;
 // Admin list view of all ChatSessions (split into active and inactive chats)
 // ================================================================================
 export function Admin() {
-    const navigate = useNavigate();
-    const isStaff  = useAuth().account.user.is_staff;
+    const navigate    = useNavigate();
+    const adminHeader = usesAdminHeader(useAuth().account);
 
     // Query the DB for a list of ChatSessions
     const { data:   active, isLoading: loading_1, isFetching: fetchingActive, refetch: refetchActive   } =   useActiveChatSessions(NON_DEMO_ONLY);
@@ -83,8 +85,8 @@ export function Admin() {
                     variant     = "active"
                 />
 
-                {/* Participant settings (caregivers; staff reach Accounts from the admin header) */}
-                {!isStaff ? (
+                {/* Participant settings (caregivers; staff and researchers reach theirs from the admin header) */}
+                {!adminHeader ? (
                     <AdminCard
                         header={
                             <SectionHeader

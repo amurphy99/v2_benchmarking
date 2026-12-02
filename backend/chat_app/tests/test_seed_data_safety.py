@@ -13,7 +13,7 @@ from datetime            import date
 from unittest            import mock
 
 # From this project
-from chat_app.management.commands.seed_demo             import Command, STUDY_CAREGIVER, STUDY_PARTICIPANTS
+from chat_app.management.commands.seed_demo             import Command, STUDY_PARTICIPANTS, STUDY_RESEARCHER
 from chat_app.management.seed_data.analyzed             import ANALYZED_SOURCE, seed_analyzed_chats
 from chat_app.management.seed_data.sample               import seed_chats, seed_images, seed_reminders
 from chat_app.management.seed_data.transcript           import seed_transcript_chat
@@ -81,26 +81,28 @@ class SeedAccountSafetyTests(TestCase):
 @override_settings(STUDY_CAREGIVER_PASSWORD="caregiver-password", STUDY_PARTICIPANT_PASSWORD="participant-password")
 class StudyAccountSeedTests(TestCase):
 
-    # Create one caregiver linked to three participants, once, on the participant defaults
+    # Create one researcher linked to three participants, once, on the participant defaults
     def test_study_accounts_are_created_once_with_defaults(self) -> None:
         command = Command()
         command.setup_study_accounts(date(2026, 1, 1))
         command.setup_study_accounts(date(2026, 1, 1))
 
-        caregiver = Account.objects.get(user__username=STUDY_CAREGIVER[0])
-        self.assertEqual(caregiver.role, "caregiver")
-        self.assertFalse(caregiver.user.is_staff)
-        self.assertTrue(caregiver.user.check_password("caregiver-password"))
+        researcher = Account.objects.get(user__username=STUDY_RESEARCHER[0])
+        self.assertEqual(researcher.role, "researcher")
+        self.assertFalse(researcher.user.is_staff)
+        self.assertTrue(researcher.user.check_password("caregiver-password"))
 
-        # Each participant has one profile, linked once, with Smiley, recording off, and English
+        # Each participant has one profile, linked once, with Smiley, recording off, and English,
+        # and isn't a study account until staff or the researcher makes it one
         usernames = [username for username, _, _ in STUDY_PARTICIPANTS]
         profiles  = Profile.objects.filter(account__user__username__in=usernames)
         self.assertEqual(profiles.count(), 3)
-        self.assertEqual(Access.objects.filter(account=caregiver).count(), 3)
+        self.assertEqual(Access.objects.filter(account=researcher).count(), 3)
         for profile in profiles:
             self.assertTrue (profile.account.user.check_password("participant-password"))
-            self.assertTrue (Access.objects.filter(account=caregiver, profile=profile).exists())
+            self.assertTrue (Access.objects.filter(account=researcher, profile=profile).exists())
             self.assertFalse(profile.save_audio_by_default)
+            self.assertFalse(profile.study_account)
             self.assertEqual(profile.language, "en-US")
             self.assertEqual(UserSettings.objects.get(profile=profile).modelChoice, "smiley")
 
@@ -119,11 +121,32 @@ class StudyAccountSeedTests(TestCase):
         self.assertEqual(UserSettings.objects.get(profile__account__user__username=username).modelChoice, "qt")
         self.assertTrue(get_user_model().objects.get(username=username).check_password("changed-by-staff"))
 
+    # A study login created as a caregiver, before the researcher role existed, becomes a researcher
+    def test_existing_study_caregiver_becomes_a_researcher_with_its_links(self) -> None:
+        user    = get_user_model().objects.create_user(username=STUDY_RESEARCHER[0], password="changed-by-staff")
+        account = Account.objects.create(user=user, role="caregiver")
+        Command().setup_study_accounts(date(2026, 1, 1))
+
+        account.refresh_from_db()
+        self.assertEqual(account.role, "researcher")
+        self.assertEqual(Access.objects.filter(account=account).count(), 3)
+        self.assertTrue(get_user_model().objects.get(id=user.id).check_password("changed-by-staff"))
+
+    # A participant made a study account on the admin pages stays one when startup seeding runs again
+    def test_study_seeding_keeps_a_study_account(self) -> None:
+        command = Command()
+        command.setup_study_accounts(date(2026, 1, 1))
+
+        username = STUDY_PARTICIPANTS[0][0]
+        Profile.objects.filter(account__user__username=username).update(study_account=True)
+        command.setup_study_accounts(date(2026, 1, 1))
+        self.assertTrue(Profile.objects.get(account__user__username=username).study_account)
+
     # Skip the whole group while either password is blank
     @override_settings(STUDY_PARTICIPANT_PASSWORD="")
     def test_study_accounts_skipped_without_both_passwords(self) -> None:
         Command().setup_study_accounts(date(2026, 1, 1))
-        self.assertFalse(get_user_model().objects.filter(username=STUDY_CAREGIVER[0]).exists())
+        self.assertFalse(get_user_model().objects.filter(username=STUDY_RESEARCHER[0]).exists())
 
 
 # ================================================================================

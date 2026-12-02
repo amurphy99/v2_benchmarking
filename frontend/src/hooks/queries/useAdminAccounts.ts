@@ -1,11 +1,11 @@
-/* Query and save hooks for staff account creation and caregiver links.
+/* Query and save hooks for staff account creation and account links.
 --------------------------------------------------------------------------------
 `@frontend/src/hooks/queries/useAdminAccounts`
 
-The caregiver list is never served from cache, so the page always shows the
-links that are saved. Creating an account or changing links refetches both the
-caregiver and participant lists, since a new participant or a changed link
-shows up in either.
+The caregiver list (which holds researchers too) is never served from cache, so
+the page always shows the links that are saved. Creating an account or changing
+links refetches both that list and the participant list, since a new
+participant or a changed link shows up in either.
 
 */
 import type { QueryClient, UseMutationResult } from "@tanstack/react-query";
@@ -24,7 +24,7 @@ type CaregiverUpdate = {id: number; body: UpdateCaregiverPayload};
 // --------------------------------------------------------------------------------
 // Admin Account Hooks
 // --------------------------------------------------------------------------------
-// Every non-staff caregiver with their linked participants (staff only)
+// Every non-staff caregiver and researcher with their linked participants (staff only)
 export function useAdminCaregivers(enabled: boolean): ReturnType<typeof useModelQuery<AdminCaregiver[]>> {
     return useModelQuery<AdminCaregiver[]>({
         queryKey  : "adminCaregivers",
@@ -35,12 +35,12 @@ export function useAdminCaregivers(enabled: boolean): ReturnType<typeof useModel
     });
 }
 
-// Save one caregiver's links and any new password, toast the outcome, and refetch both lists
+// Save one caregiver's or researcher's links and any new password, toast the outcome, and refetch both lists
 export function useUpdateCaregiver(): UseMutationResult<AdminCaregiver, Error, CaregiverUpdate> {
     const qc = useQueryClient();
     return useMutation({
         mutationFn : ({id, body}: CaregiverUpdate): Promise<AdminCaregiver> => updateCaregiver(id, body),
-        onSuccess  : (          ): void => { toast.success("Caregiver changes saved"               ); },
+        onSuccess  : (          ): void => { toast.success("Account changes saved"                 ); },
         onError    : (err: Error): void => { toast.error  (`Could not save changes: ${err.message}`); },
         onSettled  : (          ): Promise<void> => refetchAccountLists(qc),
     });

@@ -6,8 +6,12 @@ REST endpoints for profiles, settings, chat sessions, and the admin tools.
 Most views act on the logged-in user's own profile (or the first one a caregiver
 reaches through `Access`) via `ProfileMixin`, and the chat-session views scope
 their lookups with `accessible_chat_sessions`. Participant settings are scoped by
-`monitored_profiles`, so a caregiver changes only their own participants. Activity
-instructions, account creation, and caregiver links require `is_staff`.
+`monitored_profiles`, so a caregiver or a researcher changes only their own
+participants. Activity instructions, account creation, and the links between
+those accounts and participants require `is_staff`.
+
+A study account never receives its own chats, since participants share its login
+(`mixins.py`): the chat views give it none, and its data download is refused.
 
 """
 from rest_framework                       import viewsets, generics, mixins, permissions
@@ -27,7 +31,7 @@ from django.shortcuts    import get_object_or_404
 from ..models      import Account, Profile, Access, Goal, UserSettings, Reminder, ChatSession, RAGInstructions, Activity
 from  .serializers import AccountSerializer, ProfileSerializer, AccessSerializer, GoalSerializer, UserSettingsSerializer, ReminderSerializer, ChatSessionSerializer, ChatSessionSummarySerializer, DownloadDataSerializer, RAGInstructionsSerializer
 from  .serializers import AdminCaregiverSerializer, AdminCreateAccountSerializer, AdminProfileSerializer
-from  .mixins      import ProfileMixin, accessible_chat_sessions, monitored_profiles
+from  .mixins      import ProfileMixin, accessible_chat_sessions, monitored_profiles, monitors_participants, owns_study_account
 from ..helpers.downloadHelpers             import get_download_data
 from ..services.session_audio_storage      import create_recording_playback_url
 from ..services.session_task_history       import session_task_history
@@ -74,8 +78,10 @@ class DownloadDataView(ProfileMixin, generics.RetrieveAPIView):
     """View to request the user's data to download. Returns a formatted string of the user's data."""
     serializer_class   = DownloadDataSerializer
     permission_classes = [permissions.IsAuthenticated]
-    
+
+    # The file holds every chat on the profile, so a study account (shared by participants) gets none
     def get_object(self):
+        if owns_study_account(self.request.user): raise PermissionDenied("A study account can't download its chats.")
         return self.get_profile()
     
 class RAGInstructionsView(generics.RetrieveUpdateAPIView):
@@ -107,14 +113,13 @@ class ChatSessionView(generics.RetrieveAPIView):
         return get_object_or_404(sessions, id=sessionid)
 
 
-# Private task materials and results, scoped to staff or the participant's caregiver
+# Private task materials and results, scoped to staff or whoever monitors the participant
 class SessionTaskHistoryView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     # A participant must not receive the follower map or the avatar's private constraints
     def get(self, request: Request, sessionid: int) -> Response:
-        if (not request.user.is_staff) and (not Account.objects.filter(user=request.user, role="caregiver").exists()):
-            raise PermissionDenied("Task history is available to staff and linked caregivers.")
+        if not monitors_participants(request.user): raise PermissionDenied("Task history is available to staff, and to linked caregivers and researchers.")
         session = get_object_or_404(accessible_chat_sessions(request.user), id=sessionid)
         response = Response(session_task_history(session))
         response["Cache-Control"] = "private, no-store"
@@ -255,9 +260,10 @@ class LatestChatSessionView(ProfileMixin, generics.RetrieveAPIView):
     serializer_class   = ChatSessionSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    # The latest of the chats the user may reach on their profile (none for a study account)
     def get_object(self):
         profile = self.get_profile()
-        return (ChatSession.objects
+        return (accessible_chat_sessions(self.request.user)
                 .filter(profile=profile)
                 .select_related("profile", "image", "audio", "run")
                 .prefetch_related("messages__words", "biomarker_scores")
@@ -324,11 +330,11 @@ class AdminCreateAccountView(generics.CreateAPIView):
     serializer_class   = AdminCreateAccountSerializer
     permission_classes = [permissions.IsAuthenticated, permissions.IsAdminUser]
 
-# Let staff list caregivers and replace the set of participants each one is linked to
+# Let staff list caregivers and researchers, and replace the set of participants each one is linked to
 class AdminCaregiverViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
     """
-    GET /api/admin/caregivers/      => every non-staff caregiver with their linked participants
-    PUT /api/admin/caregivers/<id>/ => {"participant_ids": [...]} becomes that caregiver's full set of links
+    GET /api/admin/caregivers/      => every non-staff caregiver and researcher with their role and linked participants
+    PUT /api/admin/caregivers/<id>/ => {"participant_ids": [...]} becomes that account's full set of links
     """
     serializer_class   = AdminCaregiverSerializer
     permission_classes = [permissions.IsAuthenticated, permissions.IsAdminUser]

@@ -5,7 +5,7 @@ was run in a `ChatRun` beside its `ChatSession`: the condition and task version 
 with, and the setup it started with (the avatar, whether subtitles were on, and the
 language). Its `TaskSnapshot` holds the task's own record: its private materials and its
 last committed state. Other chats have neither. This folder is also where models about a
-run go, such as post-chat questionnaires.
+run go, such as per-task records.
 
 For the models as a whole, how they relate, and how to change them, see
 [`../README.md`](../README.md). For the chat types themselves, see
@@ -124,8 +124,9 @@ sessions from before chat types were recorded have no run. For them,
   header's meta line (`SessionHeader`), each one only once recorded.
 * **In the list's filters:** `?condition=` and `?variant=` go through the run
   (`SESSION_RUN_FIELDS` in `api/views.py`), and `""` matches chats without one.
-* **In the task history:** `GET /api/chatsession/<id>/task-history/` (staff and linked
-  caregivers only; `SessionTaskHistoryView` and `services/session_task_history.py`) returns:
+* **In the task history:** `GET /api/chatsession/<id>/task-history/` (staff, and linked
+  caregivers and researchers, only; `SessionTaskHistoryView` and
+  `services/session_task_history.py`) returns:
 
   | The chat has | Response |
   |---|---|
@@ -193,12 +194,13 @@ snapshot later is absent from the snapshots saved before it.
   5. tests in `chat_app/tests/test_session_task_history.py` (`ChatRunRecordingTests`).
 
   Decide what a chat without a run shows: string fields are `""` in the API today.
-* **New models about a run** (questionnaires, per-task records) go in this folder. Link them
+* **New models about a run** (per-task records) go in this folder. Link them
   to `ChatRun` with a one-to-one or a foreign key, and import them in `models/__init__.py`.
 
 **Planned:**
 
-* Post-chat questionnaire answers, as their own model linked to `ChatRun`.
+* A link from a run to the study session step it ran as, once study sessions exist.
+  Questionnaire answers will belong to their own step of a study session, not to a run.
 * Per-chat-type models, if a task's data ever needs querying across chats (the snapshot's
   JSON serves the single-chat views).
 

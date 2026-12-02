@@ -146,7 +146,8 @@ for the same chat connection, the newer one becomes that chat's media socket.
 ## The admin viewer socket
 
 `ws/chat/<session_id>/media/` uses the admin listener's access rule: staff, the
-session's owner, and caregivers linked to the participant. Its close codes are `4001`,
+session's owner (unless theirs is a study account), and the caregivers and researchers
+linked to the participant. Its close codes are `4001`,
 `4404`, and `4003`. The Robot view opens it beside the usual listener socket.
 
 | Frame | When |

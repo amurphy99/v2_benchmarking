@@ -91,11 +91,14 @@ export interface User {
   is_staff   : boolean;
 }
 
-export type AccountRole = "patient" | "caregiver" | "family" | "physician" | "other";
+// What a login is for (`Account.ROLE_CHOICES` in `backend/chat_app/models/accounts.py`): a patient owns a profile and
+// chats; a caregiver or a researcher monitors the participants linked to them, and a researcher also runs studies
+export type AccountRole = "patient" | "caregiver" | "researcher" | "family" | "physician" | "other";
 export interface Account {
-    id      : number;
-    user    : User;
-    role    : AccountRole;
+    id            : number;
+    user          : User;
+    role          : AccountRole;
+    study_account : boolean;   // Its login opens only its study session (false for a login without a profile of its own)
 }
 
 export interface Profile {
@@ -117,6 +120,7 @@ export interface AdminProfile {
     run_biomarkers         : boolean;             // Whether their chats are scored for biomarkers (read as each chat starts)
     run_post_chat_analysis : boolean;             // Whether the LLM summarizes and rates each chat (read as each chat closes)
     debug_mode             : boolean;             // Their chat page opens in debug mode, and their chats are marked as debug sessions
+    study_account          : boolean;             // Their login opens only its study session, and reads none of its chats (only staff and researchers change it)
     language               : LanguageChoice;      // Language their chats run in, where the chat type has it (US English otherwise)
     modelChoice            : AvatarModelChoice;   // Avatar their web chat page shows
     chat_count             : number;              // Chats so far (demo sessions left out)
@@ -125,7 +129,7 @@ export interface AdminProfile {
 }
 
 // Settings staff and caregivers can change for one participant (any of them may be sent alone; a password only by staff)
-export type UpdateAdminProfilePayload = Partial<Pick<AdminProfile, "save_audio_by_default" | "run_biomarkers" | "run_post_chat_analysis" | "debug_mode" | "language" | "modelChoice">> & {password?: string};
+export type UpdateAdminProfilePayload = Partial<Pick<AdminProfile, "save_audio_by_default" | "run_biomarkers" | "run_post_chat_analysis" | "debug_mode" | "study_account" | "language" | "modelChoice">> & {password?: string};
 
 // --------------------------------------------------------------------------------
 // Admin Accounts
@@ -136,10 +140,11 @@ export interface LinkedParticipant {
     user : User;
 }
 
-// One caregiver on the admin accounts page (`AdminCaregiverSerializer`)
+// One caregiver or researcher on the admin accounts page (`AdminCaregiverSerializer`)
 export interface AdminCaregiver {
     id           : number;                // Account ID
     user         : User;
+    role         : AccountRole;           // Never "patient" (a participant has a card of its own)
     participants : LinkedParticipant[];   // Oldest link first (the first is what the caregiver pages show)
 }
 
@@ -147,7 +152,7 @@ export interface AdminCaregiver {
 export type UpdateCaregiverPayload = {participant_ids: number[]; password?: string};
 
 // Kinds of login staff can create
-export type NewAccountRole = "patient" | "caregiver";
+export type NewAccountRole = "patient" | "caregiver" | "researcher";
 
 // A new login created by staff (`AdminCreateAccountSerializer`)
 export interface CreateAccountPayload {
@@ -357,7 +362,7 @@ export type MapTaskReplyRecord = {
     waypoints : number;
 };
 
-// Private task history from /api/chatsession/<id>/task-history/ (staff and linked caregivers)
+// Private task history from /api/chatsession/<id>/task-history/ (staff, and linked caregivers and researchers)
 export type MapTaskHistory = {
     kind     : "map_task";
     giver    : MapTaskGiverMap;

@@ -18,6 +18,9 @@ export { Settings        } from "@/pages/settings/Settings";
 export { AvatarDemo      } from "@/pages/avatar_demo/AvatarDemo";
 export { Profile         } from "@/pages/profile/Profile";
 
+// Study pages
+export { StudySessionPage } from "@/pages/study/StudySessionPage";
+
 // Admin pages
 export { Admin               } from "@/pages/admin/Admin";
 export { AdminChat           } from "@/pages/admin/AdminChat";

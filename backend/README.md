@@ -372,8 +372,10 @@ local playback URLs.
 
 Authorized staff, the patient owner, and accounts linked to the patient through
 `Access` can request a short-lived playback URL from
-`GET /api/chatsession/<session_id>/audio-playback/`. Durable object keys are not
-returned by the session serializer.
+`GET /api/chatsession/<session_id>/audio-playback/`. A study account is the exception
+among owners: participants share its login, so it reaches none of its own chats or
+recordings (`chat_app/api/mixins.py`). Durable object keys are not returned by the
+session serializer.
 
 <hr>
 </details>

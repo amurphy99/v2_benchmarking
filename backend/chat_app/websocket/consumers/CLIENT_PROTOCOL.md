@@ -214,8 +214,9 @@ app's chat page sends both.
 
 `4003` / `4404` only apply to the admin listener endpoint, not to the primary chat socket.
 The listener closes with `4404` when the session does not exist, and with `4003` when the
-account is not staff, does not own the session, and is not a caregiver linked to its
-participant through `Access`.
+account is not staff, does not own the session, and is not a caregiver or researcher linked
+to its participant through `Access`. A study account, whose login participants share, is
+refused its own sessions too.
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Messages you send                                                                -->

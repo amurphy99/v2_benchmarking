@@ -1,12 +1,12 @@
-/* Staff form for creating a participant or caregiver login.
+/* Staff form for creating a participant, caregiver, or researcher login.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/AdminCreateAccount`
 
 There is no public signup: someone who needs an account asks staff, who create
 it here. A new participant starts on the defaults (Smiley avatar, recording off,
-English), which the Accounts page can change afterwards; a new caregiver sees
-nobody until it is linked to participants there. A successful save returns to
-that page. Opened at `/admin/accounts/new`.
+English), which the Accounts page can change afterwards; a new caregiver or
+researcher sees nobody until it is linked to participants there. A successful
+save returns to that page. Opened at `/admin/accounts/new`.
 
 */
 import type { ChangeEvent, FormEvent, ReactElement } from "react";
@@ -28,8 +28,9 @@ type RoleOption = {value: NewAccountRole; label: string; hint: string};
 
 // Account kinds in the order the form lists them
 const ROLE_OPTIONS: RoleOption[] = [
-    {value: "patient",   label: "Participant", hint: "Chats with the avatar. Gets their own profile and settings."},
-    {value: "caregiver", label: "Caregiver",   hint: "Monitors the participants linked to them on the Monitor pages."},
+    {value: "patient",    label: "Participant", hint: "Chats with the avatar. Gets their own profile and settings."},
+    {value: "caregiver",  label: "Caregiver",   hint: "Monitors the participants linked to them on the Monitor pages."},
+    {value: "researcher", label: "Researcher",  hint: "Runs studies with the participants linked to them: monitors their chats, changes their settings, and marks study accounts."},
 ];
 
 // Shared input styling

@@ -13,6 +13,7 @@ from rest_framework            import serializers
 from rest_framework.exceptions import PermissionDenied
 from ..models import ChatSession, SessionAudio, ChatMessage, ChatBiomarkerScore, ChatWord, Account, Profile, Access, UserSettings, Reminder, Goal, AlbumImage, RAGInstructions
 from ..helpers.downloadHelpers import get_download_data
+from  .mixins import is_researcher
 
 from django.conf                             import settings as django_settings
 from django.contrib.auth                     import get_user_model
@@ -58,12 +59,18 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = fields   # (all set by Django)
 
 class AccountSerializer(serializers.ModelSerializer):
-    user = UserSerializer(read_only=True)
-    
+    user          = UserSerializer(read_only=True)
+    study_account = serializers.SerializerMethodField()  # Its login opens only its study session (set by staff and researchers)
+
     class Meta:
         model = Account
-        fields = ("id", "user", "role")
+        fields = ("id", "user", "role", "study_account")
         read_only_fields = fields
+
+    # Whether the account's own profile is a study account (only a patient account has a profile)
+    def get_study_account(self, account: Account) -> bool:
+        return hasattr(account, "profile_account") and account.profile_account.study_account
+
 class ProfileSerializer(serializers.ModelSerializer):
     account   = AccountSerializer(read_only=True)
     settings  = UserSettingsSerializer(read_only=True, source="settings_user")
@@ -94,12 +101,18 @@ class AdminProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model            = Profile
-        fields           = ("id", "user", "save_audio_by_default", "run_biomarkers", "run_post_chat_analysis", "debug_mode", "language", "modelChoice", "chat_count", "last_chat_at", "password", "password_from_env")
+        fields           = ("id", "user", "save_audio_by_default", "run_biomarkers", "run_post_chat_analysis", "debug_mode", "study_account", "language", "modelChoice", "chat_count", "last_chat_at", "password", "password_from_env")
         read_only_fields = ("id",)
 
     # Whether the server's .env controls this participant's password
     def get_password_from_env(self, profile: Profile) -> bool:
         return profile.account.user.username in env_managed_usernames()
+
+    # Only staff and researchers change which accounts are study accounts (a caregiver's save may repeat the saved value)
+    def validate_study_account(self, study_account: bool) -> bool:
+        changed = (study_account != self.instance.study_account)
+        if changed and (not is_researcher(self.context["request"].user)): raise PermissionDenied("Only staff and researchers can change a study account.")
+        return study_account
 
     # Only staff set passwords, and never one the server's .env controls
     def validate_password(self, password: str) -> str:
@@ -131,13 +144,13 @@ class AdminProfileSerializer(serializers.ModelSerializer):
 # --------------------------------------------------------------------------------
 # Admin Accounts
 # --------------------------------------------------------------------------------
-# New login created by staff: a participant (with their profile) or a caregiver
+# New login created by staff: a participant (with their profile), a caregiver, or a researcher
 class AdminCreateAccountSerializer(serializers.Serializer):
     username   = serializers.CharField(max_length=150, validators=[UnicodeUsernameValidator()])
     password   = serializers.CharField(write_only=True)
     first_name = serializers.CharField(max_length=150)
     last_name  = serializers.CharField(max_length=150)
-    role       = serializers.ChoiceField(choices=["patient", "caregiver"])
+    role       = serializers.ChoiceField(choices=["patient", "caregiver", "researcher"])
 
     # Refuse a username that is already taken
     def validate_username(self, username: str) -> str:
@@ -182,7 +195,7 @@ class LinkedParticipantSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-# One caregiver for the admin accounts page, with the participants linked to them
+# One caregiver or researcher for the admin accounts page, with the participants linked to them
 class AdminCaregiverSerializer(serializers.ModelSerializer):
     user            = UserSerializer(read_only=True)
     participants    = serializers.SerializerMethodField()
@@ -191,8 +204,8 @@ class AdminCaregiverSerializer(serializers.ModelSerializer):
 
     class Meta:
         model            = Account
-        fields           = ("id", "user", "participants", "participant_ids", "password")
-        read_only_fields = ("id",)
+        fields           = ("id", "user", "role", "participants", "participant_ids", "password")
+        read_only_fields = ("id", "role")
 
     # Apply the project's password rules (`AUTH_PASSWORD_VALIDATORS`)
     def validate_password(self, password: str) -> str:
