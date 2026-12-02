@@ -5,10 +5,10 @@
 Every page except the avatar demo sits inside `AuthProvider`, so the demo can
 run without a backend account. Access is layered: `/` and the login page send a
 logged-in user to their landing page (Monitor for staff and researchers),
-`Protected` pages need a login, and the `IsPatient`, `IsCaregiver`, and `IsStaff`
-routes narrow that by role. A study account opens only `/study` (`Protected`
-sends it there from every other page). There is no signup page: staff create
-accounts. Unknown paths go to the login page.
+`Protected` pages need a login, and the `IsPatient`, `IsCaregiver`,
+`IsResearcher`, and `IsStaff` routes narrow that by role. A study account opens
+only `/study` (`Protected` sends it there from every other page). There is no
+signup page: staff create accounts. Unknown paths go to the login page.
 
 This component also keeps `window.isMobile` current as the window resizes,
 because pages read that flag directly instead of taking it as a prop.
@@ -18,14 +18,14 @@ import { useEffect, useState             } from "react";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 // From this project
-import { AuthProvider                                                                                     } from "@/context/AuthProvider";
-import { AppLayout, HomeRedirect, IsCaregiver, IsPatient, IsStaff, IsStudyAccount, Protected, Unprotected } from "@/routes";
-import { Admin, AdminChat, AdminChatActivities, AdminChatInactive, AdminCreateAccount                     } from "@/pages";
-import { AdminMapTaskMaps, AdminParticipants, AdminTaskDetails                                            } from "@/pages";
-import { AdminRobotView                                                                                   } from "@/pages";  // Experimental Buddy media
-import { Alert, Analysis, AnalysisFlagged, AvatarDemo, Chat, ChatAlbum, ChatDetails                       } from "@/pages";
-import { Dashboard, DaySummary, Goal, History, Practice, PracticePage, Profile                            } from "@/pages";
-import { ProgressSummary, Settings, StudySessionPage, Transcript, TranscriptPlayback, WeekSummary         } from "@/pages";
+import { AuthProvider                                                                                                   } from "@/context/AuthProvider";
+import { AppLayout, HomeRedirect, IsCaregiver, IsPatient, IsResearcher, IsStaff, IsStudyAccount, Protected, Unprotected } from "@/routes";
+import { Admin, AdminChat, AdminChatActivities, AdminChatInactive, AdminCreateAccount                                   } from "@/pages";
+import { AdminMapTaskMaps, AdminParticipants, AdminStudyLibrary, AdminTaskDetails                                       } from "@/pages";
+import { AdminRobotView                                                                                                 } from "@/pages";  // Experimental Buddy media
+import { Alert, Analysis, AnalysisFlagged, AvatarDemo, Chat, ChatAlbum, ChatDetails                                     } from "@/pages";
+import { Dashboard, DaySummary, Goal, History, Practice, PracticePage, Profile                                          } from "@/pages";
+import { ProgressSummary, Settings, StudySessionPage, Transcript, TranscriptPlayback, WeekSummary                       } from "@/pages";
 
 import Login    from "@/pages/Login";
 import Schedule from "@/pages/Schedule";
@@ -127,6 +127,11 @@ export default function App() {
                         <Route path="/history"     element={<History         />} />
                         <Route path="/dashboard"   element={<Dashboard       />} />
                         <Route path="/chatdetails" element={<ChatDetails     />} />
+
+                        {/* Staff and researchers (the study pages) */}
+                        <Route element={<IsResearcher />}>
+                            <Route path="/admin/study/library" element={<AdminStudyLibrary />} />
+                        </Route>
 
                         {/* Staff only */}
                         <Route element={<IsStaff />}>

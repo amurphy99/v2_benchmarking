@@ -1,0 +1,40 @@
+{
+    "description" : "German translation of the made-up post-session stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "post_session",
+    "version"     : 1,
+    "title"       : "Rückblick auf die Sitzung",
+    "intro"       : "Diese letzten Fragen beziehen sich auf die gesamte Sitzung.",
+    "sections"    : [
+        {
+            "items" : [
+                {
+                    "id"      : "preferred_part",
+                    "type"    : "choice",
+                    "text"    : "Welcher Teil der Sitzung hat Ihnen besser gefallen?",
+                    "options" : [
+                        {"id": "first",         "label": "Der erste Teil"},
+                        {"id": "second",        "label": "Der zweite Teil"},
+                        {"id": "no_preference", "label": "Ich habe keine Vorliebe"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "Ihre Erfahrung",
+            "text"  : "Wie gut beschreibt jede Aussage Ihre Erfahrung?",
+            "scale" : {"points": 7, "low": "Überhaupt nicht", "high": "Voll und ganz"},
+            "items" : [
+                {"id": "enjoyed",    "type": "rating", "text": "Es hat mir Spaß gemacht, mit dem Avatar zu sprechen."},
+                {"id": "talk_again", "type": "rating", "text": "Ich würde wieder mit dem Avatar sprechen."},
+                {"id": "at_ease",    "type": "rating", "text": "Ich habe mich während der Sitzung wohlgefühlt."}
+            ]
+        },
+        {
+            "title" : "In Ihren eigenen Worten",
+            "items" : [
+                {"id": "avatar_in_a_word", "type": "text", "required": false, "text": "Wie würden Sie den Avatar in ein oder zwei Worten beschreiben?"},
+                {"id": "stood_out",        "type": "text", "required": false, "long": true, "text": "Was ist Ihnen am Verhalten des Avatars besonders aufgefallen?"}
+            ]
+        }
+    ]
+}

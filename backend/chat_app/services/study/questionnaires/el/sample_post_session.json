@@ -1,0 +1,40 @@
+{
+    "description" : "Greek translation of the made-up post-session stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "post_session",
+    "version"     : 1,
+    "title"       : "Ανασκόπηση της συνεδρίας",
+    "intro"       : "Αυτές οι τελευταίες ερωτήσεις αφορούν τη συνεδρία συνολικά.",
+    "sections"    : [
+        {
+            "items" : [
+                {
+                    "id"      : "preferred_part",
+                    "type"    : "choice",
+                    "text"    : "Ποιο μέρος της συνεδρίας προτιμήσατε;",
+                    "options" : [
+                        {"id": "first",         "label": "Το πρώτο μέρος"},
+                        {"id": "second",        "label": "Το δεύτερο μέρος"},
+                        {"id": "no_preference", "label": "Δεν έχω προτίμηση"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "Η εμπειρία σας",
+            "text"  : "Πόσο καλά περιγράφει κάθε πρόταση την εμπειρία σας;",
+            "scale" : {"points": 7, "low": "Καθόλου", "high": "Πάρα πολύ"},
+            "items" : [
+                {"id": "enjoyed",    "type": "rating", "text": "Μου άρεσε να μιλάω με το άβαταρ."},
+                {"id": "talk_again", "type": "rating", "text": "Θα μιλούσα ξανά με το άβαταρ."},
+                {"id": "at_ease",    "type": "rating", "text": "Ένιωθα άνετα κατά τη διάρκεια της συνεδρίας."}
+            ]
+        },
+        {
+            "title" : "Με δικά σας λόγια",
+            "items" : [
+                {"id": "avatar_in_a_word", "type": "text", "required": false, "text": "Με μία ή δύο λέξεις, πώς θα περιγράφατε το άβαταρ;"},
+                {"id": "stood_out",        "type": "text", "required": false, "long": true, "text": "Τι σας έκανε εντύπωση στον τρόπο που συμπεριφερόταν το άβαταρ;"}
+            ]
+        }
+    ]
+}

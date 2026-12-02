@@ -10,7 +10,8 @@ the profile menu.
 
 A study account opens its study session and no other page: participants share
 its login, so the pages that show an account's own chats stay closed to it (the
-backend refuses the same requests).
+backend refuses the same requests). The study pages under `/admin/study` are
+for staff and researchers (`IsResearcher`).
 
 */
 import type { ReactElement                  } from "react";
@@ -108,4 +109,10 @@ export function IsStaff() {
 
     if (loading) return <Spinner />
     return account.user.is_staff ? <Outlet /> : <Navigate to="/profile" replace />;
+}
+
+// Only staff and researchers open the study pages (inside `Protected`, so the account is loaded)
+export function IsResearcher(): ReactElement {
+    const { account } = useAuth();
+    return usesAdminHeader(account) ? <Outlet /> : <Navigate to="/profile" replace />;
 }

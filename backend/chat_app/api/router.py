@@ -4,14 +4,16 @@ URL routes for the REST API (mounted under `/api/`).
 `backend.chat_app.api.router`
 
 ViewSets go through the DRF router; single-object endpoints, staff account
-creation, and the JWT login routes are listed in `urlpatterns`. There is no public
-signup route: staff create every account.
+creation, the study endpoints (`study/views.py`), and the JWT login routes are
+listed in `urlpatterns`. There is no public signup route: staff create every
+account.
 
 """
 from rest_framework.routers         import DefaultRouter
 from django.urls import path, include
 
-from .health import health
+from .health      import health
+from .study.views import StudyLibraryView    # Study library (staff and researchers)
 from .views import (
     AdminProfileViewSet,                     # Admin participant settings
     AdminCaregiverViewSet,                   # Admin caregiver links
@@ -71,6 +73,9 @@ urlpatterns = [
     path("admin/accounts/", AdminCreateAccountView.as_view(), name="admin_create_account"),
     path("map-task/maps/",  MapTaskMapsView       .as_view(), name="map_task_maps"       ),
     
+    # Study pages (staff and researchers)
+    path("study/library/", StudyLibraryView.as_view(), name="study_library"),
+
     # Single-row resources
     path("rag/<int:ragid>/", RAGInstructionsView.as_view(), name="rag_instructions"),
     path("chatsession/<int:sessionid>/", ChatSessionView.as_view(), name="chatsession"),

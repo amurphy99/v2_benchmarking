@@ -437,3 +437,66 @@ export type ElicitationTaskHistory = {
 
 // Unsaved older sessions may show current variant materials, without historical outcomes
 export type SessionTaskHistory = {recorded: boolean; view: MapTaskHistory | PlanningTaskHistory | ElicitationTaskHistory | null};
+
+// =======================================================================
+// Study Library (questionnaires and screens)
+// =======================================================================
+// Mirrors what `backend/chat_app/services/study/library.py` sends (`questionnaire_view`, and a screen file as written);
+// its folder's README describes the files
+
+// The scale a statement is rated on (an answer is one of its points' numbers, from `start`)
+export type RatingScale = {
+    points : number;            // How many points it has
+    start  : 0 | 1;             // The number of its first point
+    low    : string;            // The words at its first point
+    high   : string;            // The words at its last point
+    labels : string[] | null;   // The words on every point (null when only the ends are named)
+};
+
+// One thing a choice item offers (an answer is its id)
+export type QuestionOption = {id: string; label: string};
+
+// One question, by its `type` (`id` is what its answer is saved under; `required`: it needs an answer)
+export type QuestionItem =
+    | {id: string; required: boolean; type: "rating"; text: string; scale: RatingScale; shared: boolean}  // `text` is "" for a pair of opposite words; `shared`: the scale is its section's
+    | {id: string; required: boolean; type: "choice" | "multi_choice"; text: string; options: QuestionOption[]}
+    | {id: string; required: boolean; type: "text"; text: string; long: boolean}                          // `long`: a box of several lines
+    | {id: string; required: boolean; type: "number"; text: string; min: number | null; max: number | null; whole: boolean};
+
+// A group of items under one heading ("" for no heading or paragraph)
+export type QuestionSection = {title: string; text: string; items: QuestionItem[]};
+
+// When in a session a questionnaire is meant for
+export type QuestionnaireKind = "pre_session" | "mid_session" | "post_session";
+
+// One questionnaire file in one language (`description` is its note for researchers)
+export type Questionnaire = {
+    description : string;
+    kind        : QuestionnaireKind;
+    version     : number;              // Raised whenever its questions or options change
+    title       : string;
+    intro       : string;              // "" for none
+    sections    : QuestionSection[];
+};
+
+// One block of a screen: a heading, a paragraph, or a list of points
+export type ScreenBlock = {type: "heading" | "text"; text: string} | {type: "list"; items: string[]};
+
+// One screen file in one language: a page of text with a Continue button
+export type StudyScreen = {description: string; title: string; blocks: ScreenBlock[]};
+
+// One answer: a point's number (rating) or the number typed, an option's id or the words typed, or several option ids
+export type QuestionnaireAnswer  = number | string | string[];
+export type QuestionnaireAnswers = Record<string, QuestionnaireAnswer>;   // By item id (an unanswered item has no entry)
+
+// Why the backend refused one answer (`AnswerError` in `library.py`)
+export type AnswerError = "required" | "invalid" | "unknown_item";
+
+// The whole library, from `GET /api/study/library/` (staff and researchers): every file in each language it has
+export type LibraryQuestionnaire = {id: string; kind: QuestionnaireKind; version: number; translations: Record<string, Questionnaire>};
+export type LibraryScreen        = {id: string; translations: Record<string, StudyScreen>};
+export type StudyLibrary         = {
+    languages      : string[];                 // Every content language a file can have, English first ("en", "de", "el")
+    questionnaires : LibraryQuestionnaire[];
+    screens        : LibraryScreen[];
+};

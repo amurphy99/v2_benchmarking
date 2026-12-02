@@ -1,0 +1,42 @@
+{
+    "description" : "Greek translation of the made-up mid-session stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "mid_session",
+    "version"     : 1,
+    "title"       : "Για τις συνομιλίες που μόλις είχατε",
+    "intro"       : "Όταν απαντάτε, σκεφτείτε τις συνομιλίες που μόλις είχατε με το άβαταρ.",
+    "sections"    : [
+        {
+            "title" : "Πώς πήγαν οι συνομιλίες",
+            "text"  : "Πόσο συμφωνείτε με καθεμία από τις παρακάτω προτάσεις;",
+            "scale" : {"points": 5, "low": "Διαφωνώ απόλυτα", "high": "Συμφωνώ απόλυτα"},
+            "items" : [
+                {"id": "understood_me",  "type": "rating", "text": "Το άβαταρ κατάλαβε αυτά που είπα."},
+                {"id": "listened",       "type": "rating", "text": "Το άβαταρ φαινόταν να με ακούει."},
+                {"id": "knew_my_turn",   "type": "rating", "text": "Ήταν εύκολο να καταλάβω πότε ήταν η σειρά μου να μιλήσω."},
+                {"id": "interrupted_me", "type": "rating", "text": "Το άβαταρ με διέκοψε."},
+                {"id": "felt_natural",   "type": "rating", "text": "Οι συνομιλίες έμοιαζαν φυσικές."}
+            ]
+        },
+        {
+            "title" : "Το άβαταρ",
+            "text"  : "Για κάθε ζεύγος λέξεων, επιλέξτε το σημείο που περιγράφει καλύτερα το άβαταρ.",
+            "items" : [
+                {"id": "unfriendly_friendly",     "type": "rating", "scale": {"points": 5, "low": "Μη φιλικό",               "high": "Φιλικό"}},
+                {"id": "machinelike_humanlike",   "type": "rating", "scale": {"points": 5, "low": "Μηχανικό",                "high": "Ανθρώπινο"}},
+                {"id": "unresponsive_responsive", "type": "rating", "scale": {"points": 5, "low": "Ανταποκρίνεται ελάχιστα", "high": "Ανταποκρίνεται γρήγορα"}}
+            ]
+        },
+        {
+            "title" : "Προσπάθεια",
+            "items" : [
+                {
+                    "id"    : "effort",
+                    "type"  : "rating",
+                    "text"  : "Πόση προσπάθεια χρειάστηκε για να μιλήσετε με το άβαταρ;",
+                    "scale" : {"points": 11, "start": 0, "low": "Καμία προσπάθεια", "high": "Πάρα πολλή προσπάθεια"}
+                },
+                {"id": "comments", "type": "text", "long": true, "required": false, "text": "Θα θέλατε να πείτε κάτι ακόμη για αυτές τις συνομιλίες;"}
+            ]
+        }
+    ]
+}

@@ -1,0 +1,42 @@
+{
+    "description" : "German translation of the made-up mid-session stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "mid_session",
+    "version"     : 1,
+    "title"       : "Zu den Gesprächen, die Sie gerade geführt haben",
+    "intro"       : "Denken Sie bei Ihren Antworten an die Gespräche, die Sie gerade mit dem Avatar geführt haben.",
+    "sections"    : [
+        {
+            "title" : "Wie die Gespräche verliefen",
+            "text"  : "Wie sehr stimmen Sie den folgenden Aussagen zu?",
+            "scale" : {"points": 5, "low": "Stimme überhaupt nicht zu", "high": "Stimme voll und ganz zu"},
+            "items" : [
+                {"id": "understood_me",  "type": "rating", "text": "Der Avatar hat verstanden, was ich gesagt habe."},
+                {"id": "listened",       "type": "rating", "text": "Der Avatar schien mir zuzuhören."},
+                {"id": "knew_my_turn",   "type": "rating", "text": "Es war leicht zu erkennen, wann ich an der Reihe war zu sprechen."},
+                {"id": "interrupted_me", "type": "rating", "text": "Der Avatar hat mich unterbrochen."},
+                {"id": "felt_natural",   "type": "rating", "text": "Die Gespräche fühlten sich natürlich an."}
+            ]
+        },
+        {
+            "title" : "Der Avatar",
+            "text"  : "Wählen Sie bei jedem Wortpaar den Punkt, der den Avatar am besten beschreibt.",
+            "items" : [
+                {"id": "unfriendly_friendly",     "type": "rating", "scale": {"points": 5, "low": "Unfreundlich",  "high": "Freundlich"}},
+                {"id": "machinelike_humanlike",   "type": "rating", "scale": {"points": 5, "low": "Maschinenhaft", "high": "Menschlich"}},
+                {"id": "unresponsive_responsive", "type": "rating", "scale": {"points": 5, "low": "Reagiert kaum", "high": "Reagiert schnell"}}
+            ]
+        },
+        {
+            "title" : "Anstrengung",
+            "items" : [
+                {
+                    "id"    : "effort",
+                    "type"  : "rating",
+                    "text"  : "Wie anstrengend war es, mit dem Avatar zu sprechen?",
+                    "scale" : {"points": 11, "start": 0, "low": "Überhaupt nicht anstrengend", "high": "Sehr anstrengend"}
+                },
+                {"id": "comments", "type": "text", "long": true, "required": false, "text": "Möchten Sie noch etwas zu diesen Gesprächen sagen?"}
+            ]
+        }
+    ]
+}

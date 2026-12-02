@@ -1,0 +1,61 @@
+{
+    "description" : "German translation of the made-up pre-session stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "pre_session",
+    "version"     : 1,
+    "title"       : "Bevor wir beginnen",
+    "intro"       : "Bitte beantworten Sie vor Beginn der Sitzung einige Fragen zu Ihrer Person. Es gibt keine richtigen oder falschen Antworten.",
+    "sections"    : [
+        {
+            "title" : "Zu Ihrer Person",
+            "items" : [
+                {"id": "age", "type": "number", "text": "Wie alt sind Sie?", "min": 18, "max": 120},
+                {
+                    "id"      : "first_language",
+                    "type"    : "choice",
+                    "text"    : "Ist Deutsch Ihre Muttersprache?",
+                    "options" : [{"id": "yes", "label": "Ja"}, {"id": "no", "label": "Nein"}]
+                },
+                {
+                    "id"      : "assistant_use",
+                    "type"    : "choice",
+                    "text"    : "Wie oft sprechen Sie mit einem Sprachassistenten wie Siri, Alexa oder Google Assistant?",
+                    "options" : [
+                        {"id": "never",   "label": "Nie"},
+                        {"id": "yearly",  "label": "Ein paar Mal im Jahr"},
+                        {"id": "monthly", "label": "Etwa einmal im Monat"},
+                        {"id": "weekly",  "label": "Etwa einmal pro Woche"},
+                        {"id": "daily",   "label": "Jeden Tag oder fast jeden Tag"}
+                    ]
+                },
+                {
+                    "id"       : "assistant_devices",
+                    "type"     : "multi_choice",
+                    "required" : false,
+                    "text"     : "Mit welchen dieser Geräte haben Sie schon gesprochen? Wählen Sie alle aus, die zutreffen.",
+                    "options"  : [
+                        {"id": "phone",   "label": "Ein Sprachassistent auf dem Smartphone"},
+                        {"id": "speaker", "label": "Ein intelligenter Lautsprecher"},
+                        {"id": "car",     "label": "Die Sprachsteuerung im Auto"},
+                        {"id": "tv",      "label": "Ein Fernseher oder eine Fernbedienung mit Sprachsteuerung"},
+                        {"id": "other",   "label": "Etwas anderes"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "Sprechen mit Technik",
+            "text"  : "Wie sehr stimmen Sie den folgenden Aussagen zu?",
+            "scale" : {"labels": ["Stimme überhaupt nicht zu", "Stimme nicht zu", "Weder noch", "Stimme zu", "Stimme voll und ganz zu"]},
+            "items" : [
+                {"id": "comfortable_talking",   "type": "rating", "text": "Ich fühle mich wohl dabei, laut mit einem Computer zu sprechen."},
+                {"id": "expects_understanding", "type": "rating", "text": "Ich erwarte, dass ein Computer versteht, was ich sage."},
+                {"id": "enjoys_new_technology", "type": "rating", "text": "Ich probiere gern neue Technik aus."}
+            ]
+        },
+        {
+            "items" : [
+                {"id": "comments", "type": "text", "long": true, "required": false, "text": "Gibt es etwas, das wir wissen sollten, bevor wir beginnen?"}
+            ]
+        }
+    ]
+}

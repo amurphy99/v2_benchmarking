@@ -31,4 +31,5 @@ export { TranscriptPlayback  } from "@/pages/transcript_playback/TranscriptPlayb
 export { AdminParticipants   } from "@/pages/admin/AdminParticipants";
 export { AdminCreateAccount  } from "@/pages/admin/AdminCreateAccount";
 export { AdminMapTaskMaps    } from "@/pages/admin/AdminMapTaskMaps";
+export { AdminStudyLibrary   } from "@/pages/admin/study/AdminStudyLibrary";
 export { AdminRobotView      } from "@/pages/admin/robot_view/AdminRobotView";  // Experimental Buddy media

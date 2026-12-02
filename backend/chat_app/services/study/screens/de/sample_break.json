@@ -1,0 +1,10 @@
+{
+    "description" : "German translation of the made-up break stand-in. Written alongside the code, not by a native speaker.",
+    "title"       : "Zeit für eine kurze Pause",
+    "blocks"      : [
+        {"type": "text",    "text": "Sie haben den ersten Teil der Sitzung abgeschlossen. Vielen Dank!"},
+        {"type": "heading", "text": "Bevor es weitergeht"},
+        {"type": "list",    "items": ["Ruhen Sie sich einen Moment aus.", "Trinken Sie gern einen Schluck Wasser.", "Sagen Sie der Versuchsleitung Bescheid, falls etwas unklar war."]},
+        {"type": "text",    "text": "Drücken Sie auf „Weiter“, wenn Sie für den nächsten Teil bereit sind."}
+    ]
+}

@@ -1,0 +1,40 @@
+{
+    "description" : "A made-up stand-in for the study's post-session questionnaire, for trying the study pages. Replace it once the approved questionnaire arrives.",
+    "kind"        : "post_session",
+    "version"     : 1,
+    "title"       : "Looking back on the session",
+    "intro"       : "These last questions are about the session as a whole.",
+    "sections"    : [
+        {
+            "items" : [
+                {
+                    "id"      : "preferred_part",
+                    "type"    : "choice",
+                    "text"    : "Which part of the session did you prefer?",
+                    "options" : [
+                        {"id": "first",         "label": "The first part"},
+                        {"id": "second",        "label": "The second part"},
+                        {"id": "no_preference", "label": "I have no preference"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "Your experience",
+            "text"  : "How well does each statement describe your experience?",
+            "scale" : {"points": 7, "low": "Not at all", "high": "Very much"},
+            "items" : [
+                {"id": "enjoyed",    "type": "rating", "text": "I enjoyed talking with the avatar."},
+                {"id": "talk_again", "type": "rating", "text": "I would talk with the avatar again."},
+                {"id": "at_ease",    "type": "rating", "text": "I felt at ease during the session."}
+            ]
+        },
+        {
+            "title" : "In your own words",
+            "items" : [
+                {"id": "avatar_in_a_word", "type": "text", "required": false, "text": "In a word or two, how would you describe the avatar?"},
+                {"id": "stood_out",        "type": "text", "required": false, "long": true, "text": "What stood out to you about how the avatar behaved?"}
+            ]
+        }
+    ]
+}

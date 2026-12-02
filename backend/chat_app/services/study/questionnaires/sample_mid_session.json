@@ -1,0 +1,42 @@
+{
+    "description" : "A made-up stand-in for a mid-session questionnaire about the chats just finished, for trying the study pages. Replace it once the approved questionnaire arrives.",
+    "kind"        : "mid_session",
+    "version"     : 1,
+    "title"       : "About the conversations you just had",
+    "intro"       : "Think about the conversations you have just had with the avatar when you answer.",
+    "sections"    : [
+        {
+            "title" : "How the conversations went",
+            "text"  : "How much do you agree with each statement?",
+            "scale" : {"points": 5, "low": "Strongly disagree", "high": "Strongly agree"},
+            "items" : [
+                {"id": "understood_me",  "type": "rating", "text": "The avatar understood what I said."},
+                {"id": "listened",       "type": "rating", "text": "The avatar seemed to be listening to me."},
+                {"id": "knew_my_turn",   "type": "rating", "text": "It was easy to tell when it was my turn to speak."},
+                {"id": "interrupted_me", "type": "rating", "text": "The avatar interrupted me."},
+                {"id": "felt_natural",   "type": "rating", "text": "The conversations felt natural."}
+            ]
+        },
+        {
+            "title" : "The avatar",
+            "text"  : "For each pair of words, choose the point that best describes the avatar.",
+            "items" : [
+                {"id": "unfriendly_friendly",     "type": "rating", "scale": {"points": 5, "low": "Unfriendly",   "high": "Friendly"}},
+                {"id": "machinelike_humanlike",   "type": "rating", "scale": {"points": 5, "low": "Machine-like", "high": "Human-like"}},
+                {"id": "unresponsive_responsive", "type": "rating", "scale": {"points": 5, "low": "Unresponsive", "high": "Responsive"}}
+            ]
+        },
+        {
+            "title" : "Effort",
+            "items" : [
+                {
+                    "id"    : "effort",
+                    "type"  : "rating",
+                    "text"  : "How much effort did it take to talk with the avatar?",
+                    "scale" : {"points": 11, "start": 0, "low": "No effort at all", "high": "A great deal of effort"}
+                },
+                {"id": "comments", "type": "text", "long": true, "required": false, "text": "Is there anything else you would like to say about these conversations?"}
+            ]
+        }
+    ]
+}

@@ -2,12 +2,12 @@
 --------------------------------------------------------------------------------
 `@frontend/src/components/Header`
 
-Staff on the Monitor page and its staff tools (Activity Instructions, Map Task
+Staff on the Monitor page and its tools (Studies, Activity Instructions, Map Task
 Maps, Accounts) get the admin version: the same profile menu and "Monitor" title,
 with tabs for Chat History and each of those tools. A researcher gets the admin
-version too, with only the tabs they can open: Chat History, and the Accounts
-page under the name "Participants" (it shows them only their own participants'
-settings).
+version too, with only the tabs they can open: Chat History, Studies, and the
+Accounts page under the name "Participants" (it shows them only their own
+participants' settings).
 
 */
 import { NavLink, useLocation } from "react-router-dom";
@@ -22,7 +22,7 @@ import { Profile } from "@/api";
 import { useProfile } from "@/hooks/queries/useProfile";
 import { Spinner } from "react-bootstrap";
 import type { IconType } from "react-icons";
-import { LuClipboardList, LuMap, LuMessagesSquare, LuSettings2, LuUsers } from "react-icons/lu";
+import { LuClipboardList, LuFlaskConical, LuMap, LuMessagesSquare, LuSettings2, LuUsers } from "react-icons/lu";
 import { usesAdminHeader } from "@/routes/Protected";
 
 // One tab of the admin header
@@ -32,6 +32,7 @@ type AdminTab = {to: string; label: string; icon: IconType};
 // (`researcherLabel`: what a researcher's tab for the page is called, or null for a page only staff open)
 const ADMIN_NAV: (AdminTab & {researcherLabel: string | null})[] = [
     {to: "/admin",                 label: "Chat History",          researcherLabel: "Chat History", icon: LuMessagesSquare},
+    {to: "/admin/study/library",   label: "Studies",               researcherLabel: "Studies",      icon: LuFlaskConical  },
     {to: "/admin/chat/activities", label: "Activity Instructions", researcherLabel: null,           icon: LuClipboardList },
     {to: "/admin/map-task/maps",   label: "Map Task Maps",         researcherLabel: null,           icon: LuMap           },
     {to: "/admin/participants",    label: "Accounts",              researcherLabel: "Participants", icon: LuUsers         },

@@ -1,0 +1,61 @@
+{
+    "description" : "Greek translation of the made-up pre-session stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "pre_session",
+    "version"     : 1,
+    "title"       : "Πριν ξεκινήσουμε",
+    "intro"       : "Παρακαλούμε απαντήστε σε μερικές ερωτήσεις για εσάς πριν ξεκινήσει η συνεδρία. Δεν υπάρχουν σωστές ή λάθος απαντήσεις.",
+    "sections"    : [
+        {
+            "title" : "Σχετικά με εσάς",
+            "items" : [
+                {"id": "age", "type": "number", "text": "Πόσων ετών είστε;", "min": 18, "max": 120},
+                {
+                    "id"      : "first_language",
+                    "type"    : "choice",
+                    "text"    : "Είναι τα ελληνικά η μητρική σας γλώσσα;",
+                    "options" : [{"id": "yes", "label": "Ναι"}, {"id": "no", "label": "Όχι"}]
+                },
+                {
+                    "id"      : "assistant_use",
+                    "type"    : "choice",
+                    "text"    : "Πόσο συχνά μιλάτε σε έναν φωνητικό βοηθό, όπως το Siri, η Alexa ή το Google Assistant;",
+                    "options" : [
+                        {"id": "never",   "label": "Ποτέ"},
+                        {"id": "yearly",  "label": "Λίγες φορές τον χρόνο"},
+                        {"id": "monthly", "label": "Περίπου μία φορά τον μήνα"},
+                        {"id": "weekly",  "label": "Περίπου μία φορά την εβδομάδα"},
+                        {"id": "daily",   "label": "Κάθε μέρα ή σχεδόν κάθε μέρα"}
+                    ]
+                },
+                {
+                    "id"       : "assistant_devices",
+                    "type"     : "multi_choice",
+                    "required" : false,
+                    "text"     : "Σε ποια από τα παρακάτω έχετε μιλήσει; Επιλέξτε όσα ισχύουν.",
+                    "options"  : [
+                        {"id": "phone",   "label": "Έναν φωνητικό βοηθό σε κινητό τηλέφωνο"},
+                        {"id": "speaker", "label": "Ένα έξυπνο ηχείο"},
+                        {"id": "car",     "label": "Τις φωνητικές εντολές ενός αυτοκινήτου"},
+                        {"id": "tv",      "label": "Μια τηλεόραση ή ένα τηλεχειριστήριο με φωνητικές εντολές"},
+                        {"id": "other",   "label": "Κάτι άλλο"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "Μιλώντας με την τεχνολογία",
+            "text"  : "Πόσο συμφωνείτε με καθεμία από τις παρακάτω προτάσεις;",
+            "scale" : {"labels": ["Διαφωνώ απόλυτα", "Διαφωνώ", "Ούτε συμφωνώ ούτε διαφωνώ", "Συμφωνώ", "Συμφωνώ απόλυτα"]},
+            "items" : [
+                {"id": "comfortable_talking",   "type": "rating", "text": "Νιώθω άνετα να μιλάω δυνατά σε έναν υπολογιστή."},
+                {"id": "expects_understanding", "type": "rating", "text": "Περιμένω ένας υπολογιστής να καταλαβαίνει αυτά που λέω."},
+                {"id": "enjoys_new_technology", "type": "rating", "text": "Μου αρέσει να δοκιμάζω νέες τεχνολογίες."}
+            ]
+        },
+        {
+            "items" : [
+                {"id": "comments", "type": "text", "long": true, "required": false, "text": "Υπάρχει κάτι που θα θέλατε να γνωρίζουμε πριν ξεκινήσουμε;"}
+            ]
+        }
+    ]
+}

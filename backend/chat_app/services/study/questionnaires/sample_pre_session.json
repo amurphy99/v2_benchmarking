@@ -1,0 +1,61 @@
+{
+    "description" : "A made-up stand-in for the study's pre-session questionnaire, for trying the study pages. Replace it once the approved questionnaire arrives.",
+    "kind"        : "pre_session",
+    "version"     : 1,
+    "title"       : "Before we start",
+    "intro"       : "Please answer a few questions about yourself before the session begins. There are no right or wrong answers.",
+    "sections"    : [
+        {
+            "title" : "About you",
+            "items" : [
+                {"id": "age", "type": "number", "text": "How old are you?", "min": 18, "max": 120},
+                {
+                    "id"      : "first_language",
+                    "type"    : "choice",
+                    "text"    : "Is English your first language?",
+                    "options" : [{"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"}]
+                },
+                {
+                    "id"      : "assistant_use",
+                    "type"    : "choice",
+                    "text"    : "How often do you talk to a voice assistant, such as Siri, Alexa, or Google Assistant?",
+                    "options" : [
+                        {"id": "never",   "label": "Never"},
+                        {"id": "yearly",  "label": "A few times a year"},
+                        {"id": "monthly", "label": "About once a month"},
+                        {"id": "weekly",  "label": "About once a week"},
+                        {"id": "daily",   "label": "Every day or almost every day"}
+                    ]
+                },
+                {
+                    "id"       : "assistant_devices",
+                    "type"     : "multi_choice",
+                    "required" : false,
+                    "text"     : "Which of these have you spoken to? Choose any that apply.",
+                    "options"  : [
+                        {"id": "phone",   "label": "A voice assistant on a phone"},
+                        {"id": "speaker", "label": "A smart speaker"},
+                        {"id": "car",     "label": "Voice controls in a car"},
+                        {"id": "tv",      "label": "A TV or remote with voice controls"},
+                        {"id": "other",   "label": "Something else"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "Talking with technology",
+            "text"  : "How much do you agree with each statement?",
+            "scale" : {"labels": ["Strongly disagree", "Disagree", "Neither agree nor disagree", "Agree", "Strongly agree"]},
+            "items" : [
+                {"id": "comfortable_talking",   "type": "rating", "text": "I feel comfortable talking to a computer out loud."},
+                {"id": "expects_understanding", "type": "rating", "text": "I expect a computer to understand what I say."},
+                {"id": "enjoys_new_technology", "type": "rating", "text": "I enjoy trying out new technology."}
+            ]
+        },
+        {
+            "items" : [
+                {"id": "comments", "type": "text", "long": true, "required": false, "text": "Is there anything you would like us to know before we start?"}
+            ]
+        }
+    ]
+}
