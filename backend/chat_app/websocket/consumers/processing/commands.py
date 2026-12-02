@@ -166,6 +166,16 @@ async def _set_feature(consumer: ChatConsumer, payload: dict[str, object]) -> No
     features[name].on = value["on"]
     logger.info(f"{lu.CC_MAIN} Shared feature {lu.CC_H}{name}{lu.CC_R} switched {'on' if value['on'] else 'off'}.{lu.RESET}")
 
+# End the chat normally, for whoever sent the command
+async def _end_chat(consumer: ChatConsumer, payload: dict[str, object]) -> None:
+    """
+    Nothing happens here: the transport that carried the command ends the chat once this
+    command's ack has gone out (`handlers/ws_events.py`, `handlers/ch_events.py`), since
+    nothing can be sent on the chat's socket after it closes. Each transport also knows
+    who asked, which is the reason the chat records for its end.
+    """
+    return None
+
 # --------------------------------------------------------------------------------
 # Map the given command name to it's designated "handler" function defined above
 # --------------------------------------------------------------------------------
@@ -188,6 +198,7 @@ COMMAND_HANDLERS: dict[str, CommandHandler] = {
     "set_recording"      : _set_recording,
     "set_feature"        : _set_feature,
     "get_control_state"  : _get_control_state,
+    "end_chat"           : _end_chat,
 }
 
 

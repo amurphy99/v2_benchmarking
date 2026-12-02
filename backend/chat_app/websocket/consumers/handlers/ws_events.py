@@ -58,7 +58,7 @@ async def handle_receive_json(consumer: ChatConsumer, data: object) -> None:
     elif msg_type == "tts_playback"      : await handle_playback_event       (consumer, data)
     elif msg_type == "avatar_feedback"   : await handle_avatar_feedback      (consumer, data)
     elif msg_type == "ping"              : await handle_ping                 (consumer, data)
-    elif msg_type == "end_chat"          : await consumer.end_chat(announce=False)
+    elif msg_type == "end_chat"          : await consumer.end_chat(announce=False, reason="client")
 
     # Unknown JSON
     else: logger.info(f"{CC_MAIN} {lu.RED}Unknown JSON{CC_R} received: {data} {RESET}")
@@ -111,6 +111,10 @@ async def handle_client_command(consumer: ChatConsumer, data: dict[str, object])
     # Send an acknowledgement back through the same socket & broadcast the confirmed control state
     await consumer.send_json({"type": "command_ack", "data": ack})
     if ack["ok"]: await consumer._broadcast_control_state(ack["state"])
+
+    # An accepted `end_chat` command ends the chat last, once its ack has gone out
+    # (the client asked, as with its `end_chat` frame, so it isn't told with `chat_ended`)
+    if ack["ok"] and (ack["name"] == "end_chat"): await consumer.end_chat(announce=False, reason="client")
 
 # --------------------------------------------------------------------------------
 # [LATENCY] Echo a ping's client timestamp, so the client can time the round trip

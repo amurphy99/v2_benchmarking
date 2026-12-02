@@ -105,15 +105,21 @@ Related code outside this directory:
 
 1. Initialize response, task, and connection state before accepting the socket.
 2. Authenticate the user and identify the frontend source.
-3. Check the client's starting setup (`avatar` and `subtitles`), read the profile's language,
-   then build the harness for the requested `chat_type`, `condition`, and `variant`, refusing
-   an unknown value with `4005`. The harness carries the language the whole chat runs in
-   (`self.language`): the profile's when the chat type has it, and US English otherwise.
+3. Check the client's starting setup (`avatar` and `subtitles`), then ask
+   `StudyService.chat_for` whether the chat runs as a study session's step (`study_step`). A
+   step supplies the chat type, condition, variant, feature switches, and language in place
+   of the client's own, and a study account can open no other chat
+   (`services/study/README.md`). Then read the profile's language and build the harness for
+   the `chat_type`, `condition`, and `variant`. Anything refused closes with `4005`. The
+   harness carries the language the whole chat runs in (`self.language`): the profile's
+   when the chat type has it, and US English otherwise.
 4. Select source-dependent STT, TTS, and automatic-response settings.
 5. Close stale active sessions, then create the new active `ChatSession`, recording its chat
    type, condition, and variant, and whether the profile's `debug_mode` switch is on (a
    debug-mode client also gets each reply's timing, and control state an admin changes). A
-   task chat's `ChatRun` also records the starting setup and the language the chat runs in.
+   task chat's `ChatRun` also records the shared features it starts with, the starting
+   setup, and the language the chat runs in. A study step's chat always records a run, which
+   names the step, and never starts in debug mode.
 6. Build the bounded in-memory `context_buffer` used for LLM calls.
 7. Join the session room and control Channels groups.
 8. Create the `SpeechToTextProvider` for the chat's language, the incremental recorder, and the
@@ -147,7 +153,7 @@ Frontend JSON
 | `tts_playback` | `processing.playback.handle_playback_event` | Store optional assistant playback timing (a "started" report completes the reply's timing), or record a reply cut off partway (`cut_off`) |
 | `overlapped_speech` | `ws_events.handle_overlap` | Track a frontend overlap notification |
 | `ping` | `ws_events.handle_ping` | Echo the client's timestamp in a `pong`, so it can time the round trip |
-| `end_chat` | `ChatConsumer.end_chat` | Send the chat type's reveal (`task_reveal`, if it has one), then close the primary socket and session |
+| `end_chat` | `ChatConsumer.end_chat` | Save how the chat ended (`client`), send the chat type's reveal (`task_reveal`, if it has one), then close the primary socket and session |
 
 The router handles transport validation. Downstream processing functions receive
 normalized values or a validated payload rather than owning WebSocket dispatch.
@@ -399,6 +405,12 @@ Listener frontend
 return acknowledgements differently. They share all command behavior through the same
 dispatcher.
 
+The `end_chat` command is the one whose effect isn't in its handler. Nothing can be sent on
+the chat's socket once it closes, so each transport ends the chat itself
+(`ChatConsumer.end_chat`) after the command's ack and the control state have gone out. The
+transport also knows who asked: a listener's command records `listener` and tells the
+client with `chat_ended`, and the primary client's own records `client`.
+
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Channels Groups and Event Methods                                                -->
 <!-- -------------------------------------------------------------------------------- -->
@@ -410,7 +422,7 @@ Groups are scoped by `ChatSession.id`:
 |---|---|---|
 | `chat_<sid>` | Primary and listeners | Committed user/assistant message broadcasts |
 | `chat_<sid>_mon` | Listeners | Biomarkers, stream state, recording state, and control state |
-| `chat_<sid>_ctl` | Primary | Commands sent from listener connections |
+| `chat_<sid>_ctl` | Primary | Commands sent from listener connections, and `ws.end_chat` from a study session's moves |
 
 Channels converts dots in an event `type` into underscores when selecting a consumer
 method. For example:
@@ -423,6 +435,13 @@ method. For example:
 These `ws_*` methods must remain methods on the consumer classes even when their bodies
 delegate to handler modules. Ordinary processing functions do not need consumer-method
 passthroughs.
+
+`ws.end_chat` is the one event that comes from outside the consumers. When a study
+session's researcher skips or restarts the step a chat runs as, or ends that session, the
+REST request sends it to the chat's control group once its own change is saved
+(`services/study/sessions.py`), and `ChatConsumer.ws_end_chat` ends the chat normally. It
+arrives because the REST API and the sockets share one process's channel layer
+(`utils/groups.control_group_name` names the group for both).
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Message Persistence and Database State                                           -->
@@ -461,13 +480,31 @@ whole callback task remains background work relative to response delivery.
 4. Cancel and await connection-owned response coordinator tasks.
 5. Flush any staged user text that never received a response.
 6. Finalize or discard the temporary user-only WAV according to the recording toggle.
-7. Attach `SessionAudio` metadata, mark the session inactive, then schedule slower analysis
-   (skipped when the participant's `Profile.run_post_chat_analysis` is off).
+7. Attach `SessionAudio` metadata, mark the session inactive with how it ended, then
+   schedule slower analysis (skipped when the participant's `Profile.run_post_chat_analysis`
+   is off).
 8. Leave every Channels group.
 9. Clear model/session references and reset per-session response state.
 
 `ChatListenerConsumer.disconnect()` only leaves its groups. A listener never owns or
 closes the underlying chat session.
+
+**How a chat ended** is saved on its session (`ChatSession.end_reason`). Every normal end
+goes through `ChatConsumer.end_chat(announce=..., reason=...)`:
+
+| Reason | The chat ended because |
+|---|---|
+| `client` | Its client sent `end_chat` (the message, or the command) |
+| `task` | A reply ended it (`ResponseOutcome.close_after`): a finished task, or a goodbye the user confirmed |
+| `listener` | Whoever monitors it ended it: a listener's `end_chat` command, or a study session move (`ws.end_chat`) |
+| `disconnected` | Anything else. `disconnect` saves this when `end_chat` never ran: a closed tab, a lost connection, or a connection replaced by a newer one |
+
+`end_chat` saves the reason before it sends its last frames, because the teardown above can
+take seconds (storing a recording) and a study step's Continue reads the reason, not
+`is_active`. So a reason can be on record while its session is still active. The first end
+wins: a chat already ending isn't ended again. A session left active across a backend
+restart is closed at startup with no reason (`""`), as are chats from before reasons were
+saved.
 
 
 <!-- -------------------------------------------------------------------------------- -->
@@ -496,4 +533,5 @@ messages. The consumer saves initial materials before calling `harness.start()`.
 no primary-client frame; the admin task details page uses the scoped REST task-history
 endpoint (documented in `harnesses/README.md`). The participant's client gets a smaller view of its
 own once the chat ends instead: `ChatConsumer.end_chat` sends the harness's `reveal_view()` as
-a `task_reveal` frame on either normal end, just before the close.
+a `task_reveal` frame on every normal end, just before the close (a study step can switch it
+off for its chat).

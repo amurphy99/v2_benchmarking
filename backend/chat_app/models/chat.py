@@ -57,6 +57,17 @@ class ChatSession(models.Model):
     # Levels of risk evaluated in the post-chat analysis
     RISK_LEVEL_CHOICES = [(0, "None"), (1, 'Low'), (2, 'Medium'), (3, 'High'), (4, 'Critical')]
 
+    # How a chat ended (`ChatConsumer.end_chat` and `disconnect` record it)
+    END_REASON_CHOICES = [
+        ("client",       "Client"      ),  # The client's `end_chat`
+        ("task",         "Task"        ),  # A reply that ends the chat: a finished task, or a goodbye the user confirmed
+        ("listener",     "Listener"    ),  # Whoever monitors it: an admin listener's `end_chat`, or a study session control
+        ("disconnected", "Disconnected"),  # Anything else: a closed tab, a lost or replaced connection
+    ]
+
+    # The ends that are normal ones (a study step's chat counts as done only after one of these)
+    NORMAL_END_REASONS = ("client", "task", "listener")
+
     # --------------------------------------------------------------------------------
     # Initialized on chat creation
     # --------------------------------------------------------------------------------
@@ -85,6 +96,10 @@ class ChatSession(models.Model):
     #       end, or as properties...
     is_active  = models.BooleanField (default=True)
     end_ts          = models.DateTimeField(**init_args)                  # `start_ts` is a property defined elsewhere
+
+    # How it ended ("" while it runs, and where none was saved: an older chat, or one closed at startup)
+    # A normal end is saved as it happens, so it can be set while `is_active` is still True
+    end_reason = models.CharField(max_length=16, choices=END_REASON_CHOICES, blank=True, default="")
     # These are filled out based on the user's current settings at the time the chat ends
     taskType    = models.CharField(**init_args, max_length=255, default="chat")
     taskSubtype = models.CharField(**init_args, max_length=255, default="N/A")

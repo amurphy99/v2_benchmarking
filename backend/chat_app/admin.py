@@ -3,7 +3,7 @@ from django.contrib  import admin
 import json
 from django.http import HttpResponse
 
-from .models import Account, Profile, Reminder, UserSettings, Goal, AlbumImage, ChatSession, SessionAudio, ChatMessage, RAGInstructions, Activity, LLMTurnLog, ChatRun, StudyProtocol
+from .models import Account, Profile, Reminder, UserSettings, Goal, AlbumImage, ChatSession, SessionAudio, ChatMessage, RAGInstructions, Activity, LLMTurnLog, ChatRun, StudyProtocol, StudySession, StudyStep, QuestionnaireResponse
 
 # TODO: Maybe we should add custom admin view and export logic for other models (such as biomarkers) as well to easily export data after collection. 
 
@@ -28,11 +28,11 @@ class ChatMessageInline(admin.TabularInline):
     def has_add_permission(self, request, obj=None):
         return False
 
-# A task chat's run: the condition and variant it ran with, and the setup it started with
+# A chat's run: what it ran with, the setup it started with, and its study step (when it has one)
 class ChatRunInline(admin.StackedInline):
     model           = ChatRun
     extra           = 0
-    readonly_fields = ("condition", "variant", "avatar", "subtitles", "language")
+    readonly_fields = ("condition", "variant", "features", "avatar", "subtitles", "language", "study_step")
     can_delete      = False
 
     def has_add_permission(self, request, obj=None):
@@ -40,8 +40,8 @@ class ChatRunInline(admin.StackedInline):
 
 @admin.register(ChatSession)
 class ChatSessionAdmin(admin.ModelAdmin):
-    list_display        = ("id", "profile", "source", "chat_type", "run_condition", "run_variant", "taskType", "is_active", "date", "end_ts")
-    list_filter         = ("is_active", "source", "chat_type", "run__condition", "run__variant", "taskType") # filtering based on speific fields
+    list_display        = ("id", "profile", "source", "chat_type", "run_condition", "run_variant", "taskType", "is_active", "date", "end_ts", "end_reason")
+    list_filter         = ("is_active", "source", "chat_type", "run__condition", "run__variant", "taskType", "end_reason") # filtering based on speific fields
     list_select_related = ("profile__account__user", "run")
     search_fields       = ("profile__account__user__username",)
     readonly_fields     = ("date", "end_ts", "start_ts", "duration")
@@ -109,6 +109,51 @@ class StudyProtocolAdmin(admin.ModelAdmin):
     list_filter     = ("locked",)
     search_fields   = ("name", "description")
     readonly_fields = ("steps", "created_by", "created_at", "updated_at")
+
+
+# A study session's steps, as the session copied them and as far as each got
+class StudyStepInline(admin.TabularInline):
+    model           = StudyStep
+    extra           = 0
+    readonly_fields = ("position", "kind", "config", "status", "released_at", "opened_at", "completed_at", "restarted_at")
+    can_delete      = False
+    max_num         = 0
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+# Study sessions (started and steered on the study pages: here they are read, or deleted whole)
+@admin.register(StudySession)
+class StudySessionAdmin(admin.ModelAdmin):
+    list_display        = ("id", "participant_code", "profile", "protocol", "status", "is_pilot", "language", "started_by", "started_at", "ended_at")
+    list_filter         = ("status", "is_pilot", "protocol")
+    list_select_related = ("profile__account__user", "protocol", "started_by")
+    search_fields       = ("participant_code", "profile__account__user__username")
+    inlines             = [StudyStepInline]
+
+    def has_add_permission(self, request):
+        return False  # a session is started on the study pages, which copy its protocol's steps
+
+    def has_change_permission(self, request, obj=None):
+        return False  # a session moves only through the study pages
+
+# Participants' questionnaire answers (read-only)
+@admin.register(QuestionnaireResponse)
+class QuestionnaireResponseAdmin(admin.ModelAdmin):
+    list_display        = ("id", "questionnaire", "version", "language", "participant", "submitted_at")
+    list_filter         = ("questionnaire", "language")
+    list_select_related = ("step__session",)
+
+    # Whose answers they are: the participant ID of the step's session
+    @admin.display(description="Participant")
+    def participant(self, response: QuestionnaireResponse) -> str:
+        return response.step.session.participant_code
+
+    def has_add_permission(self, request):
+        return False  # answers come only from a participant's own page
+
+    def has_change_permission(self, request, obj=None):
+        return False  # answers are never edited
 
 
 # RAG Instructions

@@ -140,14 +140,16 @@ class ChatRunRecordingTests(TestCase):
         self.user = get_user_model().objects.create_user(username="run_owner")
         Profile.objects.create(account=Account.objects.create(user=self.user, role="patient"), language="es-MX")
 
-    # A task chat records its run, setup, and language as it starts, and finds the same session again
+    # A task chat records its run as it starts (features, setup, language), and finds its session again
     def test_a_task_chat_records_its_run(self) -> None:
         # The run keeps the language the chat runs in (German here), never the profile's own setting
-        session = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="map_task", condition="cues", variant="demo", avatar="robot", subtitles=False, language="de-DE")
-        self.assertEqual((session.run.condition, session.run.variant),                      ("cues", "demo"))
-        self.assertEqual((session.run.avatar, session.run.subtitles, session.run.language), ("robot", False, "de-DE"))
+        features = {"backchannels": True, "turn_end": True, "misheard": False, "overlap": True}
+        session  = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="map_task", condition="cues", variant="demo", features=features, avatar="robot", subtitles=False, language="de-DE")
+        self.assertEqual((session.run.condition, session.run.variant, session.run.features), ("cues", "demo", features))
+        self.assertEqual((session.run.avatar, session.run.subtitles, session.run.language),  ("robot", False, "de-DE"))
+        self.assertIsNone(session.run.study_step)
 
-        again = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="map_task", condition="cues", variant="demo", avatar="robot", subtitles=False, language="de-DE")
+        again = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="map_task", condition="cues", variant="demo", features=features, avatar="robot", subtitles=False, language="de-DE")
         self.assertEqual((again.id, ChatRun.objects.count()), (session.id, 1))
 
     # The language a chat is built with comes from the participant's profile
@@ -156,6 +158,6 @@ class ChatRunRecordingTests(TestCase):
 
     # A chat with no condition or variant (open conversation) records no run
     def test_another_chat_records_none(self) -> None:
-        session = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="unguided", condition="", variant="", avatar="smiley", subtitles=True, language="en-US")
+        session = ChatService.get_or_create_active_session(self.user, source="webapp", chat_type="unguided", condition="", variant="", features={}, avatar="smiley", subtitles=True, language="en-US")
         self.assertIsNone(session.run_or_none)
         self.assertEqual(ChatRun.objects.count(), 0)

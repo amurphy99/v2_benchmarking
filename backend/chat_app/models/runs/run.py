@@ -10,6 +10,10 @@ subtitles were on, and the language it ran in), which the admin chat pages
 show. Other chats (open conversation, the activity, and the chats from before
 runs were recorded) have none, so `ChatSession.run_or_none` is None for them.
 
+A chat that a study session's step started always records a run, whatever its
+chat type, and the run names that step: the step's attempts are the chats whose
+run names it (`models/study.py`).
+
 The task's own record (its private materials and its last committed state,
 rewritten after every saved reply) is a `TaskSnapshot` of its own, so a chat
 list that loads each run never loads it. Only the admin task details page reads
@@ -21,6 +25,7 @@ from django.db import models
 # From this project
 from ..accounts import Profile
 from ..chat     import ChatSession
+from ..study    import StudyStep
 
 
 # --------------------------------------------------------------------------------
@@ -38,6 +43,13 @@ class ChatRun(models.Model):
     session   = models.OneToOneField(ChatSession, on_delete=models.CASCADE, related_name="run")
     condition = models.CharField(max_length=32, blank=True, default="")  # Its cue set ("cues"; "" for a chat type with none)
     variant   = models.CharField(max_length=32, blank=True, default="")  # Its task content: a map, a scenario, or a topic
+
+    # The shared features it started with, each on or off ({} for a chat type without any; None when
+    # not recorded: an older run). A study step can switch each one, so the condition alone doesn't say
+    features = models.JSONField(null=True, blank=True, default=None)
+
+    # The study session step it ran as: one of that step's attempts (None for a chat outside a session)
+    study_step = models.ForeignKey(StudyStep, on_delete=models.SET_NULL, related_name="chat_runs", null=True, blank=True)
 
     # Its starting setup ("" or None when not recorded: an older run, or a client that left it out)
     avatar    = models.CharField(max_length=32, choices=AVATAR_CHOICES, blank=True, default="")            # Avatar the client showed

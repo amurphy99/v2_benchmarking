@@ -1,7 +1,8 @@
 # Speech System // Database Models <br> `backend/chat_app/models/..`
 
 The `chat_app` app's Django models: accounts and their settings, every chat and what it
-records, the memory activity's instructions, and how each task chat was run. They live on
+records, the memory activity's instructions, how each task chat was run, and studies
+(protocols, the sessions that run them, and participants' answers). They live on
 the `default` Postgres database. The vector store's models are a separate app
 (`backend/rag_vectorstore/`), on the `vector` database through `backend/backend/db_routers.py`.
 
@@ -36,7 +37,7 @@ backend/chat_app/models/
 +├── chat.py            # ChatSession, and what a chat records: ChatMessage, ChatWord,
  │                      #   ChatBiomarkerScore, SessionAudio, ReplyNowEvent, AlbumImage
 +├── activities.py      # Activity, RAGInstructions, LLMTurnLog (the memory activity chat)
-+├── study.py           # StudyProtocol: the ordered steps a researcher lays out for a study session
++├── study.py           # StudyProtocol, and a session of one: StudySession, StudyStep, QuestionnaireResponse
  │
 +└── runs/              # How each task chat was run: ChatRun and TaskSnapshot (see runs/README.md)
      ├── README.md
@@ -45,7 +46,8 @@ backend/chat_app/models/
 ```
 
 Each module imports only from the ones before it in this order, so there are no import
-cycles: `field_args`, `accounts`, `chat`, then `activities`, `study`, and `runs/run`. A model that
+cycles: `field_args`, `accounts`, `chat`, then `activities`, `study`, and `runs/run` (a run
+names the study step it ran as, so `runs/run` imports `study`). A model that
 needs one defined in a later module reaches it through a reverse relation (`Goal.current`
 counts `self.profile.chat_sessions` instead of importing `ChatSession`), or names it in
 type hints under `TYPE_CHECKING` (`ChatSession.run_or_none` returns a `ChatRun`).
@@ -66,8 +68,12 @@ User (django.contrib.auth)
          ├─ Goal                    1:1    chats per period (`current` and `remaining` are counted live)
          ├─ Reminder                many
          ├─ Access                  many   the caregivers and researchers linked to this participant
+         ├─ StudySession            many   one participant going through a protocol; at most one active per profile
+         │   └─ StudyStep           many   the session's own copy of one step, and how far it got
+         │       ├─ QuestionnaireResponse  1:1   a questionnaire step's answers
+         │       └─ ChatRun         many   a chat step's attempts (each run's `study_step`)
          └─ ChatSession             many   one chat; at most one active per profile
-             ├─ ChatRun             1:1    task chats only: the condition, variant, and starting setup (runs/)
+             ├─ ChatRun             1:1    task chats, and every study step's chat: the condition, variant, features, and starting setup (runs/)
              │   └─ TaskSnapshot    1:1    the task's private materials and last committed state
              ├─ ChatMessage         many   one utterance or reply (a reply keeps its stage `timing`, and any part never heard in `unsaid`)
              │   └─ ChatWord        many   the utterance's word-level STT timestamps
@@ -80,15 +86,25 @@ User (django.contrib.auth)
 Activity
  └─ RAGInstructions                 many   the memory activity's instruction steps, in order
 
-StudyProtocol                              a study session's steps, in order, as one JSON list (linked to nothing yet)
+StudyProtocol                              a study's steps, in order, as one JSON list
+ └─ StudySession                    many   the sessions started from it (PROTECT: a protocol with sessions can't be deleted)
 ```
 
 * **`ChatSession`** holds what every chat has: who and where from (`profile`, `source`), what
   ran (`chat_type`), when (`date`, `end_ts`, and the computed `start_ts` and `duration`),
-  whether it is still running (`is_active`), whether it started in debug mode (`debug_mode`),
-  and the post-chat analysis that `ChatService.close_session` fills in when it ends
-  (`summary`, `topics`, `sentiment`, `emotion`, and the `risk_*` fields). Those stay empty
-  when the participant's `Profile.run_post_chat_analysis` is off.
+  whether it is still running (`is_active`), how it ended (`end_reason`, below), whether it
+  started in debug mode (`debug_mode`), and the post-chat analysis that
+  `ChatService.close_session` fills in when it ends (`summary`, `topics`, `sentiment`,
+  `emotion`, and the `risk_*` fields). Those stay empty when the participant's
+  `Profile.run_post_chat_analysis` is off.
+* **`ChatSession.end_reason`** is `client` (its client ended it), `task` (a reply ended it: a
+  finished task, or a confirmed goodbye), `listener` (whoever monitors it ended it), or
+  `disconnected` (anything else). The first three are the normal ends
+  (`ChatSession.NORMAL_END_REASONS`). It is `""` while a chat runs, on chats from before it
+  was saved, and on a chat the backend closed at startup. A normal end is saved the moment
+  it happens, so it can be set while `is_active` is still true: ask "is this chat over?" of
+  the reason, not of `is_active` (`websocket/consumers/README.md`, "Disconnect and Session
+  Closing").
 * **What a chat records** (messages and their words, biomarker scores, the recording) are
   separate tables, so a page can show a chat's summary without loading its transcript.
 * **How a task chat was run** is on its `ChatRun`, which only task chats have.
@@ -96,6 +112,16 @@ StudyProtocol                              a study session's steps, in order, as
   library, and chats with everything they run with. The steps are one JSON column because
   the designer page reads and saves a protocol whole. A step is only ever written through
   `services/study/protocols.py`'s `check_steps`, which that folder's README describes.
+* **`StudySession`** is one participant going through a protocol on a study account: the
+  participant's ID as the researcher typed it (it may repeat), a pilot mark, notes, the
+  language it runs in, and its `status` (`active`, `completed`, or `ended_early`; at most one
+  active per profile). **`StudyStep`** is the session's own copy of one of the protocol's
+  steps (`config`), with its `status` (`pending`, `completed`, or `skipped`) and when it was
+  released, first shown, finished, and restarted. Where a step stands for the pages
+  (`gated`, `ready`, `running`, ...) is worked out from these and from its chats, never
+  stored. **`QuestionnaireResponse`** is a questionnaire step's answers, by item id, with
+  the file's version and the language it was shown in. Only `StudyService`
+  (`services/study/sessions.py`) writes these three; that folder's README has the rules.
 
 <br>
 
@@ -160,6 +186,10 @@ StudyProtocol                              a study session's steps, in order, as
 * **`ChatService.get_or_create_active_session` creates every live chat**, and a task chat's
   run with it. The consumer closes any other active session first: the
   `unique_active_session_per_profile` constraint allows one active chat per profile.
+* **A chat in which the participant never spoke is deleted as it closes**
+  (`ChatService.prepare_session_for_analysis`), with one exception: a chat that ran as a
+  study session's step is kept, closed and never analyzed, because the step's record counts
+  every attempt.
 * **Datetimes are timezone-aware UTC** (`USE_TZ = True`). Never store a naive one. Word,
   biomarker, and recording timestamps share one time base, anchored on
   `SessionAudio.started_at` for playback (see `management/README.md` for seeded transcripts).

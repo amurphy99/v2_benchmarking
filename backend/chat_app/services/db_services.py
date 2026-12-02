@@ -51,35 +51,53 @@ class ChatService:
         *,
 
         # What runs
-        source    : str,  # Client that opened it (`ALLOWED_SOURCES`)
-        chat_type : str,  # Chat type its harness runs
-        condition : str,  # Cue set ("" when the chat type has none)
-        variant   : str,  # Task content ("" when the chat type has none)
+        source    : str,              # Client that opened it (`ALLOWED_SOURCES`)
+        chat_type : str,              # Chat type its harness runs
+        condition : str,              # Cue set ("" when the chat type has none)
+        variant   : str,              # Task content ("" when the chat type has none)
+        features  : dict[str, bool],  # The chat type's shared features as it starts, each on or off ({} when it has none)
 
         # How the client started it
         avatar    : str,          # Avatar it showed ("" when the client left it out)
         subtitles : bool | None,  # Subtitles on at the start (None when the client left it out)
         language  : str,          # Language the chat runs in (the profile's, or US English when its chat type lacks that one)
+
+        # Where it belongs
+        study_step_id : int | None = None,  # The study session step it runs as (None for a chat outside a session)
     ) -> ChatSession:
         """
         Returns the single active ChatSession for the user or creates one if needed. A new
         session starts in debug mode when the profile's switch is on. A chat that runs a
-        condition or a variant (a task chat) records them on its `ChatRun`, with its
-        starting setup and the language it runs in; other chats have none. A reused session
-        keeps the setup it started with.
+        condition or a variant (a task chat) records them on its `ChatRun`, with the shared
+        features it starts with, its starting setup, and the language it runs in; other
+        chats have none. A reused session keeps the setup it started with.
+
+        A study session step's chat always records a run, which names the step, and never
+        starts in debug mode.
         """
         # The active session that ran exactly this, if there is one (only the session row is
         # locked: Postgres can't lock the missing run of a chat without one)
         profile  = get_profile(user)
-        task_run = bool(condition or variant)
-        ran      = {"run__condition": condition, "run__variant": variant} if task_run else {"run__isnull": True}
+        has_run  = bool(condition or variant) or (study_step_id is not None)
+        ran      = {"run__condition": condition, "run__variant": variant, "run__study_step_id": study_step_id} if has_run else {"run__isnull": True}
         session  = (ChatSession.objects.select_for_update(of=("self",))
                     .filter(profile=profile, source=source, chat_type=chat_type, is_active=True, **ran).first())
         if session is not None: return session
 
-        # A new session, and a task chat's run with it
-        session = ChatSession.objects.create(profile=profile, source=source, chat_type=chat_type, debug_mode=profile.debug_mode)
-        if task_run: ChatRun.objects.create(session=session, condition=condition, variant=variant, avatar=avatar, subtitles=subtitles, language=language)
+        # A new session, and its run with it
+        debug_mode = profile.debug_mode and (study_step_id is None)
+        session    = ChatSession.objects.create(profile=profile, source=source, chat_type=chat_type, debug_mode=debug_mode)
+        if has_run:
+            ChatRun.objects.create(
+                session       = session,
+                condition     = condition,
+                variant       = variant,
+                features      = features,
+                avatar        = avatar,
+                subtitles     = subtitles,
+                language      = language,
+                study_step_id = study_step_id,
+            )
         return session
 
     # Load the language the participant's profile is set to, before their chat's harness is built
@@ -179,8 +197,15 @@ class ChatService:
         qs       = ChatMessage.objects.filter(session=session).order_by("ts", "id")
         messages = list(qs)  # converted to a list for object stability
 
-        # If the session has no meaningful content, delete it and return None
+        # A study step's attempt is kept even when the participant never spoke (its step counts
+        # every attempt), closed here without any analysis
         has_user_msgs = any((m.role == "user") and normalize_text(m.content) for m in messages)
+        if (not has_user_msgs) and ChatRun.objects.filter(session=session, study_step__isnull=False).exists():
+            session.save(update_fields=["is_active", "end_ts"])
+            logger.info(f"{lu.RED}[DB] Kept ChatSession id={session.id} without participant speech: it is an attempt at a study step.{lu.RESET}")
+            return None, None, False, []
+
+        # If the session has no meaningful content, delete it and return None
         if not has_user_msgs:
             session_id = session.id
             session.delete()  # Cascades to ChatMessage because of foreign key on_delete=CASCADE
@@ -328,10 +353,12 @@ class ChatService:
         end_ts   = timezone.now()
 
         # Release the one-active-session constraint before scheduling slow analysis
+        # (a chat still open when its account starts another never ended normally)
         for session in sessions:
-            session.is_active = False
-            session.end_ts    = session.end_ts or end_ts
-            session.save(update_fields=["is_active", "end_ts"])
+            session.is_active  = False
+            session.end_ts     = session.end_ts or end_ts
+            session.end_reason = session.end_reason or "disconnected"
+            session.save(update_fields=["is_active", "end_ts", "end_reason"])
             closed.append({"id": session.id, "source": session.source})
 
         return closed
@@ -339,15 +366,27 @@ class ChatService:
     # Mark one session inactive before its slower post-chat analysis starts
     @staticmethod
     @transaction.atomic
-    def deactivate_session(session_id: int) -> bool:
+    def deactivate_session(session_id: int, end_reason: str) -> bool:
         session = ChatSession.objects.select_for_update().filter(id=session_id).first()
         if session is None: return False
 
-        session.is_active = False
-        session.end_ts    = session.end_ts or timezone.now()
-        session.save(update_fields=["is_active", "end_ts"])
+        # The first reason recorded stays (a normal end records its own as it happens)
+        session.is_active  = False
+        session.end_ts     = session.end_ts or timezone.now()
+        session.end_reason = session.end_reason or end_reason
+        session.save(update_fields=["is_active", "end_ts", "end_reason"])
         return True
-        
+
+    # Record how a chat ended as it ends, ahead of the teardown that closes its session
+    @staticmethod
+    def record_end_reason(session_id: int, end_reason: str) -> None:
+        """
+        Saving a recording can keep a closing session open for seconds. Whatever asks
+        whether a chat is over (a study step's Continue) reads the reason, not `is_active`.
+        """
+        ChatSession.objects.filter(id=session_id, end_reason="").update(end_reason=end_reason)
+
+
     # ================================================================================
     # Message & Biomarker Score Helpers
     # ================================================================================

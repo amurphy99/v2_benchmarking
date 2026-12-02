@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import asyncio, json, re, unittest
 
 # From this project
+from chat_app.services.db_services                           import ChatService
 from chat_app.websocket.consumers.consumers                  import ChatConsumer
 from chat_app.websocket.consumers.handlers.ws_events         import handle_receive_json, handle_transcription_message
 from chat_app.websocket.consumers.processing.avatar_feedback import handle_avatar_feedback
@@ -387,45 +388,82 @@ class AvatarFeedbackTests(unittest.IsolatedAsyncioTestCase):
 # ================================================================================
 class ChatEndTests(PipelineTestCase):
     """
-    Both normal ends send the harness's reveal (when it has one) just before the
-    socket closes: the client's `end_chat`, and a reply that ends the chat, which
-    adds `chat_ended`.
+    Every normal end saves its reason, then sends the harness's reveal (when it has
+    one) just before the socket closes: the client's `end_chat`, and a reply that
+    ends the chat, which adds `chat_ended`.
     """
-    # A connection whose frames and close are recorded in one list, in order
-    def ending_consumer(self, reveal: Mock | None = None) -> SimpleNamespace:
+    # Replace the database write that saves how a chat ended
+    def setUp(self) -> None:
+        super().setUp()
+        saving = patch.object(ChatService, "record_end_reason")
+        self.record_end_reason = saving.start()
+        self.addCleanup(saving.stop)
+
+    # A connection whose saved reason, frames, and close are recorded in one list, in order
+    def ending_consumer(self, reveal: Mock | None = None, show_reveal: bool = True) -> SimpleNamespace:
         events  : list[object] = []
         harness = ScriptedHarness(SimpleNamespace())
         if reveal is not None: harness.reveal_view = reveal
+        self.record_end_reason.side_effect = lambda session_id, reason: events.append(("saved", session_id, reason))
         return SimpleNamespace(
-            harness   = harness,
-            events    = events,
-            send_json = AsyncMock(side_effect=lambda frame: events.append(frame)),
-            close     = AsyncMock(side_effect=lambda code: events.append(("close", code))),
+            harness     = harness,
+            events      = events,
+            session_id  = 7,
+            end_reason  = None,
+            show_reveal = show_reveal,
+            send_json   = AsyncMock(side_effect=lambda frame: events.append(frame)),
+            close       = AsyncMock(side_effect=lambda code: events.append(("close", code))),
         )
 
-    # The reveal, then `chat_ended` when the backend ended the chat, then the normal close
+    # The reason is saved first, then the reveal, `chat_ended` (the backend ended it), and the close
     async def test_the_reveal_goes_out_just_before_the_close(self) -> None:
         consumer = self.ending_consumer(Mock(return_value={"kind": "scripted", "shown": True}))
-        await ChatConsumer.end_chat(consumer, announce=True)
-        self.assertEqual(consumer.events, [{"type": "task_reveal", "data": {"kind": "scripted", "shown": True}}, {"type": "chat_ended"}, ("close", 1000)])
+        await ChatConsumer.end_chat(consumer, announce=True, reason="task")
+        self.assertEqual(consumer.events, [("saved", 7, "task"), {"type": "task_reveal", "data": {"kind": "scripted", "shown": True}}, {"type": "chat_ended"}, ("close", 1000)])
+        self.assertEqual(consumer.end_reason, "task")
 
     # A chat type with nothing to show just closes
     async def test_a_chat_type_with_nothing_to_show_just_closes(self) -> None:
         consumer = self.ending_consumer()
-        await ChatConsumer.end_chat(consumer, announce=False)
-        self.assertEqual(consumer.events, [("close", 1000)])
+        await ChatConsumer.end_chat(consumer, announce=False, reason="client")
+        self.assertEqual(consumer.events, [("saved", 7, "client"), ("close", 1000)])
+
+    # A study step that keeps the reveal from the participant sends none (its view isn't even built)
+    async def test_a_chat_told_to_keep_its_reveal_sends_none(self) -> None:
+        reveal   = Mock(return_value={"kind": "scripted", "shown": True})
+        consumer = self.ending_consumer(reveal, show_reveal=False)
+        await ChatConsumer.end_chat(consumer, announce=True, reason="listener")
+        self.assertEqual(consumer.events, [("saved", 7, "listener"), {"type": "chat_ended"}, ("close", 1000)])
+        reveal.assert_not_called()
+
+    # A chat already ending isn't ended again, and keeps its first reason
+    async def test_the_first_end_wins(self) -> None:
+        consumer = self.ending_consumer()
+        await ChatConsumer.end_chat(consumer, announce=True,  reason="task")
+        await ChatConsumer.end_chat(consumer, announce=True,  reason="listener")
+        await ChatConsumer.end_chat(consumer, announce=False, reason="client")
+        self.assertEqual(consumer.events, [("saved", 7, "task"), {"type": "chat_ended"}, ("close", 1000)])
+        self.assertEqual(consumer.end_reason, "task")
 
     # A reveal that fails is logged, and the chat still closes (its teardown runs from the close)
     async def test_a_failed_reveal_still_closes_the_chat(self) -> None:
         consumer = self.ending_consumer(Mock(side_effect=RuntimeError("broken view")))
-        with self.assertLogs(CONSUMER_LOGGER, level="ERROR"): await ChatConsumer.end_chat(consumer, announce=True)
-        self.assertEqual(consumer.events, [("close", 1000)])
+        with self.assertLogs(CONSUMER_LOGGER, level="ERROR"): await ChatConsumer.end_chat(consumer, announce=True, reason="task")
+        self.assertEqual(consumer.events, [("saved", 7, "task"), ("close", 1000)])
+
+    # A reason that can't be saved is logged, and the last frames and the close still go out
+    async def test_a_reason_that_cannot_be_saved_still_closes_the_chat(self) -> None:
+        consumer = self.ending_consumer()
+        self.record_end_reason.side_effect = RuntimeError("database is away")
+        with self.assertLogs(CONSUMER_LOGGER, level="ERROR"): await ChatConsumer.end_chat(consumer, announce=True, reason="task")
+        self.assertEqual(consumer.events, [{"type": "chat_ended"}, ("close", 1000)])
+        self.assertEqual(consumer.end_reason, "task")
 
     # The client's `end_chat` ends the chat without `chat_ended` (the client asked for it)
     async def test_the_clients_end_chat_ends_it_without_announcing(self) -> None:
         consumer = SimpleNamespace(end_chat=AsyncMock())
         await handle_receive_json(consumer, {"type": "end_chat"})
-        consumer.end_chat.assert_awaited_once_with(announce=False)
+        consumer.end_chat.assert_awaited_once_with(announce=False, reason="client")
 
     # A reply that ends the chat is saved first, then the chat ends with `chat_ended`
     async def test_a_reply_that_ends_the_chat_announces_it_once_saved(self) -> None:
@@ -436,7 +474,7 @@ class ChatEndTests(PipelineTestCase):
         await ChatHandler.request_harness_turn(consumer)
 
         self.mocks["message"].assert_awaited_once()
-        consumer.end_chat.assert_awaited_once_with(announce=True)
+        consumer.end_chat.assert_awaited_once_with(announce=True, reason="task")
 
 
 # ================================================================================

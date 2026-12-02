@@ -202,15 +202,49 @@ a change partway through the chat (the web app's debug mode can switch subtitles
 reported. The avatars are `ChatRun.AVATAR_CHOICES` (`chat_app/models/runs/run.py`). The web
 app's chat page sends both.
 
+### Step 6 (study accounts only): Run a study session's step
+
+A **study account** (`Profile.study_account`, a login that participants share) opens a chat
+only as a step of the study session it is in. Its client sends one parameter in place of
+Step 4's three:
+
+```text
+wss://<host>/ws/chat/?token=<access token>&source=webapp&study_step=87&avatar=robot&subtitles=off
+```
+
+| Parameter | Values | Left out |
+|---|---|---|
+| `study_step` | The id of the chat step the account's session is on (`GET /api/study/session/` gives it) | Refused for a study account. Every other account leaves it out |
+
+The step supplies the chat type, the condition, the variant, each shared feature's switch,
+and the language (the session's), so the client is never told which condition runs. The
+chat is saved as an attempt at that step. It never starts in debug mode, and a step can keep
+the `task_reveal` frame from going out as the chat ends.
+
+`avatar` and `subtitles` (Step 5) may still be sent. The step's own `subtitles` setting is
+what is saved, and so is its avatar when it fixes one; a step that leaves the avatar to the
+account saves the `avatar` the client reports.
+
+The connection is refused with `4005` when:
+
+- a study account sends no `study_step`, or any other account sends one;
+- `study_step` comes with a `chat_type`, a `condition`, or a `variant`;
+- it isn't the id of the chat step the account's running session is on;
+- that step isn't open to a new chat: it is waiting for the researcher to release it, or
+  its chat already ended normally (the participant continues from it with
+  `POST /api/study/session/steps/<step>/complete/`).
+
+`chat_app/services/study/README.md` describes sessions, their steps, and those endpoints.
+
 ### Close codes
 
 | Code | Meaning |
 |---|---|
-| `1000` | Normal close (you sent `end_chat`, or the chat ended by intent) |
+| `1000` | Normal close (you sent `end_chat`, the chat ended by intent, or whoever monitors it ended it: section 3.7) |
 | `4001` | Not authenticated -- token missing, expired, or invalid |
 | `4002` | Unrecognized `source` query parameter |
 | `4004` | This primary connection was replaced by a newer connection for the same user |
-| `4005` | Unrecognized `chat_type`, a `condition` or `variant` the chat type doesn't have, or an unrecognized `avatar` or `subtitles` |
+| `4005` | Unrecognized `chat_type`, a `condition` or `variant` the chat type doesn't have, an unrecognized `avatar` or `subtitles`, or a refused `study_step` (Step 6) |
 
 `4003` / `4404` only apply to the admin listener endpoint, not to the primary chat socket.
 The listener closes with `4404` when the session does not exist, and with `4003` when the
@@ -296,7 +330,7 @@ the same socket. See section 3.6.
 
 ### 2.3 Command vocabulary
 
-The full table is `COMMAND_HANDLERS` in `processing/commands.py`. All eleven names are
+The full table is `COMMAND_HANDLERS` in `processing/commands.py`. All twelve names are
 accepted from a primary client (the robot), not just from the admin page.
 
 | `name` | `data` body | Effect |
@@ -312,6 +346,7 @@ accepted from a primary client (the robot), not just from the admin page.
 | `set_recording` | `{"enabled": true}` | Sets whether the session audio recording is kept at the end of the chat. |
 | `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard"\|"overlap", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. |
 | `get_control_state` | *(none)* | No-op that just returns current state in the ack. Useful as a "where am I?" probe after reconnecting. |
+| `end_chat` | *(none)* | Ends the chat normally, once the command's ack has gone out. From an admin listener, the primary client is sent `chat_ended` (section 3.7) and the socket closes with `1000`: this is how a researcher ends a participant's chat. From the primary client itself it does what the `end_chat` message does (section 2.4), after an ack. |
 
 **Every state-setting command requires an explicit value.** There is no "omit the body to
 toggle" behavior -- a missing, malformed, or out-of-vocabulary body is rejected with
@@ -341,6 +376,11 @@ participant's switch for it is on). There is no body. A task chat type first sen
 simply closes. A client that wants the reveal waits for the backend's close instead of
 closing the socket itself. Simply dropping the TCP connection also works and runs the same
 teardown (with no reveal), but sending `end_chat` is cleaner.
+
+The session saves how the chat ended (`ChatSession.end_reason`): `client` for this message,
+`task` for a chat that ended itself (section 3.7), `listener` when whoever monitors the chat
+ended it, and `disconnected` for a connection that dropped or was replaced. A study session
+counts a chat step as done only after one of the first three.
 
 ### 2.5 `tts_playback` (optional)
 
@@ -690,6 +730,11 @@ send the same `chat_ended` frame, in the same order, when the activity's own clo
 finishes. Map Task chats (`chat_type=map_task`) don't recognize them either, and never send
 `chat_ended`.
 
+The same frame is sent, with no goodbye line before it, when whoever monitors the chat ends
+it: an admin listener's `end_chat` command (section 2.3), or a study session's researcher
+skipping or restarting the step the chat runs as, or ending that session. A task chat type's
+`task_reveal` still comes first, and the socket then closes with code `1000`.
+
 A robot should let the goodbye finish speaking before tearing down its UI, and should not
 treat the subsequent close as an error.
 
@@ -997,7 +1042,7 @@ Things most likely to trip up a new client:
 
 | What | File |
 |---|---|
-| Auth, `source`, and chat-type parsing; allowed sources | `chat_app/services/middleware.py` |
+| Auth, `source`, chat-type, and `study_step` parsing; allowed sources | `chat_app/services/middleware.py` |
 | JWT endpoints and lifetimes | `chat_app/api/router.py`, `backend/settings.py` |
 | WebSocket routes | `chat_app/websocket/routing.py` |
 | Connect/disconnect, source config | `websocket/consumers/consumers.py` |
@@ -1010,7 +1055,9 @@ Things most likely to trip up a new client:
 | `llm_response`, `cancel_audio`, `user_utt` | `websocket/services/chatHelpers.py` |
 | `pause_audio`, `resume_audio`, and what counts as speech over a reply | `websocket/harnesses/features/overlap/` |
 | `reply_cut_off`, and the words heard from a `cut_off` report | `websocket/services/reply_cut_off.py` |
-| `chat_ended`, `task_reveal`, and the normal close | `consumers/consumers.py` (`end_chat`); each chat type's reveal is its harness's `reveal_view` (`websocket/harnesses/`) |
+| `chat_ended`, `task_reveal`, the normal close, and how a chat's end is saved | `consumers/consumers.py` (`end_chat`); each chat type's reveal is its harness's `reveal_view` (`websocket/harnesses/`) |
+| The `end_chat` command | `consumers/processing/commands.py`; the chat ends after its ack, in `consumers/handlers/ws_events.py` and `ch_events.py` |
+| `study_step`: which chat a study account may open, and what its step supplies | `chat_app/services/study/sessions.py` (`StudyService.chat_for`) |
 | `reply_now` coordination and wait times | `websocket/services/chatHelpers.py` |
 | `reply_now` recognition flush | `websocket/services/speech/stt/speechProvider.py` |
 | `stream_status` | `consumers/processing/stream.py` |

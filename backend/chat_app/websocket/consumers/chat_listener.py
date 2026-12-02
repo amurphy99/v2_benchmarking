@@ -31,7 +31,7 @@ from ...services.db_services import ChatService
 from ...services             import logging_utils       as lu
 from   .utils.logging        import ChatListenerLogging as log
 from   .utils.db_data        import send_initial_data
-from   .utils.groups         import leave_all_groups, format_biomarker_broadcast
+from   .utils.groups         import control_group_name, leave_all_groups, format_biomarker_broadcast
 
 
 # ================================================================================
@@ -94,7 +94,7 @@ class ChatListenerConsumer(AsyncJsonWebsocketConsumer):
         sid = self.session_id
         self.room_group    = f"chat_{sid}"       # all listeners + primary (message events)
         self.monitor_group = f"chat_{sid}_mon"   # listeners (biomarker events)
-        self.control_group = f"chat_{sid}_ctl"   # primaries only (commands)
+        self.control_group = control_group_name(sid)  # primaries only (commands)
 
         # 6) Accept the websocket (must be done before send_json / receiving messages)
         await self.accept()

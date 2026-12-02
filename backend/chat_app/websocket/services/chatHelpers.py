@@ -420,7 +420,7 @@ class ChatHandler:
                 await ChatHandler._speak_reply(consumer, sent, on_first_audio=timing.note_tts)
 
             # A reply that ends the chat: the task's reveal and `chat_ended`, then the close (disconnect() runs from there)
-            if close_after: await consumer.end_chat(announce=True)
+            if close_after: await consumer.end_chat(announce=True, reason="task")
 
             return system_resp
 

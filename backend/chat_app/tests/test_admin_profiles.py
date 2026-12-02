@@ -94,7 +94,7 @@ class AdminProfileSettingsTests(TestCase):
         self.assertTrue (response.data["debug_mode"])
 
         # The next chat saves its audio, runs biomarkers, skips the analysis, and is a debug session
-        next_chat = ChatService.get_or_create_active_session(self.patient, source="webapp", chat_type="unguided", condition="", variant="", avatar="", subtitles=None, language="en-US")
+        next_chat = ChatService.get_or_create_active_session(self.patient, source="webapp", chat_type="unguided", condition="", variant="", features={}, avatar="", subtitles=None, language="en-US")
         self.assertTrue (ChatService.get_audio_recording_default(next_chat.id))
         self.assertTrue (ChatService.get_run_biomarkers         (next_chat.id))
         self.assertFalse(ChatService.get_run_post_chat_analysis (next_chat.id))

@@ -486,8 +486,10 @@ pipeline only carries them.
   (`consumers/processing/avatar_feedback.py`); a rejection is a warning, since it always means
   a bug or a name out of sync. Nothing waits on feedback, and it isn't stored yet.
 * **`task_reveal`** is the harness's `reveal_view()`. `ChatConsumer.end_chat` sends it just
-  before the socket closes, on either normal end: the client's `end_chat`, or a reply that ends
-  the chat (then just before `chat_ended`). A failure to build or send it is logged, and the
+  before the socket closes, on any normal end: the client's `end_chat`, a reply that ends
+  the chat, or whoever monitors the chat ending it (in the last two, just before
+  `chat_ended`). A study step's chat sends none when its step's `show_reveal` is off
+  (`chat_app/services/study/README.md`). A failure to build or send it is logged, and the
   socket closes anyway.
 
 <!-- -------------------------------------------------------------------------------- -->
@@ -679,10 +681,12 @@ map, which differs in places, never goes to the participant's client.
 ## 14. `task_reveal` -- the rest of the task, once the chat ends
 
 What the participant is shown once the chat is over: the parts of the task they couldn't see
-during it. The backend sends one just before it closes the socket, on either normal end: the
-client's `end_chat` (`CLIENT_PROTOCOL.md` §2.4), or a reply that ends the chat (then just
-before `chat_ended`). A client that wants it waits for the backend's close after sending
-`end_chat`, rather than closing the socket itself; a dropped connection gets none. `kind` says
+during it. The backend sends one just before it closes the socket, on any normal end: the
+client's `end_chat` (`CLIENT_PROTOCOL.md` §2.4), a reply that ends the chat, or whoever
+monitors the chat ending it (in the last two, just before `chat_ended`, §3.7 there). A client
+that wants it waits for the backend's close after sending `end_chat`, rather than closing the
+socket itself; a dropped connection gets none, and neither does a study step's chat whose
+step says not to show it. `kind` says
 which chat type's reveal it is, and the rest of `data` depends on it. A client that can't show
 a kind ignores it.
 

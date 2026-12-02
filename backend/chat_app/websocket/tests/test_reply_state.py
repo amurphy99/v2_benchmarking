@@ -697,7 +697,7 @@ class ClientProtocolFrameTests(unittest.IsolatedAsyncioTestCase):
             "requested_by_id" : 42,
             "received_at"     : 1_789_500_000.25,
         }
-        ack = {"ok": True, "state": {"response_mode": "manual"}}
+        ack = {"id": "listener-reply", "name": "reply_now", "ok": True, "message": None, "state": {"response_mode": "manual"}}
 
         with patch(
             "chat_app.websocket.consumers.handlers.ch_events.dispatch_command",
@@ -713,7 +713,7 @@ class ClientProtocolFrameTests(unittest.IsolatedAsyncioTestCase):
 
     # A client in debug mode hears the control state a listener's command changed (its own commands come back as acks)
     async def test_debug_client_hears_a_listeners_state_change(self) -> None:
-        ack = {"ok": True, "state": {"response_mode": "manual"}}
+        ack = {"id": "listener-mode", "name": "set_response_mode", "ok": True, "message": None, "state": {"response_mode": "manual"}}
         for debug_mode in (True, False):
             consumer = SimpleNamespace(channel_layer=SimpleNamespace(send=AsyncMock()), debug_mode=debug_mode, send_json=AsyncMock(), _broadcast_control_state=AsyncMock())
             with patch("chat_app.websocket.consumers.handlers.ch_events.dispatch_command", new=AsyncMock(return_value=ack)):

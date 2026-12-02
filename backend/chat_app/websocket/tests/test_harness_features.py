@@ -307,6 +307,14 @@ class ReplyGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(await gate.run(make_attempt(), StubReply(), clarify), REPLY)
         client.check.assert_not_awaited()
 
+    # A study step can switch the checks on in a chat without cues: they run then, as they do with cues
+    async def test_a_check_switched_on_runs_without_cues(self) -> None:
+        gate, client = self.make(MISHEARD, condition="no_cues")
+        for check in gate.checks: check.on = True
+        with self.assertLogs(GATE, level="INFO"): outcome = await gate.run(make_attempt(), StubReply(forever=True), clarify)
+        self.assertEqual(outcome.message, QUESTION)
+        client.check.assert_awaited_once()
+
     # A check that fails lets the reply go out as usual
     async def test_a_failed_check_lets_the_reply_out(self) -> None:
         gate, _ = self.make(None, fails=True)

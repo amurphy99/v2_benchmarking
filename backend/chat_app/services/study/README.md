@@ -12,10 +12,16 @@ What a study is built from, apart from the chats themselves.
   text pages from the library, and chats with everything they run with. Researchers build
   protocols on the designer page, and `protocols.py` checks every step before one is
   saved.
+* **A session** is one participant going through a protocol on a study account. A
+  researcher starts it, the participant's page shows one step at a time, and the
+  researcher can release, skip, or restart a step, or end the session. `sessions.py`
+  starts a session and makes every move through one, and `participant_view.py` builds
+  what the participant's page is sent.
 
-Staff and researchers reach both from the admin **Studies** tab
+Staff and researchers reach the first two from the admin **Studies** tab
 (`frontend/src/pages/admin/study/`): the Protocols page and its designer, and the Library
-page, which shows every file as a participant sees it in each language.
+page, which shows every file as a participant sees it in each language. Sessions have
+their endpoints (below), and no pages yet.
 
 <br>
 
@@ -30,6 +36,8 @@ backend/chat_app/services/study/
  ├── __init__.py
 +├── library.py                     # The file formats, loading and checking every file, client views, and answer checking
 +├── protocols.py                   # A protocol step's shape for each kind, and the checks before one is saved
++├── sessions.py                    # Starting a session, where each step stands, and every move through one
++├── participant_view.py            # What a study account's page is sent about its session
  │
 +├── questionnaires/                # One file per questionnaire; its name is its id
  │   ├── sample_pre_session.json    # Made-up stand-ins for trying the study pages, one of each kind
@@ -109,13 +117,17 @@ account's own, off).
 
 **Locking.** A locked protocol refuses every change but its lock, and can't be deleted.
 Locking is by hand: a researcher locks a protocol once it is final, and unlocks it, or
-duplicates it and changes the copy, to make changes.
+duplicates it and changes the copy, to make changes. A session keeps its own copy of the
+steps it started with, so changing an unlocked protocol never changes a session that ran.
+
+**Deleting.** A protocol a session was started from can't be deleted, locked or not.
 
 **Copying.** A duplicate has the same steps and settings, a name of its own ("Order A
 (copy)"), no lock, and whoever copied it as its maker.
 
 **A step whose file was removed** stays saved as it is. The designer flags it, and the
-protocol can't be saved again until the step names a file the library has.
+protocol can't be saved again, or start a session, until the step names a file the
+library has.
 
 | Endpoint (`api/study/views.py`; staff and researchers) | Does |
 |---|---|
@@ -128,6 +140,175 @@ protocol can't be saved again until the step names a file the library has.
 `ProtocolStep`). The designer offers the chat types, versions, and features the chat page
 itself lists (`frontend/src/pages/chat/chatModes.ts`), which copies them from the
 harnesses.
+
+<br>
+
+<!-- -------------------------------------------------------------------------------- -->
+<!-- Sessions                                                                         -->
+<!-- -------------------------------------------------------------------------------- -->
+## Sessions
+
+A session is one `StudySession` row (`chat_app/models/study.py`): the study account it
+runs on, the protocol it was started from, the participant's ID as the researcher typed
+it, a pilot mark, the researcher's notes, its language, and its status (`active`,
+`completed`, or `ended_early`). Each of its steps is a `StudyStep` row holding the
+session's own copy of that step (`config`), so a protocol changed later never changes a
+session that ran.
+
+### Starting one
+
+A researcher starts a session on one of the study accounts linked to them (staff: on any
+study account), from any protocol, with a participant ID. An ID can be used again: for a
+returning participant, or a second try after a session that failed. `StudyService.start`
+refuses, with one sentence for each reason, when:
+
+* the account is already in a session (one participant at a time on an account);
+* the protocol has no steps, or a step no longer passes `check_steps` (a file or a
+  variant was removed since it was saved);
+* anything in the protocol lacks the account's language: a questionnaire or text page
+  without that translation, or a chat type that doesn't run in it. Nobody is shown
+  another language. An account set to a language no chat runs in can't run a session.
+
+The session's language is the account's when it starts, and stays that for all of it: its
+pages, its answers, and its chats, whatever the account is set to afterwards.
+
+### Where a step stands
+
+A session is on its first step still `pending`. That step's state says what the
+participant's page shows (`sessions.step_state`):
+
+| State | Meaning |
+|---|---|
+| `gated` | Its `gate` is on, and the researcher hasn't released it. The page asks the participant to wait |
+| `ready` | Open: a page of text or a questionnaire to show, or a chat to start |
+| `running` | A chat step whose chat is going on |
+| `ended` | A chat step whose chat ended normally, with the participant having spoken. The page offers Continue |
+| `interrupted` | A chat step whose chat stopped any other way, or in which the participant never spoke. The page offers Try again |
+
+Every other step is `waiting` (not reached yet), `completed`, or `skipped`. Once a session
+is over it is on no step, so a step it left pending is `waiting`: it was never done.
+
+### The participant's moves
+
+| Move | Allowed when | Does |
+|---|---|---|
+| Continue (`complete`) | The step the session is on is a text page that is `ready`, or a chat step that is `ended` | Completes the step |
+| Answers (`response`) | It is a questionnaire that is `ready` | Checks the answers (`answer_errors`). Any that are missing or not valid save nothing. Otherwise saves them as the step's `QuestionnaireResponse`, with the file's version and the session's language, and completes the step |
+
+Completing the last step still to do finishes the session (`completed`).
+
+### The researcher's moves
+
+| Move | Allowed when | Does |
+|---|---|---|
+| Release | The step is still to do, has a gate, and hasn't been released. A later step can be released ahead of time | Opens the step as soon as the session is on it |
+| Skip | The step is still to do, whether the session is on it yet or not | Marks it `skipped`, and ends a chat going on in it. Skipping the last step still to do finishes the session |
+| Restart | The participant has reached the step: it is done, skipped, or the one the session is on | Puts it back as it was when the session began (below) |
+| End | The session is running | Marks it `ended_early`, and ends a chat going on in it. Its steps stay as they were |
+
+A session that is over takes no move. Its participant ID, pilot mark, and notes can still
+be corrected.
+
+**Restart.** The step is to do again, so the session goes back to it, and afterwards on to
+the next step still to do: steps the participant already finished stay finished. A step
+with a gate waits for its release again. Restart refuses:
+
+* a step the participant hasn't reached yet;
+* a questionnaire whose answers were submitted (a submitted questionnaire is never
+  reopened; one that was skipped can be put back);
+* any step while a chat is going on in another one, which is the step the participant is
+  on. End that chat first (the listener's `end_chat` command), then restart.
+
+### A chat step's attempts
+
+The participant's page opens a chat step's chat with the `study_step` query parameter and
+nothing else (`CLIENT_PROTOCOL.md` §1, Step 6). The step supplies the chat type, the
+condition, the variant, every feature switch, and the session's language
+(`StudyService.chat_for`), so the participant's browser is never told the condition. A
+study account can open no other chat.
+
+* **Each connection is one attempt.** The chat's `ChatRun` names the step
+  (`ChatRun.study_step`), and a step's attempts are numbered in the order they began.
+  Every attempt is kept, including one in which the participant never spoke: a chat
+  without speech is otherwise deleted as it closes.
+* **A step takes a new attempt** while it is `ready` or `interrupted`. One opened while
+  another is `running` replaces it, as a new connection replaces an older one for any
+  account. A step that is `gated` or `ended` refuses the connection.
+* **What counts as done.** The step is `ended` when its latest attempt ended normally
+  (`ChatSession.end_reason` is `client`, `task`, or `listener`) and holds a turn of the
+  participant's (words said over the avatar only to show they were listening don't
+  count). A normal end is saved the moment it happens, so Continue doesn't wait for the
+  recording to be stored.
+* **After a restart**, the earlier attempts stay on record and keep their numbers, but
+  only attempts that began after it decide the step's state (`counts` in the API).
+* **The run records what ran**: the step's condition, variant, and switches
+  (`ChatRun.features`), its `subtitles`, and its avatar (the one the client reports when
+  the step leaves the avatar to the account). The chat never starts in debug mode,
+  whatever the account's switch says.
+* **The reveal.** A step with `show_reveal` off never sends the task's reveal
+  (`task_reveal`) to the participant's browser.
+
+Skipping or restarting a step, or ending its session, ends a chat going on in it: once
+the move is saved, the chat's connection is told to end normally (`ws.end_chat` on the
+chat's control group), and the chat records `listener` as how it ended. This reaches the
+chat because the REST API and the chat sockets share one process's channel layer.
+
+### Endpoints
+
+For staff and researchers (`api/study/views.py`). A researcher reaches only the sessions
+on study accounts linked to them (`Access`); staff reach every one.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/study/sessions/` | The caller's sessions, newest first, each as a summary with `steps_total` and `steps_done` |
+| `POST /api/study/sessions/` | Start one: `{"profile", "protocol", "participant_code", "is_pilot", "notes"}` (the last two are optional) |
+| `GET /api/study/sessions/<id>/` | One session whole: every step with its `config`, `status`, `state`, timestamps, `attempts`, and `response` |
+| `PATCH /api/study/sessions/<id>/` | Correct its `participant_code`, `is_pilot`, or `notes` |
+| `POST /api/study/sessions/<id>/end/` | End it early |
+| `POST /api/study/sessions/<id>/steps/<step>/release/`, `skip/`, `restart/` | The researcher's moves on one step |
+
+Everything but the list answers with the session whole, as the request left it. A move
+that is refused is a 400 whose body is a list of sentences saying why.
+
+Each of a chat step's `attempts` is `{"number", "chat_session", "started_at", "ended_at",
+"end_reason", "running", "spoke", "counts"}`, and `chat_session` is the id the admin chat
+pages open. An answered questionnaire's `response` is `{"questionnaire", "version",
+"language", "answers", "submitted_at"}`.
+
+For the study account itself:
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/study/session/` | What its page shows now (below). The page asks every few seconds, so a release, a skip, or the next participant's session shows up without a reload |
+| `POST /api/study/session/steps/<step>/complete/` | Continue from a text page, or from a chat that ended normally |
+| `POST /api/study/session/steps/<step>/response/` | Hand in `{"answers": {<item id>: <answer>}}`. Answers that are missing or not valid are a 400 with `{"answers": {<item id>: <error>}}` |
+
+Each answers with what the page shows next (`participant_view.py`):
+
+```json
+{"session": null}
+{"session": {"id": 12, "status": "completed", "ended_at": "2026-12-02T15:04:05Z"}}
+{"session": {"id": 12, "status": "active", "language": "de-DE", "progress": {"part": 3, "of": 10},
+             "step": {"id": 87, "state": "gated"}}}
+{"session": {"id": 12, "status": "active", "language": "de-DE", "progress": {"part": 3, "of": 10},
+             "step": {"id": 87, "state": "ready", "kind": "chat",
+                      "chat": {"chat_type": "map_task", "avatar": "", "subtitles": false, "show_reveal": false}}}}
+```
+
+* `session` is `null` until a session has run on the account. A session that is over
+  stays the answer, with only its id, how it ended, and when, until the next one starts.
+* `progress` is `null` when the protocol's `show_progress` was off as the session started.
+* A step waiting for its release carries only its id and state. An open one adds its
+  `kind` and, under that kind's name, what the page draws: `text_page` (the file, in the
+  session's language), `questionnaire` (as `questionnaire_view` sends it), or `chat`
+  (how the chat is shown). The files' `description`, which is for researchers, is left
+  out.
+* **It never carries a chat step's condition, variant, or feature switches.**
+* The first time a step is sent open is saved as when the participant got it
+  (`StudyStep.opened_at`).
+
+`frontend/src/api/models.ts` has no copy of these shapes yet: the pages that read them
+aren't built.
 
 <br>
 
@@ -229,7 +410,8 @@ languages are the chats' own, `websocket/harnesses/languages.py`).
   they mean the same in every language.
 * **A missing translation is not an error when the backend starts.** The Library page
   flags the file, and `chat_app/tests/test_study_library.py` fails until every file has
-  every language.
+  every language. A session can't start for an account whose language a file in its
+  protocol lacks (Sessions, above).
 * The German and Greek address the participant formally (Sie, εσείς), like the chats.
 
 NOTE: The German and Greek stand-ins were written alongside the code, not by a native
@@ -294,6 +476,11 @@ when the answers are fine:
 The errors are codes, not messages: the participant's page words each one in their
 language (`frontend/src/components/study/formText.ts`).
 
+Answers that pass are saved as they were sent, in the questionnaire step's
+`QuestionnaireResponse.answers`, beside the file's id and `version` and the language it
+was shown in. A choice is saved by its option id and a rating by its point's number, so
+an answer means the same in every language.
+
 <br>
 
 <!-- -------------------------------------------------------------------------------- -->
@@ -325,4 +512,9 @@ it and adding another.
 |---|---|
 | `chat_app/tests/test_study_library.py` | Every shipped file has every language; what loading refuses (a translation that changes more than wording, an unknown key, a rating without a scale, a repeated id, a text page without a kind); what a client is sent; answer checking for each item type; and who may read the library |
 | `chat_app/tests/test_study_protocols.py` | What a step may hold for each kind, and what `check_steps` refuses; who reaches protocols; saving one whole; locking; and copying |
-| `chat_app/websocket/tests/test_chat_types.py` | Each chat type's `FEATURES` names exactly the shared features it builds |
+| `chat_app/tests/test_study_sessions.py` | Starting a session: what it copies, and what is refused (a busy account, an account that isn't the caller's study account, a protocol that can't run, a missing language); who reaches sessions; and each of the researcher's moves |
+| `chat_app/tests/test_study_participant.py` | What the participant's page is sent and never sent, in the session's language, and what each of the participant's moves needs |
+| `chat_app/tests/test_study_chat_steps.py` | How a chat step's state follows its attempts (and a restart), a move ending the chat going on in its step, and which chat a connection may open as a step |
+| `chat_app/tests/test_chat_end_reasons.py` | A chat's end reason is saved once and kept, and a chat without speech is deleted unless it is an attempt at a study step |
+| `chat_app/websocket/tests/test_study_chat.py` | Real chat sockets: what a step's chat runs and records, what closes with `4005`, the reason each kind of end records, the reveal switch, and a session move ending the chat in its step (from the service, and from a researcher's own HTTP request) |
+| `chat_app/websocket/tests/test_chat_types.py` | Each chat type's `FEATURES` names exactly the shared features it builds, and a step's switches replace the ones its condition sets |

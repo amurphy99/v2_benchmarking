@@ -246,10 +246,9 @@ def load_library(folder: Path, model: type[StudyFile]) -> dict[str, dict[str, St
     always there. A translation is there when its file exists, and must keep
     everything but the wording (`_structure`). A language a file isn't translated
     into yet is only left out, so the library can hold a file whose translations
-    are still being written (the tests fail until it has them all).
-
-    TODO: Starting a study session must refuse a protocol whose files lack the
-          participant's language, so nobody is shown another one.
+    are still being written (the tests fail until it has them all). Starting a
+    study session refuses a protocol whose files lack the account's language
+    (`sessions.runnable_steps`), so nobody is shown another one.
     """
     library: dict[str, dict[str, StudyFile]] = {}
     for path in sorted(folder.glob("*.json")):

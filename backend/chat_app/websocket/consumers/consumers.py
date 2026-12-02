@@ -18,6 +18,7 @@ from channels.db                import database_sync_to_async as db_s2a
 from ...models                             import ChatRun
 from ...services                           import logging_utils as lu
 from ...services.db_services               import ChatService
+from ...services.study.sessions            import StudyRefused, StudyService
 from  ..harnesses.registry                 import ChatTypeRejected, build_harness
 from  ..services.bg_helpers                import fire_and_log
 from  ..services.chatHelpers               import ChatHandler
@@ -33,7 +34,7 @@ from .utils   .groups       import claim_primary_connection, join_chat_consumer_
 from .handlers.ch_events    import handle_ws_command, forward_payload_to_client
 from .handlers.ws_events    import handle_receive_json
 
-# Close code for an unrecognized chat selection or starting setup (`CLIENT_PROTOCOL.md` §1)
+# Close code for a refused chat selection, starting setup, or study step (`CLIENT_PROTOCOL.md` §1)
 CHAT_TYPE_REJECTED_CLOSE_CODE = 4005
 
 # The starting setup's query values, as a task chat's run saves them ("": left out)
@@ -63,6 +64,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self.context_buffer   = []
         self.stt_provider     = None
         self.primary_group    = None
+        self.end_reason       = None  # How the chat ended normally (None until it does; `disconnect` saves it)
 
         # --------------------------------------------------------------------------------
         # 1) Authenticate before accepting connection
@@ -79,10 +81,33 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             logger.warning(f"{lu.CC_MAIN} Refused a chat connection: unrecognized setup (avatar {avatar!r}, subtitles {subtitles!r}).{lu.RESET}")
             await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return
 
-        # Build the requested chat type's harness (the `ws/chat/activity/` route fixes the type)
-        chat_type        = self.scope["url_route"]["kwargs"].get("chat_type", self.scope["chat_type"])
-        profile_language = await db_s2a(ChatService.get_profile_language)(self.user)
-        try: self.harness = build_harness(self, chat_type, self.scope["condition"], self.scope["variant"], profile_language)
+        # The chat the client asked for (the `ws/chat/activity/` route fixes the type)
+        chat_type          = self.scope["url_route"]["kwargs"].get("chat_type", self.scope["chat_type"])
+        condition, variant = self.scope["condition"], self.scope["variant"]
+
+        # A study account's chat runs as the step its session is on (None for a chat outside a session)
+        try: step_chat = await db_s2a(StudyService.chat_for)(self.user, self.scope["study_step"], (chat_type, condition, variant))
+        except StudyRefused as exc:
+            logger.warning(f"{lu.CC_MAIN} Refused a chat connection: {exc}.{lu.RESET}")
+            await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return
+
+        # Outside a study session: the client's own choices, the profile's language, and the task's reveal
+        features         = None
+        subtitles_on     = CHAT_RUN_SUBTITLES[subtitles]
+        self.show_reveal = True
+        if step_chat is None: profile_language = await db_s2a(ChatService.get_profile_language)(self.user)
+
+        # A step supplies the whole chat instead: what runs, each feature switch, its session's
+        # language, and how it is shown, so the participant's browser never learns the condition
+        # (a step's "" is a chat type without that option, which a client leaves out)
+        else:
+            chat_type, condition, variant = step_chat.chat_type, (step_chat.condition or None), (step_chat.variant or None)
+            features, profile_language    = step_chat.features,  step_chat.language
+            avatar, subtitles_on          = (step_chat.avatar or avatar), step_chat.subtitles
+            self.show_reveal              = step_chat.show_reveal
+
+        # Build the chat type's harness
+        try: self.harness = build_harness(self, chat_type, condition, variant, profile_language, features)
         except ChatTypeRejected as exc:
             logger.warning(f"{lu.CC_MAIN} Refused a chat connection: {exc}.{lu.RESET}")
             await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return
@@ -119,13 +144,15 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         # Load the most recent active session for this user (it records what runs, and how it started)
         self.session = await db_s2a(ChatService.get_or_create_active_session)(
             self.user,
-            source    = self.source,
-            chat_type = self.harness.NAME,
-            condition = self.harness.condition,
-            variant   = self.harness.variant,
-            avatar    = avatar,
-            subtitles = CHAT_RUN_SUBTITLES[subtitles],
-            language  = self.language.code,
+            source        = self.source,
+            chat_type     = self.harness.NAME,
+            condition     = self.harness.condition,
+            variant       = self.harness.variant,
+            features      = {name: feature.on for name, feature in self.harness.features.items()},
+            avatar        = avatar,
+            subtitles     = subtitles_on,
+            language      = self.language.code,
+            study_step_id = None if (step_chat is None) else step_chat.step_id,
         )
         self.session_id = self.session.id
 
@@ -187,7 +214,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         log.log_connect_done(self.user, self.session.id,
                              config={"chat_type": self.harness.NAME, "condition": self.harness.condition, "variant": self.harness.variant,
                                      "language": self.language.code, "backend_STT": self.use_backend_STT, "backend_TTS": self.use_backend_TTS, "response_mode": self.response_mode,
-                                     "biomarkers": self.run_biomarkers, "debug_mode": self.debug_mode})
+                                     "biomarkers": self.run_biomarkers, "debug_mode": self.debug_mode, "study_step": None if (step_chat is None) else step_chat.step_id})
     
     # ================================================================================
     # Disconnect
@@ -263,8 +290,9 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         # --------------------------------------------------------------------------------
         # Close the ChatSession in the DB
         # --------------------------------------------------------------------------------
+        # A chat that never reached `end_chat` ended because its connection did
         if user_id and session_id:
-            await db_s2a(ChatService.deactivate_session)(session_id)
+            await db_s2a(ChatService.deactivate_session)(session_id, getattr(self, "end_reason", None) or "disconnected")
             fire_and_log(ChatService.close_session(
                 user_id, session_id,
                 username = username,
@@ -303,6 +331,11 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
     async def ws_listener_joined(self, event: dict) -> None:
         view = self.harness.monitor_view()
         if view is not None: await self.channel_layer.send(event["reply_channel"], {"type": "ws.task_monitor", "data": view})
+
+    # A study session control ended this chat: its step was skipped or restarted, or its session ended
+    # (`services/study/sessions.py`)
+    async def ws_end_chat(self, event: dict) -> None:
+        await self.end_chat(announce=True, reason="listener")
 
     # A newer primary connection for this account has taken ownership of live chat traffic.
     async def ws_session_replaced(self, event):
@@ -358,15 +391,27 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
     def cut_off_reply(self, response_id: int) -> None:
         ChatHandler.cut_off_reply(self, response_id)
 
-    # End the chat normally: the task's reveal (and `chat_ended` when `announce`), then the close
-    async def end_chat(self, *, announce: bool) -> None:
+    # End the chat normally: save why, send the task's reveal (and `chat_ended` to announce it), close
+    async def end_chat(self, *, announce: bool, reason: str) -> None:
         """
-        Both normal ends come here: the client's `end_chat`, and a reply that ends the
-        chat (`announce`). It starts the teardown, so a failure to build or send the
-        frames is logged and the socket still closes (`disconnect` runs from there).
+        Every normal end comes here, with its reason (`ChatSession.END_REASON_CHOICES`):
+        the client's own `end_chat`, a reply that ends the chat, and whoever monitors the
+        chat ending it (a listener's `end_chat` command, or a study session control). The
+        first one wins: a chat already ending isn't ended again.
+
+        It starts the teardown, so each step logs its own failure and the socket still
+        closes (`disconnect` runs from there, and saves the reason if this couldn't). The
+        reason is saved first, since the teardown can take seconds and whoever asks whether
+        the chat is over reads it. A study step can keep the task's reveal from the client.
         """
+        if self.end_reason is not None: return
+        self.end_reason = reason
+
+        try: await db_s2a(ChatService.record_end_reason)(self.session_id, reason)
+        except Exception: logger.exception(f"{lu.CC_MAIN} Failed to save how the chat ended; closing anyway.{lu.RESET}")
+
         try:
-            view = self.harness.reveal_view()
+            view = self.harness.reveal_view() if self.show_reveal else None
             if view is not None: await self.send_json({"type": "task_reveal", "data": view})
             if announce:         await self.send_json({"type": "chat_ended"})
         except Exception: logger.exception(f"{lu.CC_MAIN} Failed to send the chat's last frames; closing anyway.{lu.RESET}")

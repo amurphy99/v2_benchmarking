@@ -51,6 +51,10 @@ async def handle_ws_command(consumer: ChatConsumer, event: dict) -> None:
         await consumer._broadcast_control_state(ack["state"])
         if consumer.debug_mode: await consumer.send_json({"type": "control_state", "data": ack["state"]})
 
+    # A listener's accepted `end_chat` ends the chat last, once its ack and the state have gone out
+    # (the client didn't ask, so it is told with `chat_ended`)
+    if ack["ok"] and (ack["name"] == "end_chat"): await consumer.end_chat(announce=True, reason="listener")
+
 
 # --------------------------------------------------------------------------------
 # Send a command acknowledgement to the listener connection that originated it

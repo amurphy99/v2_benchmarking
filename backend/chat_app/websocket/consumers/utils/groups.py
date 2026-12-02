@@ -36,6 +36,11 @@ if TYPE_CHECKING: from ..consumers import ChatConsumer
 PRIMARY_REPLACED_CLOSE_CODE = 4004
 
 
+# The group a chat's primary connection takes commands on (listeners and study sessions send to it)
+def control_group_name(session_id: int) -> str:
+    return f"chat_{session_id}_ctl"
+
+
 # --------------------------------------------------------------------------------
 # [ChatConsumer] Ensure one primary WebSocket owns a user's live chat
 # --------------------------------------------------------------------------------
@@ -61,7 +66,7 @@ async def join_chat_consumer_groups(consumer):
     session_id = consumer.session.id
     consumer.room_group    = f"chat_{session_id}"
     consumer.monitor_group = f"chat_{session_id}_mon"   # Gets all biomarker scores
-    consumer.control_group = f"chat_{session_id}_ctl"   # Relays commands sent to the ChatListener (ChatListener -> ChatConsumer)
+    consumer.control_group = control_group_name(session_id)  # Relays commands sent to the ChatListener (ChatListener -> ChatConsumer)
 
     # Join base room & control room (send updates to listeners, receive commands from listeners)
     await consumer.channel_layer.group_add(consumer.   room_group, consumer.channel_name)

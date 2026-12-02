@@ -81,6 +81,15 @@ class ChatTypeSelectionTests(unittest.TestCase):
             harness = build_harness(SimpleNamespace(), name, None, None, ENGLISH_TAG)
             self.assertEqual(tuple(harness.features), harness_class.FEATURES, name)
 
+    # A study step's switches replace the ones a chat type's condition sets, whichever way they differ
+    def test_given_switches_replace_the_conditions_own(self) -> None:
+        for name, harness_class in CHAT_TYPES.items():
+            if not harness_class.FEATURES: continue
+            every_other = {feature: (place % 2 == 0) for place, feature in enumerate(harness_class.FEATURES)}
+            for condition, switches in (("no_cues", dict.fromkeys(harness_class.FEATURES, True)), ("cues", dict.fromkeys(harness_class.FEATURES, False)), ("cues", every_other)):
+                harness = build_harness(SimpleNamespace(), name, condition, None, ENGLISH_TAG, switches)
+                self.assertEqual({feature: switch.on for feature, switch in harness.features.items()}, switches, (name, condition))
+
     # A chat type this backend doesn't have is refused
     def test_unknown_chat_type_is_refused(self) -> None:
         with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "nope", None, None, ENGLISH_TAG)
@@ -114,7 +123,7 @@ class ChatTypeRefusalTests(TransactionTestCase):
     # Connect with these choices (filled in as the middleware would); return (accepted, close code)
     async def _connect(self, chat_type: str | None, avatar: str, subtitles: str) -> tuple[bool, object]:
         communicator = WebsocketCommunicator(URLRouter(websocket_urlpatterns), "/ws/chat/")
-        communicator.scope.update({"user": self.user, "source": "webapp", "chat_type": chat_type, "condition": None, "variant": None, "avatar": avatar, "subtitles": subtitles})
+        communicator.scope.update({"user": self.user, "source": "webapp", "chat_type": chat_type, "condition": None, "variant": None, "avatar": avatar, "subtitles": subtitles, "study_step": None})
         accepted, close_code = await communicator.connect(timeout=CONNECT_TIMEOUT_SEC)
         await communicator.disconnect(timeout=CONNECT_TIMEOUT_SEC)
         return accepted, close_code

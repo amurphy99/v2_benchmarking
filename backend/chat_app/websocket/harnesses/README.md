@@ -31,6 +31,11 @@ Each chat type hardcodes its own conditions and variants in its folder. The two
 are independent, so a participant could run one map with cues and another without.
 A chat type that has none takes neither parameter, and its sessions store `""`.
 
+A study account sends none of the three. It sends `study_step`, and the step its
+study session is on supplies the chat type, the condition, the variant, and each
+shared feature's switch (`services/study/README.md`), so the participant's browser
+is never told the condition.
+
 An unknown name refuses the connection with close code `4005`. The chat type is
 saved on the `ChatSession`, and a task chat's condition and variant on its
 `ChatRun` (`chat_app/models/runs/`; a chat with neither records no run). The
@@ -475,6 +480,15 @@ the chat page in debug mode, or the admin page) flips one partway through a chat
 the control state reports them all (`CLIENT_PROTOCOL.md` §2.3 and §3.6), and each
 reply's timing records which were on.
 
+A study session's step names every one of its chat type's features, on or off,
+whatever its condition (`services/study/protocols.py`). `registry.build_harness`
+takes those switches and sets each feature's `on` once the harness is built,
+before the chat starts, so a chat without cues can run one feature, and a chat
+with cues can run without one. A feature's `on` decides whether it runs; the
+condition still decides everything else (the avatar's own cues, its setup, and
+its plans). The switches a task chat starts with are saved on its run
+(`ChatRun.features`).
+
 | Feature | Switch | Used by |
 |---|---|---|
 | Signs of listening at pauses (`backchannels/`) | `FEATURE_BACKCHANNELS_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
@@ -669,12 +683,15 @@ stopped at, and each saved reply (`map_task/harness.py`, and its README).
 <!-- -------------------------------------------------------------------------------- -->
 ## The end of a chat
 
-A chat ends normally in one of two ways: the client sends `end_chat`, or a reply's
-`close_after` ends it once the reply has gone out. Both go through
-`ChatConsumer.end_chat`, which sends the harness's `reveal_view()` (when it returns one) as a
-`task_reveal` frame, then `chat_ended` after a `close_after` reply, then closes the socket
-with code `1000`; `disconnect` does the rest. A failure to build or send those frames is
-logged, and the socket still closes. `cooperative_planning` ends itself once the user approves
+A chat ends normally in one of three ways: the client sends `end_chat`, a reply's
+`close_after` ends it once the reply has gone out, or whoever monitors it ends it (an admin
+listener's `end_chat` command, or a study session's researcher skipping or restarting the
+chat's step or ending its session). All go through `ChatConsumer.end_chat`, which saves how
+the chat ended (`ChatSession.end_reason`: `client`, `task`, or `listener`), sends the
+harness's `reveal_view()` (when it returns one) as a `task_reveal` frame, then `chat_ended`
+unless the client itself asked, then closes the socket with code `1000`; `disconnect` does
+the rest. A failure to save the reason, or to build or send those frames, is logged, and the
+socket still closes. A study step can keep the reveal from going out (`show_reveal`). `cooperative_planning` ends itself once the user approves
 the finished plan, and `map_task` once the avatar reaches the finish or the user confirms it's
 there (`map_task/finish.py`).
 

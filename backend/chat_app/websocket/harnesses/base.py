@@ -28,8 +28,8 @@ A chat type with state worth watching gives the admin listener a view of it
 state, and to each listener as it joins. A chat type with something to show the
 participant once the chat ends (the avatar's map, its constraints, the threads
 it followed) gives their client a view of it too (`reveal_view`): it goes out
-just before the socket closes, after either the client's `end_chat` or a reply
-that ends the chat.
+just before the socket closes on every normal end (`ChatConsumer.end_chat`),
+unless a study session's step keeps it from its participant.
 
 """
 from __future__  import annotations

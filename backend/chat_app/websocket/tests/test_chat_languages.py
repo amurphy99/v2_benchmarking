@@ -466,7 +466,7 @@ class ChatLanguageConnectionTests(TransactionTestCase):
     async def run_chat(self, profile_language: str, chat_type: str | None) -> None:
         await db_s2a(Profile.objects.filter(id=self.profile.id).update)(language=profile_language)
         socket = WebsocketCommunicator(URLRouter(websocket_urlpatterns), "/ws/chat/")
-        socket.scope.update({"user": self.user, "source": "webapp", "chat_type": chat_type, "condition": None, "variant": None, "avatar": "", "subtitles": ""})
+        socket.scope.update({"user": self.user, "source": "webapp", "chat_type": chat_type, "condition": None, "variant": None, "avatar": "", "subtitles": "", "study_step": None})
         accepted, _ = await socket.connect(timeout=SOCKET_TIMEOUT_SEC)
         self.assertTrue(accepted)
         await socket.disconnect(timeout=SOCKET_TIMEOUT_SEC)
