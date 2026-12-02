@@ -1,4 +1,4 @@
-/* Query hook for the study library: every questionnaire and screen file.
+/* Query hook for the study library: every questionnaire and text page file.
 --------------------------------------------------------------------------------
 `@frontend/src/hooks/queries/useStudyLibrary`
 
@@ -12,10 +12,10 @@ import      { getStudyLibrary } from "@/api";
 import      { useModelQuery   } from "./common";
 
 // What the page shows until the library arrives
-const EMPTY_LIBRARY: StudyLibrary = {languages: [], questionnaires: [], screens: []};
+const EMPTY_LIBRARY: StudyLibrary = {languages: [], questionnaires: [], text_pages: []};
 
 
-// Every questionnaire and screen a study protocol can use (staff and researchers only)
+// Every questionnaire and text page a study protocol can use (staff and researchers only)
 export function useStudyLibrary(): ReturnType<typeof useModelQuery<StudyLibrary>> {
     return useModelQuery<StudyLibrary>({
         queryKey : "studyLibrary",

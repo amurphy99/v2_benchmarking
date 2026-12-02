@@ -12,3 +12,4 @@ export * from "./endpoints/adminProfiles";
 export * from "./endpoints/adminAccounts";
 export * from "./endpoints/mapTask";
 export * from "./endpoints/studyLibrary";
+export * from "./endpoints/studyProtocols";

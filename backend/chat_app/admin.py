@@ -3,7 +3,7 @@ from django.contrib  import admin
 import json
 from django.http import HttpResponse
 
-from .models import Account, Profile, Reminder, UserSettings, Goal, AlbumImage, ChatSession, SessionAudio, ChatMessage, RAGInstructions, Activity, LLMTurnLog, ChatRun
+from .models import Account, Profile, Reminder, UserSettings, Goal, AlbumImage, ChatSession, SessionAudio, ChatMessage, RAGInstructions, Activity, LLMTurnLog, ChatRun, StudyProtocol
 
 # TODO: Maybe we should add custom admin view and export logic for other models (such as biomarkers) as well to easily export data after collection. 
 
@@ -100,6 +100,15 @@ class ChatSessionAdmin(admin.ModelAdmin):
         )
         response["Content-Disposition"] = f'attachment; filename="chat_session_{session.id}.json"'
         return response
+
+
+# Study protocols (built on the study pages: a step saved here skips the checks on steps)
+@admin.register(StudyProtocol)
+class StudyProtocolAdmin(admin.ModelAdmin):
+    list_display    = ("name", "locked", "show_progress", "created_by", "updated_at")
+    list_filter     = ("locked",)
+    search_fields   = ("name", "description")
+    readonly_fields = ("steps", "created_by", "created_at", "updated_at")
 
 
 # RAG Instructions

@@ -131,6 +131,7 @@ class MapTaskHarness(ChatHarness):
     NAME       = "map_task"
     CONDITIONS = ("cues", "no_cues")
     VARIANTS   = MAP_TASK_VARIANTS
+    FEATURES   = (MapTaskBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME)
     LANGUAGES  = MAP_TASK_LANGUAGES
 
     # The context starts empty (the intro opens the chat, or the user's first direction does)

@@ -75,6 +75,12 @@ class ChatTypeSelectionTests(unittest.TestCase):
         for name, harness_class in CHAT_TYPES.items():
             self.assertIsInstance(build_harness(SimpleNamespace(), name, None, None, ENGLISH_TAG), harness_class)
 
+    # `FEATURES` names exactly the shared features a chat type builds (a protocol's steps rely on it)
+    def test_each_chat_type_names_the_features_it_builds(self) -> None:
+        for name, harness_class in CHAT_TYPES.items():
+            harness = build_harness(SimpleNamespace(), name, None, None, ENGLISH_TAG)
+            self.assertEqual(tuple(harness.features), harness_class.FEATURES, name)
+
     # A chat type this backend doesn't have is refused
     def test_unknown_chat_type_is_refused(self) -> None:
         with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "nope", None, None, ENGLISH_TAG)

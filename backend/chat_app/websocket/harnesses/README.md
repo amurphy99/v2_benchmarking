@@ -268,7 +268,7 @@ A harness subclasses `ChatHarness` (`base.py`):
 | `LANGUAGES`, `language` | The languages the chat type runs in, by their tags, and the one this chat runs in (Languages, below) |
 | `state` | The chat type's dialogue state. The class value is where every chat starts |
 | `cues` | This connection's cues, built in the subclass's `__init__` from its condition |
-| `features` | The shared features this chat type uses, by name (`{}` for none); the `set_feature` command switches each one's `on` (Shared features, below) |
+| `FEATURES`, `features` | The shared features this chat type uses: their names on the class (`()` for none), and this connection's own, by name, which the `set_feature` command switches (Shared features, below). A study protocol's steps are checked against the names, without building a harness (`services/study/protocols.py`) |
 | `generate(attempt)` | Required. Returns one `ResponseOutcome` for the staged user turn |
 | `on_reply_saved(outcome)` | Called once that reply's exchange is saved. Enters `outcome.state`, unless it is `None` (then sends the listeners the new `monitor_view`), and tells the cues |
 | `last_saved`, `state_before`, `can_undo(cut)` | The latest reply saved (its outcome), the state it replaced, and whether a cut-off reply is that one: what `on_reply_cut_off` goes back to (A reply that was cut off, below) |
@@ -699,7 +699,7 @@ history (below) stays private to staff, and to linked caregivers and researchers
 
 1. Make a folder here named after it, with a `harness.py` whose class subclasses `ChatHarness`.
 2. Put everything only it uses in that folder: prompts, response models, API clients, cues, and task data such as maps or scenarios.
-3. List its conditions and variants in `CONDITIONS` and `VARIANTS`, and build each condition's `cues` in `__init__`.
+3. List its conditions and variants in `CONDITIONS` and `VARIANTS`, and build each condition's `cues` in `__init__`. If it uses shared features, name them in `FEATURES`, in the order `self.features` holds them (`tests/test_chat_types.py` fails when the two differ).
 4. Add it to `CHAT_TYPES` in `registry.py`.
 5. Add its name to `CLIENT_PROTOCOL.md` §1 and to the table above.
 6. Add its modes, with its variants, to `frontend/src/pages/chat/chatModes.ts`, so the chat page can open it.

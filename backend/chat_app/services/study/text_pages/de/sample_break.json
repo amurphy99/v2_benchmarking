@@ -1,5 +1,6 @@
 {
     "description" : "German translation of the made-up break stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "break",
     "title"       : "Zeit für eine kurze Pause",
     "blocks"      : [
         {"type": "text",    "text": "Sie haben den ersten Teil der Sitzung abgeschlossen. Vielen Dank!"},

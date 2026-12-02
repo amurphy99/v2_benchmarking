@@ -7,7 +7,7 @@ A study account lands here after signing in and can open no other page
 It frames itself in the chat page's colors, with no header, footer, or
 navigation menu: the only way off it is to log out.
 
-TODO: Show the session's current step (a screen of text, a questionnaire, or a
+TODO: Show the session's current step (a page of text, a questionnaire, or a
       speech task) once the researcher has started one.
 
 */

@@ -11,6 +11,10 @@ import { getAccess } from "@/context/AuthProvider";
 import { API_URL } from "../utils/constants";
 import { refreshToken } from "./auth";
 
+// DRF's key for a validation error about no single field (its `NON_FIELD_ERRORS_KEY` default)
+const DRF_NON_FIELD_ERRORS_KEY = "non_field_errors";
+
+
 // --------------------------------------------------------------------------------
 // Fetch/request wrapper with token auto-refresh
 // --------------------------------------------------------------------------------
@@ -60,8 +64,15 @@ async function errorMessage(response: Response): Promise<string> {
     const isJson = (response.headers.get("Content-Type") ?? "").includes("application/json");
     if (!isJson) return response.statusText;
 
+    // A bare list when a view refuses with a validation error of its own
+    const body = await response.json() as Record<string, unknown> | unknown[];
+    if (Array.isArray(body)) return body.join(" ");
+
     // `{"detail": "..."}` for most errors; `{"field": ["..."]}` for validation errors
-    const body = await response.json() as Record<string, unknown>;
+    // (one about no single field comes under DRF's own key, which is left out of the message)
     if (typeof body.detail === "string") return body.detail;
-    return Object.entries(body).map(([field, errors]: [string, unknown]) => `${field}: ${[errors].flat().join(" ")}`).join("; ");
+    return Object.entries(body).map(([field, errors]: [string, unknown]) => {
+        const message = [errors].flat().join(" ");
+        return (field === DRF_NON_FIELD_ERRORS_KEY) ? message : `${field}: ${message}`;
+    }).join("; ");
 }

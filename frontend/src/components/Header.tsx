@@ -7,7 +7,8 @@ Maps, Accounts) get the admin version: the same profile menu and "Monitor" title
 with tabs for Chat History and each of those tools. A researcher gets the admin
 version too, with only the tabs they can open: Chat History, Studies, and the
 Accounts page under the name "Participants" (it shows them only their own
-participants' settings).
+participants' settings). The Studies tab covers each of the main study pages,
+which have tabs of their own under this header (`StudyPageHeader`).
 
 */
 import { NavLink, useLocation } from "react-router-dom";
@@ -23,25 +24,29 @@ import { useProfile } from "@/hooks/queries/useProfile";
 import { Spinner } from "react-bootstrap";
 import type { IconType } from "react-icons";
 import { LuClipboardList, LuFlaskConical, LuMap, LuMessagesSquare, LuSettings2, LuUsers } from "react-icons/lu";
+import { STUDY_PAGES     } from "@/pages/admin/study/components/StudyPageHeader";
 import { usesAdminHeader } from "@/routes/Protected";
 
-// One tab of the admin header
-type AdminTab = {to: string; label: string; icon: IconType};
+// The main study pages' addresses (the Studies tab opens the first, and covers them all)
+const STUDY_PATHS = STUDY_PAGES.map((page: {to: string; label: string}) => page.to);
+
+// One tab of the admin header: the page it opens, and every page that shows this tab marked
+type AdminTab = {to: string; covers: string[]; label: string; icon: IconType};
 
 // The admin header's pages, in order, each with its icon (staff see the admin header on each of them)
 // (`researcherLabel`: what a researcher's tab for the page is called, or null for a page only staff open)
 const ADMIN_NAV: (AdminTab & {researcherLabel: string | null})[] = [
-    {to: "/admin",                 label: "Chat History",          researcherLabel: "Chat History", icon: LuMessagesSquare},
-    {to: "/admin/study/library",   label: "Studies",               researcherLabel: "Studies",      icon: LuFlaskConical  },
-    {to: "/admin/chat/activities", label: "Activity Instructions", researcherLabel: null,           icon: LuClipboardList },
-    {to: "/admin/map-task/maps",   label: "Map Task Maps",         researcherLabel: null,           icon: LuMap           },
-    {to: "/admin/participants",    label: "Accounts",              researcherLabel: "Participants", icon: LuUsers         },
+    {to: "/admin",                 covers: ["/admin"],                 label: "Chat History",          researcherLabel: "Chat History", icon: LuMessagesSquare},
+    {to: STUDY_PATHS[0],           covers: STUDY_PATHS,                label: "Studies",               researcherLabel: "Studies",      icon: LuFlaskConical  },
+    {to: "/admin/chat/activities", covers: ["/admin/chat/activities"], label: "Activity Instructions", researcherLabel: null,           icon: LuClipboardList },
+    {to: "/admin/map-task/maps",   covers: ["/admin/map-task/maps"],   label: "Map Task Maps",         researcherLabel: null,           icon: LuMap           },
+    {to: "/admin/participants",    covers: ["/admin/participants"],    label: "Accounts",              researcherLabel: "Participants", icon: LuUsers         },
 ];
 
 // The admin header's tabs for one user: every page for staff, and a researcher's own pages under their names
 function adminTabs(isStaff: boolean): AdminTab[] {
     if (isStaff) return ADMIN_NAV;
-    return ADMIN_NAV.flatMap(({to, researcherLabel, icon}): AdminTab[] => (researcherLabel === null) ? [] : [{to, label: researcherLabel, icon}]);
+    return ADMIN_NAV.flatMap(({to, covers, researcherLabel, icon}): AdminTab[] => (researcherLabel === null) ? [] : [{to, covers, label: researcherLabel, icon}]);
 }
 
 // One admin header tab's look (on a span inside the link: Bootstrap's link color and underline beat Tailwind's on the link itself)
@@ -100,7 +105,7 @@ export default function Header() {
 
     // Staff and researchers on the Monitor pages: the admin header, with a link to each page they can open
     const tabs = adminTabs(account.user.is_staff);
-    if (usesAdminHeader(account) && tabs.some(({to}) => to === pathname)) {
+    if (usesAdminHeader(account) && tabs.some(({covers}) => covers.includes(pathname))) {
         return (
             <header className="border-b border-admin-border bg-admin-panel text-admin-text">
                 <div className="grid grid-cols-[1fr_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-4 md:px-6 py-2.5">
@@ -110,11 +115,11 @@ export default function Header() {
                         <h1 className="m-0 text-2xl md:text-3xl font-semibold whitespace-nowrap" style={{fontFamily: "inherit"}}>{TITLES["/admin"]}</h1>
                     </div>
 
-                    {/* The user's Monitor pages (Monitor matches only itself, not the pages under it) */}
+                    {/* The user's Monitor pages (a tab is marked on the pages it covers, not on the pages under them) */}
                     <nav aria-label="Monitor pages" className="col-span-2 row-start-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 w-full sm:w-auto sm:justify-self-center grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-center gap-1 rounded-2xl sm:rounded-full border border-admin-border bg-admin-muted p-1">
-                        {tabs.map(({to, label, icon: TabIcon}) => (
+                        {tabs.map(({to, covers, label, icon: TabIcon}) => (
                             <NavLink key={to} to={to} end style={{textDecoration: "none"}}>
-                                {({isActive}) => <span className={adminTabClass(isActive)}><TabIcon aria-hidden="true" size={18} className="hidden sm:block" /> {label}</span>}
+                                <span className={adminTabClass(covers.includes(pathname))}><TabIcon aria-hidden="true" size={18} className="hidden sm:block" /> {label}</span>
                             </NavLink>
                         ))}
                     </nav>

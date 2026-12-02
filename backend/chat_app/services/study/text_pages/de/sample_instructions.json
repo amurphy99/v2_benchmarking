@@ -1,0 +1,11 @@
+{
+    "description" : "German translation of the made-up instructions stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "instructions",
+    "title"       : "Als Nächstes: ein Gespräch mit dem Avatar",
+    "blocks"      : [
+        {"type": "text",    "text": "Im nächsten Teil sprechen Sie mit dem Avatar auf diesem Bildschirm. Es gibt keine richtigen oder falschen Antworten."},
+        {"type": "heading", "text": "So funktioniert es"},
+        {"type": "list",    "items": ["Sprechen Sie so, wie Sie mit einem anderen Menschen sprechen würden.", "Nehmen Sie sich Zeit. Sie können zum Nachdenken innehalten.", "Der Avatar sagt Ihnen, was Sie beide gemeinsam tun."]},
+        {"type": "text",    "text": "Drücken Sie auf „Weiter“, wenn Sie bereit sind zu beginnen."}
+    ]
+}

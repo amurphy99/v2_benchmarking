@@ -59,7 +59,7 @@ SSH:/home/user/
  │   │   │   │   └── services/        # Chat, audio, RAG utilities
  │   │   │   │       └── speech/      # Speech-to-text (STT) & text-to-speech (TTS)
  │   │   │   │
- │   │   │   ├── services/study/      # Study questionnaires and screens, as files (see its README)
+ │   │   │   ├── services/study/      # Study protocols' steps, and the questionnaire and text page files they use (see its README)
  │   │   │   └── services/llm/        # LLM provider integrations
  │   │   │       ├── non_chat/        # Post-chat analysis via structured generation
  │   │   │       ├── dummy_LLM.py     # Dummy class for offline testing

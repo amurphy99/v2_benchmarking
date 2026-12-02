@@ -1,14 +1,14 @@
 """
-The study library: its files, the checks on them, answer checking, and who reads it.
+The study library: its files, their checks, answer checking, and who reads it.
 --------------------------------------------------------------------------------
 `backend.chat_app.tests.test_study_library`
 
-Questionnaires and screens are JSON files, each with a translation per content
-language. These tests check that every shipped file exists in every language,
-that the loader refuses a file a session couldn't use (a translation that
-changes anything but wording, an item without a scale, an unknown key), that a
-participant's answers are checked against the questionnaire they answer, and
-that only staff and researchers read the library.
+Questionnaires and text pages are JSON files, each with a translation per
+content language. These tests check that every shipped file exists in every
+language, that the loader refuses a file a session couldn't use (a translation
+that changes anything but wording, an item without a scale, an unknown key),
+that a participant's answers are checked against the questionnaire they answer,
+and that only staff and researchers read the library.
 
 """
 from pathlib import Path
@@ -23,7 +23,7 @@ from rest_framework.test import APIClient
 
 # From this project
 from chat_app.models                 import Account
-from chat_app.services.study.library import QUESTIONNAIRES, SCREENS, STUDY_ANSWER_MAX_CHARS, STUDY_CONTENTS, Questionnaire, Screen, answer_errors, load_library, questionnaire_view
+from chat_app.services.study.library import QUESTIONNAIRES, STUDY_ANSWER_MAX_CHARS, STUDY_CONTENTS, TEXT_PAGES, Questionnaire, TextPage, answer_errors, load_library, questionnaire_view
 
 # A scale written each of the two ways a file can write one
 AGREEMENT = {"points": 5, "low": "Disagree", "high": "Agree"}
@@ -60,10 +60,11 @@ def questionnaire_file(**changes: object) -> dict[str, object]:
         **changes,
     }
 
-# One screen file (`changes` replace its top-level keys)
-def screen_file(**changes: object) -> dict[str, object]:
+# One text page file (`changes` replace its top-level keys)
+def text_page_file(**changes: object) -> dict[str, object]:
     return {
-        "description" : "A screen for the tests.",
+        "description" : "A text page for the tests.",
+        "kind"        : "break",
         "title"       : "A short break",
         "blocks"      : [{"type": "heading", "text": "Rest"}, {"type": "text", "text": "Take a moment."}, {"type": "list", "items": ["Stretch", "Drink"]}],
         **changes,
@@ -84,15 +85,15 @@ def full_answers(**changes: object) -> dict[str, object]:
 # The Shipped Files
 # ================================================================================
 class ShippedLibraryTests(unittest.TestCase):
-    # Every questionnaire and screen has every content language
+    # Every questionnaire and text page has every content language
     def test_every_file_has_every_language(self) -> None:
-        for library in (QUESTIONNAIRES, SCREENS):
+        for library in (QUESTIONNAIRES, TEXT_PAGES):
             for file_id, files in library.items():
                 self.assertEqual(set(files), set(STUDY_CONTENTS), file_id)
 
     # No translation's heading is left in English
     def test_no_translated_heading_is_left_in_english(self) -> None:
-        for library in (QUESTIONNAIRES, SCREENS):
+        for library in (QUESTIONNAIRES, TEXT_PAGES):
             for file_id, files in library.items():
                 for content in STUDY_CONTENTS[1:]: self.assertNotEqual(files[content].title, files["en"].title, f"{content}/{file_id}")
 
@@ -191,16 +192,28 @@ class LibraryLoadingTests(unittest.TestCase):
         self.write("after_chat.json", questionnaire_file(sections=[{"items": [{"id": "listened", "type": "rating", "text": "The avatar listened."}]}]))
         with self.assertRaisesRegex(ValueError, "listened"): load_library(self.folder, Questionnaire)
 
-    # A screen's translation keeps its blocks: their kinds, their order, and each list's length
-    def test_a_screen_translation_keeps_its_blocks(self) -> None:
+    # A text page's translation keeps its blocks: their kinds, their order, and each list's length
+    def test_a_text_page_translation_keeps_its_blocks(self) -> None:
         german = [{"type": "heading", "text": "Pause"}, {"type": "text", "text": "Einen Moment."}, {"type": "list", "items": ["Strecken", "Trinken"]}]
-        self.write("rest.json", screen_file())
-        self.write("rest.json", screen_file(title="Kurze Pause", blocks=german), content="de")
-        self.assertEqual(load_library(self.folder, Screen)["rest"]["de"].blocks[2].items, ("Strecken", "Trinken"))
+        self.write("rest.json", text_page_file())
+        self.write("rest.json", text_page_file(title="Kurze Pause", blocks=german), content="de")
+        self.assertEqual(load_library(self.folder, TextPage)["rest"]["de"].blocks[2].items, ("Strecken", "Trinken"))
 
         for blocks in (german[:2], [german[1], german[0], german[2]], [*german[:2], {"type": "list", "items": ["Strecken"]}]):
-            self.write("rest.json", screen_file(blocks=blocks), content="de")
-            with self.assertRaisesRegex(ValueError, "de/rest.json"): load_library(self.folder, Screen)
+            self.write("rest.json", text_page_file(blocks=blocks), content="de")
+            with self.assertRaisesRegex(ValueError, "de/rest.json"): load_library(self.folder, TextPage)
+
+    # A text page says what it is, instructions or a break, and its translation says the same
+    def test_a_text_page_has_a_kind_its_translation_keeps(self) -> None:
+        self.write("rest.json", text_page_file())
+        self.assertEqual(load_library(self.folder, TextPage)["rest"]["en"].kind, "break")
+
+        # A translation of another kind, then an English file with no kind, or one that isn't a kind
+        self.write("rest.json", text_page_file(kind="instructions"), content="de")
+        with self.assertRaisesRegex(ValueError, "de/rest.json"): load_library(self.folder, TextPage)
+        for broken in ({key: value for key, value in text_page_file().items() if key != "kind"}, text_page_file(kind="nap")):
+            self.write("rest.json", broken)
+            with self.assertRaisesRegex(ValueError, "rest.json"): load_library(self.folder, TextPage)
 
 
 # ================================================================================
@@ -307,7 +320,7 @@ class LibraryEndpointTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.data["languages"], list(STUDY_CONTENTS))
             self.assertEqual([file["id"] for file in response.data["questionnaires"]], list(QUESTIONNAIRES))
-            self.assertEqual([file["id"] for file in response.data["screens"]],        list(SCREENS))
+            self.assertEqual([file["id"] for file in response.data["text_pages"]],     list(TEXT_PAGES))
 
         # One questionnaire, as the pages get it: its kind and version, and each language's sections
         sample  = next(file for file in response.data["questionnaires"] if file["id"] == "sample_mid_session")
@@ -316,6 +329,11 @@ class LibraryEndpointTests(TestCase):
         self.assertEqual(set(sample["translations"]), set(STUDY_CONTENTS))
         self.assertEqual(english["sections"][0]["items"][0]["scale"], {"points": 5, "start": 1, "low": "Strongly disagree", "high": "Strongly agree", "labels": None})
         self.assertEqual(sample["translations"]["de"]["sections"][0]["items"][0]["text"], "Der Avatar hat verstanden, was ich gesagt habe.")
+
+        # One text page: its kind beside its id, and each language's blocks as its file writes them
+        pages = {file["id"]: file for file in response.data["text_pages"]}
+        self.assertEqual((pages["sample_break"]["kind"], pages["sample_instructions"]["kind"]), ("break", "instructions"))
+        self.assertEqual(set(pages["sample_break"]["translations"]["el"]), {"description", "kind", "title", "blocks"})
 
     # A caregiver, a participant, and a logged-out visitor are refused
     def test_everyone_else_is_refused(self) -> None:

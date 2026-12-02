@@ -1,5 +1,6 @@
 {
     "description" : "Greek translation of the made-up break stand-in. Written alongside the code, not by a native speaker.",
+    "kind"        : "break",
     "title"       : "Ώρα για ένα σύντομο διάλειμμα",
     "blocks"      : [
         {"type": "text",    "text": "Ολοκληρώσατε το πρώτο μέρος της συνεδρίας. Σας ευχαριστούμε!"},

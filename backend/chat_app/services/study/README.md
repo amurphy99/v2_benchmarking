@@ -1,13 +1,21 @@
-# Speech System // Study Library <br> `backend/chat_app/services/study/..`
+# Speech System // Studies <br> `backend/chat_app/services/study/..`
 
-What a study protocol shows a participant besides the chats: its **questionnaires** and
-its **screens** (instructions, breaks). Each one is a JSON file in this folder, written
-and reviewed like code, so the repository's history records exactly what participants
-were shown. `library.py` loads and checks every file as the backend starts, and checks
-a participant's answers against the questionnaire they answer.
+What a study is built from, apart from the chats themselves.
 
-Staff and researchers see every file, as a participant sees it in each language, on the
-admin **Studies** tab (`frontend/src/pages/admin/study/AdminStudyLibrary.tsx`).
+* **The library** is what a study shows a participant besides the chats: its
+  **questionnaires** and its **text pages** (a page of instructions, or a break). Each
+  one is a JSON file in this folder, written and reviewed like code, so the repository's
+  history records exactly what participants were shown. `library.py` loads and checks every file as the
+  backend starts, and checks a participant's answers against the questionnaire they
+  answer.
+* **A protocol** is the ordered list of steps one study session runs: questionnaires and
+  text pages from the library, and chats with everything they run with. Researchers build
+  protocols on the designer page, and `protocols.py` checks every step before one is
+  saved.
+
+Staff and researchers reach both from the admin **Studies** tab
+(`frontend/src/pages/admin/study/`): the Protocols page and its designer, and the Library
+page, which shows every file as a participant sees it in each language.
 
 <br>
 
@@ -21,6 +29,7 @@ backend/chat_app/services/study/
  ├── README.md                      # This file
  ├── __init__.py
 +├── library.py                     # The file formats, loading and checking every file, client views, and answer checking
++├── protocols.py                   # A protocol step's shape for each kind, and the checks before one is saved
  │
 +├── questionnaires/                # One file per questionnaire; its name is its id
  │   ├── sample_pre_session.json    # Made-up stand-ins for trying the study pages, one of each kind
@@ -29,14 +38,96 @@ backend/chat_app/services/study/
  │   ├── de/                        # The German translation of each file, under the same name
  │   └── el/                        # The Greek translation of each file
  │
-+└── screens/                       # One file per screen; its name is its id
++└── text_pages/                    # One file per page of text; its name is its id
      ├── sample_break.json          # A made-up stand-in for a break between two rounds of tasks
+     ├── sample_instructions.json   # A made-up stand-in for the instructions before a speech task
      ├── de/
      └── el/
 ```
 
 A file's name, without `.json`, is its **id**: what a protocol refers to it by. Ids are
 lowercase letters, digits, and underscores, starting with a letter.
+
+<br>
+
+<!-- -------------------------------------------------------------------------------- -->
+<!-- Protocols                                                                        -->
+<!-- -------------------------------------------------------------------------------- -->
+## Protocols
+
+A protocol is one `StudyProtocol` row (`chat_app/models/study.py`): a `name` (no two
+share one), the researcher's own `description`, `show_progress` (whether the participant
+sees "Part 3 of 10"), `locked`, who made it, and its `steps`, a JSON list in the order a
+participant meets them. Protocols are one shared set: every researcher and staff member
+reads, changes, copies, and deletes any of them.
+
+Each step has a `kind`, and every kind has `gate`: when `true`, the participant's screen
+asks them to wait before that step until the researcher releases it.
+
+| `kind` | Its other keys |
+|---|---|
+| `questionnaire` | `questionnaire`: the id of a file in `questionnaires/` |
+| `text_page` | `text_page`: the id of a file in `text_pages/` (instructions, or a break: the file says which) |
+| `chat` | `chat_type`, `condition`, `variant`, `features`, `subtitles`, `avatar`, `show_reveal` (below) |
+
+A `chat` step holds everything one chat runs with:
+
+| Key | Meaning |
+|---|---|
+| `chat_type` | The chat type that runs: a name in `websocket/harnesses/registry.py` |
+| `condition` | Its cue set, one of the chat type's `CONDITIONS` (`cues` or `no_cues`) |
+| `variant` | Its task content, one of the chat type's `VARIANTS`: a map, a scenario, or a topic |
+| `features` | Each of the chat type's shared features (`FEATURES`: backchannels, the two reply checks, overlap), `true` or `false`, as the chat starts. Each one is switched on its own, whatever the condition |
+| `subtitles` | Whether the participant's page shows the caption |
+| `avatar` | The avatar shown, one of `ChatRun.AVATAR_CHOICES`, or `""` for the account's own |
+| `show_reveal` | Whether the participant is shown the task's reveal once the chat ends (the avatar's map and path, its card, or the threads) |
+
+```json
+[
+    {"kind": "questionnaire", "questionnaire": "sample_pre_session", "gate": false},
+    {"kind": "chat", "chat_type": "map_task", "condition": "cues", "variant": "hcrc_3",
+     "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": false},
+     "subtitles": false, "avatar": "", "show_reveal": false, "gate": false},
+    {"kind": "text_page", "text_page": "sample_break", "gate": true}
+]
+```
+
+`check_steps` (`protocols.py`) is the one way steps are saved, and it returns each step
+whole. It refuses with one sentence for each problem, naming its step ("Step 3: the
+library has no text page `old_break`.", "Step 1, `gate`: Input should be a valid boolean."):
+
+* a key it doesn't know, or a value of another type (`"true"` for `true`);
+* a chat type, condition, variant, or avatar that doesn't exist, and a questionnaire or
+  text page the library doesn't have;
+* a chat step that leaves out its condition, its variant, or any of its chat type's
+  features. Nothing a chat runs with is left to a default, so a saved step never changes
+  meaning when a default does. (A chat type without conditions, variants, or features
+  takes `""` and `{}`.)
+
+Only `gate`, `subtitles`, `avatar`, and `show_reveal` have defaults (off, off, the
+account's own, off).
+
+**Locking.** A locked protocol refuses every change but its lock, and can't be deleted.
+Locking is by hand: a researcher locks a protocol once it is final, and unlocks it, or
+duplicates it and changes the copy, to make changes.
+
+**Copying.** A duplicate has the same steps and settings, a name of its own ("Order A
+(copy)"), no lock, and whoever copied it as its maker.
+
+**A step whose file was removed** stays saved as it is. The designer flags it, and the
+protocol can't be saved again until the step names a file the library has.
+
+| Endpoint (`api/study/views.py`; staff and researchers) | Does |
+|---|---|
+| `GET /api/study/protocols/` | Every protocol, by name |
+| `POST /api/study/protocols/` | A new protocol |
+| `GET`, `PUT`, `PATCH`, `DELETE /api/study/protocols/<id>/` | Read one, save it whole, change part of it (such as its lock), or delete it |
+| `POST /api/study/protocols/<id>/duplicate/` | An unlocked copy |
+
+`frontend/src/api/models.ts` mirrors a protocol and its steps (`StudyProtocol`,
+`ProtocolStep`). The designer offers the chat types, versions, and features the chat page
+itself lists (`frontend/src/pages/chat/chatModes.ts`), which copies them from the
+harnesses.
 
 <br>
 
@@ -106,15 +197,16 @@ after a certain answer. Follow a choice with an optional `text` item instead.
 <br>
 
 <!-- -------------------------------------------------------------------------------- -->
-<!-- Screen Files                                                                     -->
+<!-- Text Page Files                                                                  -->
 <!-- -------------------------------------------------------------------------------- -->
-## Screen files
+## Text page files
 
-A screen is a page of text. The participant's page adds the Continue button under it.
+A text page is a page of text. The participant's page adds the Continue button under it.
 
 | Key | Meaning |
 |---|---|
 | `description` | What it is for. Only researchers see it |
+| `kind` | `instructions` or `break`: what the page is. The study pages never say "text page": they name a page by its kind ("Instructions", "Break"), draw it with that kind's icon, and group the Library and the pickers by it |
 | `title` | The heading participants see |
 | `blocks` | One or more of: `{"type": "text", "text"}` (a paragraph), `{"type": "heading", "text"}` (a smaller heading), `{"type": "list", "items": [...]}` (a list of points) |
 
@@ -125,16 +217,16 @@ A screen is a page of text. The participant's page adds the Continue button unde
 <!-- -------------------------------------------------------------------------------- -->
 ## Translations
 
-The files in `questionnaires/` and `screens/` are the English ones. A translation is a
+The files in `questionnaires/` and `text_pages/` are the English ones. A translation is a
 whole copy of its file in `<content language>/<id>.json` (`de/`, `el/`; the content
 languages are the chats' own, `websocket/harnesses/languages.py`).
 
 * **A translation changes only wording**: `description`, `title`, `intro`, every `text`
   and `label`, and a scale's `low`, `high`, and `labels`. Everything else must match the
   English file, in the same order: ids, types, options, each scale's size and start,
-  `required`, limits, and `version`. Loading refuses a translation that differs, naming
-  the file. Answers are saved by item and option id, so they mean the same in every
-  language.
+  `required`, limits, a questionnaire's `version`, and a file's `kind`. Loading refuses a
+  translation that differs, naming the file. Answers are saved by item and option id, so
+  they mean the same in every language.
 * **A missing translation is not an error when the backend starts.** The Library page
   flags the file, and `chat_app/tests/test_study_library.py` fails until every file has
   every language.
@@ -157,11 +249,11 @@ library:
 {
     "languages"      : ["en", "de", "el"],
     "questionnaires" : [{"id": "sample_pre_session", "kind": "pre_session", "version": 1, "translations": {"en": {...}, "de": {...}, "el": {...}}}],
-    "screens"        : [{"id": "sample_break", "translations": {"en": {...}, "de": {...}, "el": {...}}}]
+    "text_pages"     : [{"id": "sample_break", "kind": "break", "translations": {"en": {...}, "de": {...}, "el": {...}}}]
 }
 ```
 
-A screen is sent as its file is written. A questionnaire goes through
+A text page is sent as its file is written. A questionnaire goes through
 `questionnaire_view`, which differs from the file in one way: **every rating carries the
 scale it is rated on**, and `shared` says whether that scale is its section's (the
 section's own `scale` key is left out). A scale is always sent with `points`, `start`,
@@ -169,7 +261,7 @@ section's own `scale` key is left out). A scale is always sent with `points`, `s
 file wrote it.
 
 `frontend/src/api/models.ts` mirrors these shapes (`Questionnaire`, `QuestionItem`,
-`RatingScale`, `StudyScreen`, `StudyLibrary`), and
+`RatingScale`, `StudyTextPage`, `StudyLibrary`), and
 `frontend/src/components/study/` draws them.
 
 <br>
@@ -209,7 +301,7 @@ language (`frontend/src/components/study/formText.ts`).
 <!-- -------------------------------------------------------------------------------- -->
 ## Adding or changing a file
 
-1. Write the English file in `questionnaires/` or `screens/`, named for its id.
+1. Write the English file in `questionnaires/` or `text_pages/`, named for its id.
 2. Add its German and Greek copies in `de/` and `el/`, under the same file name, with
    only the wording changed.
 3. When changing a questionnaire that participants may already have answered, raise its
@@ -231,4 +323,6 @@ it and adding another.
 
 | File | Covers |
 |---|---|
-| `chat_app/tests/test_study_library.py` | Every shipped file has every language; what loading refuses (a translation that changes more than wording, an unknown key, a rating without a scale, a repeated id); what a client is sent; answer checking for each item type; and who may read the library |
+| `chat_app/tests/test_study_library.py` | Every shipped file has every language; what loading refuses (a translation that changes more than wording, an unknown key, a rating without a scale, a repeated id, a text page without a kind); what a client is sent; answer checking for each item type; and who may read the library |
+| `chat_app/tests/test_study_protocols.py` | What a step may hold for each kind, and what `check_steps` refuses; who reaches protocols; saving one whole; locking; and copying |
+| `chat_app/websocket/tests/test_chat_types.py` | Each chat type's `FEATURES` names exactly the shared features it builds |

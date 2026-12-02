@@ -1,0 +1,11 @@
+{
+    "description" : "A made-up stand-in for the instructions before a speech task, for trying the study pages.",
+    "kind"        : "instructions",
+    "title"       : "Next: a conversation with the avatar",
+    "blocks"      : [
+        {"type": "text",    "text": "In the next part you will talk with the avatar on this screen. There are no right or wrong answers."},
+        {"type": "heading", "text": "How it works"},
+        {"type": "list",    "items": ["Speak as you would with another person.", "Take your time. You can pause to think.", "The avatar will tell you what the two of you are doing together."]},
+        {"type": "text",    "text": "Press Continue when you are ready to begin."}
+    ]
+}

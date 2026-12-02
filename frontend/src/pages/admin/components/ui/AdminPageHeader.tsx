@@ -5,7 +5,8 @@
 Same look as the chat pages' `SessionHeader`: an optional back arrow, the title,
 and optional actions on one row that stays at the top while the page scrolls. The
 back arrow always opens `backTo`, so it works the same when the page was opened
-directly. Pages that staff reach from the admin header leave it out.
+directly. Pages that staff reach from the admin header leave it out. A page with
+unsaved changes can have the arrow ask before it leaves (`confirmLeave`).
 
 */
 import type { ReactElement, ReactNode } from "react";
@@ -17,13 +18,17 @@ import      { useNavigate             } from "react-router-dom";
 // Admin Page Header
 // --------------------------------------------------------------------------------
 // Back arrow, title and subtitle, and right-side actions in one sticky row
-export function AdminPageHeader({title, subtitle, backTo, actions}: {
-    title     : string;                  // Page title
-    subtitle? : string | undefined;      // One line under the title
-    backTo?   : string | undefined;      // Page the back arrow opens (none without it)
-    actions?  : ReactNode | undefined;   // Buttons on the right
+export function AdminPageHeader({title, subtitle, backTo, confirmLeave, actions}: {
+    title         : string;                  // Page title
+    subtitle?     : string | undefined;      // One line under the title
+    backTo?       : string | undefined;      // Page the back arrow opens (none without it)
+    confirmLeave? : string | undefined;      // Asked before the back arrow leaves (nothing is asked without it)
+    actions?      : ReactNode | undefined;   // Buttons on the right
 }): ReactElement {
     const navigate = useNavigate();
+
+    // Open `backTo`, unless the page asked to check first and the answer was no
+    const goBack = (to: string): void => { if ((confirmLeave === undefined) || window.confirm(confirmLeave)) navigate(to); };
 
     return (
         <header className="sticky top-0 z-10 bg-admin-panel/95 backdrop-blur border-b border-admin-border">
@@ -32,7 +37,7 @@ export function AdminPageHeader({title, subtitle, backTo, actions}: {
                 <div className="min-w-0 flex gap-3 items-center">
                     {(backTo !== undefined) ? (
                         <button
-                            onClick    = {() => navigate(backTo)}
+                            onClick    = {() => goBack(backTo)}
                             className  = "flex items-center justify-center h-8 w-8 rounded-md text-admin-text hover:bg-admin-muted cursor-pointer"
                             aria-label = "Back"
                         >

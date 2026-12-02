@@ -138,6 +138,7 @@ class CooperativePlanningHarness(ChatHarness):
     NAME       = "cooperative_planning"
     CONDITIONS = ("cues", "no_cues")
     VARIANTS   = PLANNING_VARIANTS
+    FEATURES   = (PlanningBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME)
     LANGUAGES  = PLANNING_LANGUAGES
 
     # The avatar opens the chat itself, so the context starts empty

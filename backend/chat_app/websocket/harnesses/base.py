@@ -144,6 +144,10 @@ class ChatHarness(ABC):
     task files in (`languages.py`). A chat whose participant's profile is set to any
     other runs in US English, as a whole (`registry.build_harness`).
 
+    `FEATURES` names the shared features a chat type builds into `self.features`, so
+    whatever plans a chat ahead (a study protocol's steps) can be checked against
+    them without building a harness.
+
     Every hook runs on the chat's event loop and must not block; start async work
     with `fire_and_log`. `generate` is the only hook a harness must write. The others
     pass the event on to each cue, so a subclass that overrides one calls `super()`.
@@ -151,6 +155,7 @@ class ChatHarness(ABC):
     NAME       : str                                   # `chat_type` value that selects this harness (saved on the session)
     CONDITIONS : tuple[str, ...] = ()                  # Cue sets a client can pick with `condition`
     VARIANTS   : tuple[str, ...] = ()                  # Task content (a map, a scenario) a client can pick with `variant`
+    FEATURES   : tuple[str, ...] = ()                  # Shared features it uses, by name (each connection's are in `self.features`)
     LANGUAGES  : tuple[str, ...] = ("en-US", "en-GB")  # Languages it can run in, by their tags (`languages.CHAT_LANGUAGES`)
 
     # Dialogue state every chat starts in (`on_reply_saved` replaces it on the instance)

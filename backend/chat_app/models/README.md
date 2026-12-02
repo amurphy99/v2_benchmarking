@@ -36,6 +36,7 @@ backend/chat_app/models/
 +├── chat.py            # ChatSession, and what a chat records: ChatMessage, ChatWord,
  │                      #   ChatBiomarkerScore, SessionAudio, ReplyNowEvent, AlbumImage
 +├── activities.py      # Activity, RAGInstructions, LLMTurnLog (the memory activity chat)
++├── study.py           # StudyProtocol: the ordered steps a researcher lays out for a study session
  │
 +└── runs/              # How each task chat was run: ChatRun and TaskSnapshot (see runs/README.md)
      ├── README.md
@@ -44,7 +45,7 @@ backend/chat_app/models/
 ```
 
 Each module imports only from the ones before it in this order, so there are no import
-cycles: `field_args`, `accounts`, `chat`, then `activities` and `runs/run`. A model that
+cycles: `field_args`, `accounts`, `chat`, then `activities`, `study`, and `runs/run`. A model that
 needs one defined in a later module reaches it through a reverse relation (`Goal.current`
 counts `self.profile.chat_sessions` instead of importing `ChatSession`), or names it in
 type hints under `TYPE_CHECKING` (`ChatSession.run_or_none` returns a `ChatRun`).
@@ -78,6 +79,8 @@ User (django.contrib.auth)
 
 Activity
  └─ RAGInstructions                 many   the memory activity's instruction steps, in order
+
+StudyProtocol                              a study session's steps, in order, as one JSON list (linked to nothing yet)
 ```
 
 * **`ChatSession`** holds what every chat has: who and where from (`profile`, `source`), what
@@ -89,6 +92,10 @@ Activity
 * **What a chat records** (messages and their words, biomarker scores, the recording) are
   separate tables, so a page can show a chat's summary without loading its transcript.
 * **How a task chat was run** is on its `ChatRun`, which only task chats have.
+* **`StudyProtocol`** is a named list of steps: questionnaires and text pages from the study
+  library, and chats with everything they run with. The steps are one JSON column because
+  the designer page reads and saves a protocol whole. A step is only ever written through
+  `services/study/protocols.py`'s `check_steps`, which that folder's README describes.
 
 <br>
 

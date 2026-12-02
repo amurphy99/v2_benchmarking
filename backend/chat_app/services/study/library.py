@@ -1,13 +1,13 @@
 """
-The study library: questionnaire and screen files, and checking answers.
+The study library: questionnaire and text page files, and checking answers.
 --------------------------------------------------------------------------------
 `backend.chat_app.services.study.library`
 
-A study protocol's questionnaires and its screens (instructions, breaks) are
-JSON files in this folder, written and reviewed like code, so the repository's
-history records exactly what participants were shown. A file's name is its id:
-`questionnaires/<id>.json` and `screens/<id>.json`. This folder's README has
-both formats, with an example of each kind of question.
+A study protocol's questionnaires and its text pages (a page of instructions, or
+a break) are JSON files in this folder, written and reviewed like code, so the
+repository's history records exactly what participants were shown. A file's name
+is its id: `questionnaires/<id>.json` and `text_pages/<id>.json`. This folder's
+README has both formats, with an example of each kind of question.
 
 The files in each folder are the English ones. A translation is a whole copy of
 its file in `<content language>/<id>.json` (`de/`, `el/`) with only the wording
@@ -15,9 +15,9 @@ changed: the same ids, question types, options, scales, and limits, in the same
 order. Answers are saved by item and option id, so they mean the same in every
 language.
 
-Every file is loaded and checked as the backend starts, in every language it has,
-so a broken file stops the startup, naming the file and the field at fault,
-instead of failing in front of a participant.
+Every file is loaded and checked as the backend starts, in every language it
+has, so a broken file stops the startup, naming the file and the field at
+fault, instead of failing in front of a participant.
 
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ from ...websocket.harnesses.languages import CHAT_LANGUAGES, SOURCE_CONTENT, con
 
 # Where the files live (a translation's sits in its content language's folder)
 STUDY_QUESTIONNAIRES_DIR = Path(__file__).parent / "questionnaires"
-STUDY_SCREENS_DIR        = Path(__file__).parent / "screens"
+STUDY_TEXT_PAGES_DIR     = Path(__file__).parent / "text_pages"
 
 # The content languages a file can be written in, English first (`harnesses/languages.py`),
 # and the ones that are translations, each with a folder of its own
@@ -210,7 +210,7 @@ class Questionnaire(_FilePart):
 
 
 # --------------------------------------------------------------------------------
-# Screen Files
+# Text Page Files
 # --------------------------------------------------------------------------------
 # A line of heading text, or a paragraph
 class TextBlock(_FilePart):
@@ -225,14 +225,15 @@ class ListBlock(_FilePart):
 # Any block, told apart by its `type`
 Block = Annotated[Union[TextBlock, ListBlock], Field(discriminator="type")]
 
-# One whole screen file: a page of text with a Continue button
-class Screen(_FilePart):
-    description : StudyText                             # What it is for, for researchers
-    title       : StudyText                             # The heading participants see
+# One whole text page file: a page of text with a Continue button
+class TextPage(_FilePart):
+    description : StudyText                         # What it is for, for researchers
+    kind        : Literal["instructions", "break"]  # What the page is (the study pages name, draw, and group it by this)
+    title       : StudyText                         # The heading participants see
     blocks      : tuple[Block, ...] = Field(min_length=1)
 
-# A questionnaire or a screen: whichever kind of file a folder holds
-StudyFile = TypeVar("StudyFile", Questionnaire, Screen)
+# A questionnaire or a text page: whichever kind of file a folder holds
+StudyFile = TypeVar("StudyFile", Questionnaire, TextPage)
 
 
 # ================================================================================
@@ -288,9 +289,9 @@ def _structure(value: object) -> object:
     return value
 
 
-# Every questionnaire and screen, by id and then by content language
+# Every questionnaire and text page, by id and then by content language
 QUESTIONNAIRES = load_library(STUDY_QUESTIONNAIRES_DIR, Questionnaire)
-SCREENS        = load_library(STUDY_SCREENS_DIR,        Screen)
+TEXT_PAGES     = load_library(STUDY_TEXT_PAGES_DIR,     TextPage)
 
 
 # --------------------------------------------------------------------------------
@@ -319,9 +320,9 @@ def library_view() -> dict[str, object]:
             {"id": file_id, "kind": files[SOURCE_CONTENT].kind, "version": files[SOURCE_CONTENT].version, "translations": {content: questionnaire_view(file) for content, file in files.items()}}
             for file_id, files in QUESTIONNAIRES.items()
         ],
-        "screens"        : [
-            {"id": file_id, "translations": {content: file.model_dump(mode="json") for content, file in files.items()}}
-            for file_id, files in SCREENS.items()
+        "text_pages"     : [
+            {"id": file_id, "kind": files[SOURCE_CONTENT].kind, "translations": {content: file.model_dump(mode="json") for content, file in files.items()}}
+            for file_id, files in TEXT_PAGES.items()
         ],
     }
 

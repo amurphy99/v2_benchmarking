@@ -21,18 +21,18 @@ import type { ReactElement } from "react";
 import      { useState     } from "react";
 
 // From this project
-import type { AnswerError, Questionnaire, QuestionnaireAnswer, QuestionnaireAnswers, QuestionSection, StudyScreen } from "@/api";
-import        QuestionnaireForm                                                                                     from "@/components/study/QuestionnaireForm";
-import        ScreenBlocks                                                                                          from "@/components/study/ScreenBlocks";
-import      { unansweredRequired, withAnswer                                                                      } from "@/components/study/questionnaireAnswers";
-import      { AdminButton                                                                                         } from "../../components/ui/AdminButton";
-import      { Pill                                                                                                } from "../../components/ui/Pill";
-import      { contentLanguageName, QUESTIONNAIRE_KIND_LABELS                                                      } from "../libraryLabels";
+import type { AnswerError, Questionnaire, QuestionnaireAnswer, QuestionnaireAnswers, QuestionSection, StudyTextPage } from "@/api";
+import        QuestionnaireForm                                                                                       from "@/components/study/QuestionnaireForm";
+import        TextPageBlocks                                                                                          from "@/components/study/TextPageBlocks";
+import      { unansweredRequired, withAnswer                                                                        } from "@/components/study/questionnaireAnswers";
+import      { AdminButton                                                                                           } from "../../components/ui/AdminButton";
+import      { Pill                                                                                                  } from "../../components/ui/Pill";
+import      { contentLanguageName, QUESTIONNAIRE_KIND_LABELS, TEXT_PAGE_KIND_LABELS                                 } from "../libraryLabels";
 
-// One file to preview: a questionnaire or a screen, in each language it has
+// One file to preview: a questionnaire or a text page, in each language it has
 export type LibraryFile =
     | {kind: "questionnaire"; id: string; translations: Record<string, Questionnaire>}
-    | {kind: "screen";        id: string; translations: Record<string, StudyScreen>};
+    | {kind: "text_page";     id: string; translations: Record<string, StudyTextPage>};
 
 // How wide the participant's page is drawn: as on a laptop, or about a phone's width
 const PREVIEW_WIDTHS = {wide: "max-w-5xl", narrow: "max-w-[26rem]"};
@@ -76,7 +76,7 @@ export function LibraryPreview({file, languages}: {
                             <Pill label="Version"   value={file.translations[shown].version} />
                             <Pill label="Questions" value={questionCount(file.translations[shown])} />
                         </>
-                    ) : <Pill variant="accent" value="Screen" />}
+                    ) : <Pill variant="accent" value={TEXT_PAGE_KIND_LABELS[file.translations[shown].kind]} />}
                 </div>
                 <p className="m-0! text-sm text-admin-subtext">{file.translations[shown].description}</p>
 
@@ -120,7 +120,7 @@ export function LibraryPreview({file, languages}: {
                 <div className={`mx-auto ${narrow ? PREVIEW_WIDTHS.narrow : PREVIEW_WIDTHS.wide}`}>
                     {(file.kind === "questionnaire")
                         ? <QuestionnairePreview key={`${file.id}:${shown}`} questionnaire={file.translations[shown]} />
-                        : <ScreenBlocks screen={file.translations[shown]} />}
+                        : <TextPageBlocks page={file.translations[shown]} />}
                 </div>
             </div>
         </section>

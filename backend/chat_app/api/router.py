@@ -13,7 +13,7 @@ from rest_framework.routers         import DefaultRouter
 from django.urls import path, include
 
 from .health      import health
-from .study.views import StudyLibraryView    # Study library (staff and researchers)
+from .study.views import StudyLibraryView, StudyProtocolViewSet  # Study library and protocols (staff and researchers)
 from .views import (
     AdminProfileViewSet,                     # Admin participant settings
     AdminCaregiverViewSet,                   # Admin caregiver links
@@ -49,6 +49,9 @@ router.register(r"admin/profiles",   AdminProfileViewSet,   basename="admin_prof
 
 # Staff-only caregiver links: /api/admin/caregivers/ and /api/admin/caregivers/<id>/
 router.register(r"admin/caregivers", AdminCaregiverViewSet, basename="admin_caregiver")
+
+# Study protocols (staff and researchers): /api/study/protocols/, .../<id>/, .../<id>/duplicate/
+router.register(r"study/protocols",  StudyProtocolViewSet,  basename="study_protocol" )
 
 # --------------------------------------------------------------------------------
 # Single-object endpoints (no list) & auth go into urlpatterns

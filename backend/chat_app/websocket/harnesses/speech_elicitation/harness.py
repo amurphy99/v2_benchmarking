@@ -119,6 +119,7 @@ class SpeechElicitationHarness(ChatHarness):
     NAME       = "speech_elicitation"
     CONDITIONS = ("cues", "no_cues")
     VARIANTS   = ELICITATION_VARIANTS
+    FEATURES   = (ElicitationBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME)
     LANGUAGES  = ("en-US", "en-GB", "de-DE", "el-GR")
 
     # The avatar opens the chat itself, so the context starts empty

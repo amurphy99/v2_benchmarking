@@ -439,10 +439,10 @@ export type ElicitationTaskHistory = {
 export type SessionTaskHistory = {recorded: boolean; view: MapTaskHistory | PlanningTaskHistory | ElicitationTaskHistory | null};
 
 // =======================================================================
-// Study Library (questionnaires and screens)
+// Study Library (questionnaires and text pages)
 // =======================================================================
-// Mirrors what `backend/chat_app/services/study/library.py` sends (`questionnaire_view`, and a screen file as written);
-// its folder's README describes the files
+// Mirrors what `backend/chat_app/services/study/library.py` sends: `questionnaire_view`, and a
+// text page file as written (its folder's README describes the files)
 
 // The scale a statement is rated on (an answer is one of its points' numbers, from `start`)
 export type RatingScale = {
@@ -479,11 +479,14 @@ export type Questionnaire = {
     sections    : QuestionSection[];
 };
 
-// One block of a screen: a heading, a paragraph, or a list of points
-export type ScreenBlock = {type: "heading" | "text"; text: string} | {type: "list"; items: string[]};
+// One block of a text page: a heading, a paragraph, or a list of points
+export type TextPageBlock = {type: "heading" | "text"; text: string} | {type: "list"; items: string[]};
 
-// One screen file in one language: a page of text with a Continue button
-export type StudyScreen = {description: string; title: string; blocks: ScreenBlock[]};
+// What a text page is: a page of instructions, or a break
+export type TextPageKind = "instructions" | "break";
+
+// One text page file in one language: a page of text with a Continue button
+export type StudyTextPage = {description: string; kind: TextPageKind; title: string; blocks: TextPageBlock[]};
 
 // One answer: a point's number (rating) or the number typed, an option's id or the words typed, or several option ids
 export type QuestionnaireAnswer  = number | string | string[];
@@ -494,9 +497,51 @@ export type AnswerError = "required" | "invalid" | "unknown_item";
 
 // The whole library, from `GET /api/study/library/` (staff and researchers): every file in each language it has
 export type LibraryQuestionnaire = {id: string; kind: QuestionnaireKind; version: number; translations: Record<string, Questionnaire>};
-export type LibraryScreen        = {id: string; translations: Record<string, StudyScreen>};
+export type LibraryTextPage      = {id: string; kind: TextPageKind; translations: Record<string, StudyTextPage>};
 export type StudyLibrary         = {
     languages      : string[];                 // Every content language a file can have, English first ("en", "de", "el")
     questionnaires : LibraryQuestionnaire[];
-    screens        : LibraryScreen[];
+    text_pages     : LibraryTextPage[];
 };
+
+// =======================================================================
+// Study Protocols
+// =======================================================================
+// Mirrors `StudyProtocolSerializer` (`backend/chat_app/api/study/serializers.py`), and the
+// step shapes in `backend/chat_app/services/study/protocols.py`
+
+// One chat, with everything it runs with
+export type ChatStep = {
+    kind        : "chat";
+    chat_type   : string;                    // The chat type that runs (a `CHAT_TYPES` name in the backend's `harnesses/registry.py`)
+    condition   : string;                    // Its cue set ("" only for a chat type without conditions)
+    variant     : string;                    // Its task content ("" only for a chat type without variants)
+    features    : Record<string, boolean>;   // Each of the chat type's shared features, on or off as the chat starts
+    subtitles   : boolean;                   // The participant's page shows the caption
+    avatar      : string;                    // The avatar shown (an `AVATARS` id; "" for the account's own)
+    show_reveal : boolean;                   // After the chat, the participant is shown what the task kept from them
+    gate        : boolean;                   // The participant waits before this step until the researcher releases it
+};
+
+// A questionnaire or a text page (instructions, or a break) from the library, by its id
+export type QuestionnaireStep = {kind: "questionnaire"; questionnaire: string; gate: boolean};
+export type TextPageStep      = {kind: "text_page";     text_page: string;     gate: boolean};
+
+// Any step of a protocol, told apart by its `kind`
+export type ProtocolStep = ChatStep | QuestionnaireStep | TextPageStep;
+
+// One protocol: its steps, in order, and whether it is final
+export interface StudyProtocol {
+    id            : number;
+    name          : string;           // What the study pages list it by (no two protocols share one)
+    description   : string;           // The researcher's own notes on it ("" for none)
+    steps         : ProtocolStep[];
+    show_progress : boolean;          // The participant sees how far along they are ("Part 3 of 10")
+    locked        : boolean;          // Final: the backend refuses every change but its lock, and won't delete it
+    created_by    : string | null;    // Username of whoever made it (null once that login is gone)
+    created_at    : string;
+    updated_at    : string;
+}
+
+// What the designer page saves of a protocol (its lock is changed on its own)
+export type StudyProtocolBody = Pick<StudyProtocol, "name" | "description" | "steps" | "show_progress">;

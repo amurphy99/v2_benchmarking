@@ -1,5 +1,6 @@
 {
     "description" : "A made-up stand-in for a break between two rounds of tasks, for trying the study pages.",
+    "kind"        : "break",
     "title"       : "Time for a short break",
     "blocks"      : [
         {"type": "text",    "text": "You have finished the first part of the session. Thank you!"},
