@@ -47,6 +47,9 @@ export function useCommandAcks({
 
         // Switch one of the chat type's shared features on or off (one flag for all of them)
         set_feature        : false,
+
+        // End the chat normally (the backend closes the participant's chat once it has acknowledged)
+        end_chat           : false,
     });
     const pendingByIdRef = useRef<Map<string, { key: PendingKey; timeout: number }>>(new Map());
 
@@ -139,6 +142,9 @@ export function useCommandAcks({
 
         // Switch one of the chat type's shared features on or off for the rest of the chat
         setFeature       : (feature: string, on: boolean) => {sendCommand("set_feature", "set_feature", { feature, on })},
+
+        // End the chat normally: the participant's client is told, and its socket closes
+        endChat          : () => {sendCommand("end_chat", "end_chat")},
     };
 
     return { pending, sendCommand, actions };

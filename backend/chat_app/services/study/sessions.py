@@ -268,6 +268,18 @@ class StudyService:
         step.save(update_fields=["status", "released_at", "opened_at", "completed_at", "restarted_at"])
         _end_chats(ChatSession.objects.filter(run__study_step=step))
 
+    # End the chat going on in a step, and leave the step as it is
+    @staticmethod
+    def end_chat(step: StudyStep) -> None:
+        """
+        The chat ends normally, as a listener's `end_chat` command ends it, so a task the
+        participant spoke in can be continued from. Raises `StudyRefused` when no chat is
+        going on in the step.
+        """
+        running = list(ChatSession.objects.filter(run__study_step=step, is_active=True, end_reason="").values_list("id", flat=True))
+        if len(running) == 0: raise StudyRefused("No chat is going on in this step.")
+        for chat_id in running: _send_end_chat(chat_id)
+
     # End a session before its last step (a chat going on in it ends)
     @staticmethod
     @transaction.atomic

@@ -614,7 +614,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
     async def test_set_feature_switches_one_feature_and_reports_them_all(self) -> None:
         signs    = SimpleNamespace(on=True)
         turn_end = SimpleNamespace(on=True)
-        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, harness=SimpleNamespace(features={"backchannels": signs, "turn_end": turn_end}))
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=SimpleNamespace(features={"backchannels": signs, "turn_end": turn_end}))
 
         ack = await dispatch_command(consumer, {"id": "quiet", "name": "set_feature", "data": {"feature": "backchannels", "on": False}})
 
@@ -625,8 +625,8 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
     # An unknown feature, an `on` that isn't a boolean, or a chat type without features is refused, and nothing changes
     async def test_set_feature_refuses_what_it_cannot_switch(self) -> None:
         signs    = SimpleNamespace(on=True)
-        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, harness=SimpleNamespace(features={"backchannels": signs}))
-        bare     = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, harness=NO_FEATURES)
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=SimpleNamespace(features={"backchannels": signs}))
+        bare     = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=NO_FEATURES)
 
         unknown     = await dispatch_command(consumer, {"id": "a", "name": "set_feature", "data": {"feature": "misheard",       "on": False}})
         not_boolean = await dispatch_command(consumer, {"id": "b", "name": "set_feature", "data": {"feature": "backchannels",   "on": "off"}})
@@ -636,6 +636,18 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(ack["ok"] for ack in (unknown, not_boolean, not_a_name, no_features)))
         self.assertIn("backchannels",       unknown    ["message"])
         self.assertIn("no shared features", no_features["message"])
+        self.assertTrue(signs.on)
+
+    # A chat that runs as a study step keeps the switches its step set
+    async def test_set_feature_is_refused_in_a_study_steps_chat(self) -> None:
+        signs    = SimpleNamespace(on=True)
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=87, harness=SimpleNamespace(features={"backchannels": signs}))
+
+        ack = await dispatch_command(consumer, {"id": "quiet", "name": "set_feature", "data": {"feature": "backchannels", "on": False}})
+
+        self.assertFalse(ack["ok"])
+        self.assertIn("study step", ack["message"])
+        self.assertEqual(ack["state"]["features"], {"backchannels": True})
         self.assertTrue(signs.on)
 
 

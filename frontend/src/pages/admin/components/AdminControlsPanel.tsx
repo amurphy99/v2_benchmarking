@@ -6,7 +6,8 @@ Every button sends a command through the page's `useCommandAcks` hook, which
 tracks which buttons are waiting on a backend acknowledgement. The avatar's
 action buttons live in the page's side column instead (`LiveSidePanel`). A chat
 type with shared features gets their switches under the recording toggle, so the
-row keeps its height.
+row keeps its height. The switches only show what is on for a chat that runs as
+a study step.
 
 */
 import type { ReactElement } from "react";
@@ -29,12 +30,13 @@ type CommandAcks = ReturnType<typeof useCommandAcks>;
 // ================================================================================
 // Control panel with commands the admin can send to the backend
 // ================================================================================
-export function AdminControlsPanel({connected, controlState, pending, actions, onAddSampleMessage, onAddSampleBiomarker}: {
+export function AdminControlsPanel({connected, controlState, pending, actions, featuresLocked, onAddSampleMessage, onAddSampleBiomarker}: {
     // Command state
-    connected    : boolean;                  // Connection with the backend
-    controlState : ControlState;             // Listening, response mode, recording, and features, as the backend last confirmed
-    pending      : CommandAcks["pending"];   // Buttons waiting on a backend acknowledgement
-    actions      : CommandAcks["actions"];   // Commands the buttons send
+    connected      : boolean;                  // Connection with the backend
+    controlState   : ControlState;             // Listening, response mode, recording, and features, as the backend last confirmed
+    pending        : CommandAcks["pending"];   // Buttons waiting on a backend acknowledgement
+    actions        : CommandAcks["actions"];   // Commands the buttons send
+    featuresLocked : boolean;                  // The chat runs as a study step, whose feature switches can't be changed
 
     // Development-only helpers (keeping these for now)
     onAddSampleMessage   : () => void;   // Add sample messages to the page
@@ -89,6 +91,7 @@ export function AdminControlsPanel({connected, controlState, pending, actions, o
                     <FeatureControlGroup
                         connected    = {connected}
                         features     = {controlState.features}
+                        locked       = {featuresLocked}
                         pending      = {pending.set_feature}
                         onSetFeature = {actions.setFeature}
                     />

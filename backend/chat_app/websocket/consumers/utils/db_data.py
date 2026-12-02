@@ -79,6 +79,9 @@ async def send_initial_data(session_data, consumer):
         "variant"        : "" if (run is None) else run.variant,    # Its task content ("" for a chat without a run)
         "run_biomarkers" : session_data["profile"].run_biomarkers,  # The participant's biomarker switch (off: the page hides the Biomarkers tab)
         "debug_mode"     : session.debug_mode,                      # Started in debug mode (features may be switched partway through)
+
+        # The study session step it runs as, whose chat keeps the features the step set (None outside one)
+        "study_step"     : None if (run is None) else run.study_step_id,
     }
     await consumer.send_json({"type": "session_info", "data": session_info})
 

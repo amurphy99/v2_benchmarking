@@ -13,3 +13,4 @@ export * from "./endpoints/adminAccounts";
 export * from "./endpoints/mapTask";
 export * from "./endpoints/studyLibrary";
 export * from "./endpoints/studyProtocols";
+export * from "./endpoints/studySessions";

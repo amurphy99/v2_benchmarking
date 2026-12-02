@@ -487,7 +487,8 @@ before the chat starts, so a chat without cues can run one feature, and a chat
 with cues can run without one. A feature's `on` decides whether it runs; the
 condition still decides everything else (the avatar's own cues, its setup, and
 its plans). The switches a task chat starts with are saved on its run
-(`ChatRun.features`).
+(`ChatRun.features`), and `set_feature` is refused for a study step's chat, so
+there they are also the switches it ended with.
 
 | Feature | Switch | Used by |
 |---|---|---|

@@ -107,12 +107,25 @@ class StudyChatTestCase(TransactionTestCase):
             if output["type"] == "websocket.close": return frames, output["code"]
             frames.append(json.loads(output["text"])["type"])
 
-    # Send one command and return its ack's body
-    async def command(self, socket: WebsocketCommunicator, name: str, command_id: str = "c-1") -> dict[str, object]:
-        await socket.send_json_to({"type": "command", "data": {"id": command_id, "name": name}})
+    # Open an admin listener on one chat, as staff
+    async def open_listener(self, chat_id: int) -> WebsocketCommunicator:
+        listener = WebsocketCommunicator(URLRouter(websocket_urlpatterns), f"/ws/chat/{chat_id}/listen/")
+        listener.scope["user"] = self.staff
+        self.assertTrue((await listener.connect(timeout=SOCKET_TIMEOUT_SEC))[0])
+        return listener
+
+    # Read a socket until a frame of one type arrives, and return its body
+    async def next_frame(self, socket: WebsocketCommunicator, frame_type: str) -> dict[str, object]:
         while True:
             frame = await socket.receive_json_from(timeout=SOCKET_TIMEOUT_SEC)
-            if (frame["type"] == "command_ack") and (frame["data"]["id"] == command_id): return frame["data"]
+            if frame["type"] == frame_type: return frame["data"]
+
+    # Send one command and return its ack's body
+    async def command(self, socket: WebsocketCommunicator, name: str, *, data: object = None, command_id: str = "c-1") -> dict[str, object]:
+        await socket.send_json_to({"type": "command", "data": {"id": command_id, "name": name, "data": data}})
+        while True:
+            ack = await self.next_frame(socket, "command_ack")
+            if ack["id"] == command_id: return ack
 
     # Let the backend finish closing a chat, then say how it was recorded as ending
     async def end_reason_after(self, socket: WebsocketCommunicator) -> str:
@@ -157,6 +170,22 @@ class StudyStepChatTests(StudyChatTestCase):
         await (await self.open_step(step_id)).disconnect(timeout=SOCKET_TIMEOUT_SEC)
         chat = await db_s2a(self.latest_chat)()
         self.assertEqual((chat.chat_type, chat.run.study_step_id, chat.run.condition, chat.run.variant, chat.run.features), ("unguided", step_id, "", "", {}))
+
+    # A study step's chat keeps its switches: neither its own client nor a listener can change one
+    async def test_a_study_chats_features_cannot_be_switched(self) -> None:
+        step_id, = await db_s2a(self.start_session)([chat_step()])
+        socket   = await self.open_step(step_id)
+        listener = await self.open_listener((await db_s2a(self.latest_chat)()).id)
+
+        # The listener is told the chat is a study step's, which is why its page locks the switches
+        self.assertEqual((await self.next_frame(listener, "session_info"))["study_step"], step_id)
+
+        for asker in (socket, listener):
+            ack = await self.command(asker, "set_feature", data={"feature": "backchannels", "on": False}, command_id="switch")
+            self.assertEqual((ack["ok"], ack["state"]["features"]["backchannels"]), (False, True))
+            self.assertIn("study step", ack["message"])
+        await listener.disconnect(timeout=SOCKET_TIMEOUT_SEC)
+        await socket.disconnect(timeout=SOCKET_TIMEOUT_SEC)
 
     # Each connection is one more attempt at the step, and the earlier ones stay
     async def test_each_connection_is_another_attempt(self) -> None:
@@ -227,10 +256,7 @@ class StudyChatEndTests(StudyChatTestCase):
 
         # 3) A listener's `end_chat` command: it is acked, and the client is told with `chat_ended`
         socket   = await self.open_step(step_id)
-        chat     = await db_s2a(self.latest_chat)()
-        listener = WebsocketCommunicator(URLRouter(websocket_urlpatterns), f"/ws/chat/{chat.id}/listen/")
-        listener.scope["user"] = self.staff
-        self.assertTrue((await listener.connect(timeout=SOCKET_TIMEOUT_SEC))[0])
+        listener = await self.open_listener((await db_s2a(self.latest_chat)()).id)
 
         ack = await self.command(listener, "end_chat", command_id="end-1")
         self.assertEqual((ack["ok"], ack["name"]), (True, "end_chat"))
@@ -296,6 +322,24 @@ class StudyChatEndTests(StudyChatTestCase):
         frames, code = await self.until_closed(socket)
         self.assertEqual((code, frames[-1]), (1000, "chat_ended"))
         self.assertEqual(await self.end_reason_after(socket), "listener")
+
+    # The session page's End chat ends the chat and leaves its step where it is
+    async def test_the_session_pages_end_chat_ends_only_the_chat(self) -> None:
+        step_id, _ = await db_s2a(self.start_session)([chat_step(), PAGE])
+        socket     = await self.open_step(step_id)
+        session    = await db_s2a(StudySession.objects.get)()
+        end_chat   = reverse("study_session-end-chat", kwargs={"pk": session.id, "step_id": step_id})
+        signed_in  = {"authorization": f"Bearer {AccessToken.for_user(self.staff)}"}
+
+        response = await self.async_client.post(end_chat, **signed_in)
+        self.assertEqual(response.status_code, 200)
+        frames, code = await self.until_closed(socket)
+        self.assertEqual((code, frames[-1]), (1000, "chat_ended"))
+        self.assertEqual(await self.end_reason_after(socket), "listener")
+
+        # The step is still the one the session is on, and with no chat going on there is nothing to end
+        self.assertEqual(await db_s2a(lambda: list(StudyStep.objects.order_by("position").values_list("status", flat=True)))(), ["pending", "pending"])
+        self.assertEqual((await self.async_client.post(end_chat, **signed_in)).status_code, 400)
 
     # The event a session move sends reaches only the chat it names
     async def test_ending_one_chat_leaves_every_other_chat_open(self) -> None:

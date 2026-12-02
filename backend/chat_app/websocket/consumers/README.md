@@ -405,6 +405,10 @@ Listener frontend
 return acknowledgements differently. They share all command behavior through the same
 dispatcher.
 
+`set_feature` is refused for a chat that runs as a study session's step
+(`consumer.study_step_id`): the step set its switches, and they hold. A listener's
+`session_info` frame names that step (`study_step`), so its page can show why.
+
 The `end_chat` command is the one whose effect isn't in its handler. Nothing can be sent on
 the chat's socket once it closes, so each transport ends the chat itself
 (`ChatConsumer.end_chat`) after the command's ack and the control state have gone out. The

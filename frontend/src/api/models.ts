@@ -545,3 +545,90 @@ export interface StudyProtocol {
 
 // What the designer page saves of a protocol (its lock is changed on its own)
 export type StudyProtocolBody = Pick<StudyProtocol, "name" | "description" | "steps" | "show_progress">;
+
+// =======================================================================
+// Study Sessions
+// =======================================================================
+// Mirrors `StudySessionSerializer`, `StudySessionDetailSerializer`, and `StudyStepSerializer`
+// (`backend/chat_app/api/study/serializers.py`). The backend's `services/study/README.md`
+// ("Sessions") says what each state means and what each move does
+
+// Whether a session is running, finished, or was ended early (`StudySession.STATUS_CHOICES`)
+export type StudySessionStatus = "active" | "completed" | "ended_early";
+
+// Whether a step is still to do, done, or was passed over (`StudyStep.STATUS_CHOICES`)
+export type StudyStepStatus = "pending" | "completed" | "skipped";
+
+// Where a step stands (`step_state` in `backend/chat_app/services/study/sessions.py`): the step a
+// running session is on is one of the first five, and every other step one of the last three
+export type StudyStepState = "gated" | "ready" | "running" | "ended" | "interrupted" | "waiting" | "completed" | "skipped";
+
+// How a chat ended (`ChatSession.END_REASON_CHOICES`; "" while it runs, and where none was saved)
+export type ChatEndReason = "client" | "task" | "listener" | "disconnected" | "";
+
+// One attempt at a chat step: one chat the participant opened for it
+export type StudyAttempt = {
+    number       : number;          // Its place among the step's attempts, from 1
+    chat_session : number;          // The chat itself (the admin chat pages open it by this id)
+    started_at   : string;
+    ended_at     : string | null;   // When its session closed (null until then)
+    end_reason   : ChatEndReason;
+    running      : boolean;         // Still going on
+    spoke        : boolean;         // The participant took a turn in it
+    counts       : boolean;         // It began after the step's last restart, so the step's state follows it
+};
+
+// A questionnaire step's answers, with the file's version and the language it was shown in
+export type StudyResponse = {questionnaire: string; version: number; language: LanguageChoice; answers: QuestionnaireAnswers; submitted_at: string};
+
+// One step of a session: the session's own copy of the protocol's step, and how far it got
+export type StudyStep = {
+    id           : number;
+    position     : number;                 // Its place in the session, from 0
+    kind         : ProtocolStep["kind"];
+    config       : ProtocolStep;           // The step as the protocol had it when the session started
+    status       : StudyStepStatus;
+    state        : StudyStepState;
+    released_at  : string | null;          // The researcher released its gate
+    opened_at    : string | null;          // The participant's page was first given it
+    completed_at : string | null;          // It was completed, or skipped (`status` says which)
+    restarted_at : string | null;          // The researcher last restarted it
+    attempts     : StudyAttempt[];         // A chat step's chats, oldest first ([] for another kind)
+    response     : StudyResponse | null;   // A questionnaire step's answers (null until submitted, and for another kind)
+};
+
+// The step a running session is on, as every session carries it
+export type StudyCurrentStep = Pick<StudyStep, "id" | "position" | "config" | "state">;
+
+// One session as the Sessions page lists it
+export interface StudySessionSummary {
+    id               : number;
+    profile          : number;                    // The study account it runs on (a profile id)
+    username         : string;                    // That account's username
+    protocol         : number;                    // The protocol it was started from
+    protocol_name    : string;                    // That protocol's name as it is now
+    participant_code : string;                    // The participant's ID, as the researcher typed it (it may repeat)
+    is_pilot         : boolean;                   // A trial run, not study data
+    notes            : string;                    // The researcher's own notes ("" for none)
+    status           : StudySessionStatus;
+    language         : LanguageChoice;            // The language its pages and chats run in, fixed when it started
+    show_progress    : boolean;                   // The participant sees how far along they are
+    started_by       : string | null;             // Username of whoever started it (null once that login is gone)
+    started_at       : string;
+    ended_at         : string | null;             // null while it runs
+    steps_total      : number;                    // How many steps it has
+    steps_done       : number;                    // How many of them are completed or skipped
+    current_step     : StudyCurrentStep | null;   // The step it is on (null once it is over)
+}
+
+// One session whole: its summary, and every step in order
+export interface StudySession extends StudySessionSummary {
+    steps : StudyStep[];
+}
+
+// What starts a session, and what can be corrected afterwards
+export type StudySessionStart = {profile: number; protocol: number; participant_code: string; is_pilot: boolean; notes: string};
+export type StudySessionEdit  = Pick<StudySessionSummary, "participant_code" | "is_pilot" | "notes">;
+
+// The researcher's moves on one step, as the endpoint names them
+export type StudyStepMove = "release" | "skip" | "restart" | "end-chat";

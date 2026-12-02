@@ -11,11 +11,11 @@ testing is visible without reading the backend logs.
 import type { CSSProperties, ReactElement } from "react";
 
 // From this project
+import      { useNow                          } from "@/hooks/useNow";
 import type { PillVariant                     } from "@/pages/admin/components/ui/Pill";
 import      { Pill                            } from "@/pages/admin/components/ui/Pill";
 import type { MediaSession, MediaSessionStatus } from "../mediaFrames";
 import type { ShownImage                      } from "../useMediaViewer";
-import      { useNow                          } from "../useNow";
 
 // How often the frame-age label refreshes
 const FRAME_AGE_TICK_MS = 1_000;

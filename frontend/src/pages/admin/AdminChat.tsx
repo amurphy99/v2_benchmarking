@@ -14,7 +14,13 @@ chat controls: pausing automatic responses (to allow more user messages to
 build up before the assistant responds), sending commands for it to respond
 immediately, a text box for admin users to have the bot say whatever they want,
 the recording toggle, and (for a chat type that has them) switches for its
-shared features, which hold for the rest of the chat.
+shared features, which hold for the rest of the chat. A chat that runs as a
+study session's step shows those switches but can't change them: the step set
+them.
+
+The header's End chat button ends the chat normally after asking: the
+participant's page is told, and its chat closes. It is how a researcher ends a
+study task that should stop.
 
 The side column has tabs. "Avatar" holds the buttons for the avatar or robot
 actions, which change based on the "source" attribute of the ChatSession we are
@@ -31,7 +37,8 @@ On a wide screen the page fits the window and only the panels scroll; on a
 narrow one everything stacks and the page itself scrolls.
 
 */
-import { useState, useRef         } from "react";
+import { useState, useRef       } from "react";
+import { LuSquare               } from "react-icons/lu";
 import { useNavigate, useParams } from "react-router-dom";
 
 // Hooks for the WebSocket connection and the commands sent through it
@@ -64,6 +71,9 @@ import { AdminButton         } from "./components/ui/AdminButton";  // Experimen
 
 // Misc. Helpers
 import { makeSampleMessage, makeSampleBiomarkerEvent } from "@/hooks/chat-listener/data_utils/adminChatSamples";
+
+// What the End chat button asks first
+const END_CHAT_QUESTION = "End this chat now? The participant's chat closes, as if they had ended it themselves.";
 
 // ================================================================================
 // AdminChat -- Monitor a participant's ChatSession in real time
@@ -161,6 +171,13 @@ export function AdminChat() {
     // The participant's latest wait for a reply, and the chat's average (once a reply's audio has started)
     const delayPill = (timings.delay.last !== null) ? <Pill label="Reply delay" value={`${formatMs(timings.delay.last)} · avg ${formatMs(timings.delay.average)}`} /> : null;
 
+    // End the chat normally, after asking (nothing is left to end once the participant's side closed)
+    const endChat       = (): void => { if (window.confirm(END_CHAT_QUESTION)) actions.endChat(); };
+    const endChatButton = <AdminButton disabled={!connected || pending.end_chat || (streamStatus === "ended")} iconLeft={<LuSquare aria-hidden="true" size={14} />} onClick={endChat} size="sm" variant="outline">{pending.end_chat ? "Ending..." : "End chat"}</AdminButton>;
+
+    // A study step's chat keeps the feature switches its step set (the frame names the step it runs as)
+    const featuresLocked = (sessionInfo !== null) && (typeof sessionInfo.study_step === "number");
+
     // ================================================================================
     // UI Components
     // ================================================================================
@@ -181,7 +198,7 @@ export function AdminChat() {
                 messageCount  = {session.messages.length}
                 streamStatus  = {streamStatus}
                 inactive_chat = {false}
-                rightActions  = {<>{delayPill}{robotViewButton}</>}
+                rightActions  = {<>{delayPill}{robotViewButton}{endChatButton}</>}
             />
 
             {/* -------------------------------------------------------------------------------- */}
@@ -199,6 +216,7 @@ export function AdminChat() {
                             controlState         = {controlState}
                             pending              = {pending}
                             actions              = {actions}
+                            featuresLocked       = {featuresLocked}
                             onAddSampleMessage   = {addSampleMessage}
                             onAddSampleBiomarker = {addSampleBiomarkerScore}
                         />

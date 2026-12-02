@@ -18,10 +18,11 @@ What a study is built from, apart from the chats themselves.
   starts a session and makes every move through one, and `participant_view.py` builds
   what the participant's page is sent.
 
-Staff and researchers reach the first two from the admin **Studies** tab
-(`frontend/src/pages/admin/study/`): the Protocols page and its designer, and the Library
-page, which shows every file as a participant sees it in each language. Sessions have
-their endpoints (below), and no pages yet.
+Staff and researchers reach all three from the admin **Studies** tab
+(`frontend/src/pages/admin/study/`): the Sessions page, which lists every session and
+starts one, and each session's own page, which follows it live and steers it; the
+Protocols page and its designer; and the Library page, which shows every file as a
+participant sees it in each language. The participant's own page isn't built yet.
 
 <br>
 
@@ -204,6 +205,7 @@ Completing the last step still to do finishes the session (`completed`).
 | Release | The step is still to do, has a gate, and hasn't been released. A later step can be released ahead of time | Opens the step as soon as the session is on it |
 | Skip | The step is still to do, whether the session is on it yet or not | Marks it `skipped`, and ends a chat going on in it. Skipping the last step still to do finishes the session |
 | Restart | The participant has reached the step: it is done, skipped, or the one the session is on | Puts it back as it was when the session began (below) |
+| End chat | A chat is going on in the step | Ends that chat normally and leaves the step as it is: the participant continues from it if they spoke, and can try again if they didn't |
 | End | The session is running | Marks it `ended_early`, and ends a chat going on in it. Its steps stay as they were |
 
 A session that is over takes no move. Its participant ID, pilot mark, and notes can still
@@ -217,7 +219,7 @@ with a gate waits for its release again. Restart refuses:
 * a questionnaire whose answers were submitted (a submitted questionnaire is never
   reopened; one that was skipped can be put back);
 * any step while a chat is going on in another one, which is the step the participant is
-  on. End that chat first (the listener's `end_chat` command), then restart.
+  on. End that chat first (End chat, above), then restart.
 
 ### A chat step's attempts
 
@@ -245,13 +247,18 @@ study account can open no other chat.
   (`ChatRun.features`), its `subtitles`, and its avatar (the one the client reports when
   the step leaves the avatar to the account). The chat never starts in debug mode,
   whatever the account's switch says.
+* **The switches hold.** The `set_feature` command is refused in a study step's chat, from
+  its own client and from an admin listener alike, so the chat runs as its step says from
+  start to end. A listener is told which step the chat runs as (`session_info.study_step`),
+  and the live chat page then shows the switches without letting them be changed.
 * **The reveal.** A step with `show_reveal` off never sends the task's reveal
   (`task_reveal`) to the participant's browser.
 
 Skipping or restarting a step, or ending its session, ends a chat going on in it: once
 the move is saved, the chat's connection is told to end normally (`ws.end_chat` on the
-chat's control group), and the chat records `listener` as how it ended. This reaches the
-chat because the REST API and the chat sockets share one process's channel layer.
+chat's control group), and the chat records `listener` as how it ended. End chat sends the
+same and changes nothing else. This reaches the chat because the REST API and the chat
+sockets share one process's channel layer.
 
 ### Endpoints
 
@@ -260,20 +267,29 @@ on study accounts linked to them (`Access`); staff reach every one.
 
 | Endpoint | Does |
 |---|---|
-| `GET /api/study/sessions/` | The caller's sessions, newest first, each as a summary with `steps_total` and `steps_done` |
+| `GET /api/study/sessions/` | The caller's sessions, newest first, each as a summary with `steps_total`, `steps_done`, and `current_step` |
 | `POST /api/study/sessions/` | Start one: `{"profile", "protocol", "participant_code", "is_pilot", "notes"}` (the last two are optional) |
 | `GET /api/study/sessions/<id>/` | One session whole: every step with its `config`, `status`, `state`, timestamps, `attempts`, and `response` |
 | `PATCH /api/study/sessions/<id>/` | Correct its `participant_code`, `is_pilot`, or `notes` |
 | `POST /api/study/sessions/<id>/end/` | End it early |
-| `POST /api/study/sessions/<id>/steps/<step>/release/`, `skip/`, `restart/` | The researcher's moves on one step |
+| `POST /api/study/sessions/<id>/steps/<step>/release/`, `skip/`, `restart/`, `end-chat/` | The researcher's moves on one step |
 
 Everything but the list answers with the session whole, as the request left it. A move
 that is refused is a 400 whose body is a list of sentences saying why.
+
+A running session's `current_step` is the step it is on: `{"id", "position", "config",
+"state"}`, enough for the Sessions table to say what the participant is doing and whether
+they are waiting for the researcher. It is `null` once the session is over.
 
 Each of a chat step's `attempts` is `{"number", "chat_session", "started_at", "ended_at",
 "end_reason", "running", "spoke", "counts"}`, and `chat_session` is the id the admin chat
 pages open. An answered questionnaire's `response` is `{"questionnaire", "version",
 "language", "answers", "submitted_at"}`.
+
+`frontend/src/api/models.ts` mirrors these (`StudySessionSummary`, `StudySession`,
+`StudyStep`, `StudyAttempt`, `StudyResponse`), and
+`frontend/src/pages/admin/study/sessionStates.ts` has the pages' words for each state and
+each way a chat ends.
 
 For the study account itself:
 
@@ -307,8 +323,8 @@ Each answers with what the page shows next (`participant_view.py`):
 * The first time a step is sent open is saved as when the participant got it
   (`StudyStep.opened_at`).
 
-`frontend/src/api/models.ts` has no copy of these shapes yet: the pages that read them
-aren't built.
+`frontend/src/api/models.ts` has no copy of the participant's shapes yet: the page that
+reads them isn't built.
 
 <br>
 
@@ -514,7 +530,7 @@ it and adding another.
 | `chat_app/tests/test_study_protocols.py` | What a step may hold for each kind, and what `check_steps` refuses; who reaches protocols; saving one whole; locking; and copying |
 | `chat_app/tests/test_study_sessions.py` | Starting a session: what it copies, and what is refused (a busy account, an account that isn't the caller's study account, a protocol that can't run, a missing language); who reaches sessions; and each of the researcher's moves |
 | `chat_app/tests/test_study_participant.py` | What the participant's page is sent and never sent, in the session's language, and what each of the participant's moves needs |
-| `chat_app/tests/test_study_chat_steps.py` | How a chat step's state follows its attempts (and a restart), a move ending the chat going on in its step, and which chat a connection may open as a step |
+| `chat_app/tests/test_study_chat_steps.py` | How a chat step's state follows its attempts (and a restart), a move ending the chat going on in its step, End chat, and which chat a connection may open as a step |
 | `chat_app/tests/test_chat_end_reasons.py` | A chat's end reason is saved once and kept, and a chat without speech is deleted unless it is an attempt at a study step |
-| `chat_app/websocket/tests/test_study_chat.py` | Real chat sockets: what a step's chat runs and records, what closes with `4005`, the reason each kind of end records, the reveal switch, and a session move ending the chat in its step (from the service, and from a researcher's own HTTP request) |
+| `chat_app/websocket/tests/test_study_chat.py` | Real chat sockets: what a step's chat runs and records, what closes with `4005`, the reason each kind of end records, the reveal switch, the locked feature switches, and a session move or End chat ending the chat in its step (from the service, and from a researcher's own HTTP request) |
 | `chat_app/websocket/tests/test_chat_types.py` | Each chat type's `FEATURES` names exactly the shared features it builds, and a step's switches replace the ones its condition sets |

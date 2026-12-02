@@ -1,6 +1,6 @@
-/* Current time that refreshes on an interval, for "seconds ago" labels.
+/* The current time, refreshed on an interval (for clocks and "ago" labels).
 --------------------------------------------------------------------------------
-`@frontend/src/pages/admin/robot_view/useNow`
+`@frontend/src/hooks/useNow`
 
 */
 import { useEffect, useState } from "react";

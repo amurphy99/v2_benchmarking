@@ -13,10 +13,10 @@ value shows as a dash, never as zero.
 import type { ReactElement } from "react";
 
 // From this project
+import      { useNow          } from "@/hooks/useNow";
 import      { Pill            } from "@/pages/admin/components/ui/Pill";
 import      { formatValue     } from "../mediaFrames";
 import type { SourceTelemetry } from "../useMediaViewer";
-import      { useNow          } from "../useNow";
 
 // How often the reading-age labels refresh
 const SAMPLE_AGE_TICK_MS = 1_000;

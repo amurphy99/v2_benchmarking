@@ -34,7 +34,8 @@ export type PendingKey =
     | "repeat_last"
     | "send_custom"
     | "set_recording"
-    | "set_feature";
+    | "set_feature"
+    | "end_chat";
 
 
 // For passing methods between files

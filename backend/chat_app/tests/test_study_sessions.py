@@ -284,6 +284,21 @@ class SessionAccessTests(StudySessionTestCase):
 # The Researcher's Moves
 # ================================================================================
 class SessionMoveTests(StudySessionTestCase):
+    # A running session's summary names its step and where that stands; one that is over names none
+    def test_the_list_says_what_a_running_session_is_on(self) -> None:
+        session = self.start([GATED_BREAK, PAGE])
+        listed  = lambda: self.api.get(reverse("study_session-list")).data[0]["current_step"]
+        self.assertEqual(listed(), {"id": session["steps"][0]["id"], "position": 0, "config": GATED_BREAK, "state": "gated"})
+
+        self.move(session, 0, "release")
+        self.assertEqual(listed()["state"], "ready")
+        self.complete(session, 0)
+        self.assertEqual((listed()["position"], listed()["config"], listed()["state"]), (1, PAGE, "ready"))
+        self.assertEqual(self.read(session)["current_step"], listed())
+
+        self.end(session)
+        self.assertIsNone(listed())
+
     # A gated step waits until it is released, once, and a later one can be released ahead of time
     def test_a_gate_is_released_once_and_can_be_released_ahead(self) -> None:
         session = self.start([GATED_BREAK, PAGE, GATED_BREAK])

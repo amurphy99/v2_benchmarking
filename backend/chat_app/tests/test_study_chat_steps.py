@@ -120,6 +120,21 @@ class ChatStepTests(StudySessionTestCase):
             self.assertEqual(self.end(self.session).status_code, 400)
         send_end_chat.assert_not_called()
 
+    # End chat ends the chat going on in a step and nothing else, and needs one to be going on
+    def test_end_chat_needs_a_chat_going_on(self) -> None:
+        refused = self.move(self.session, 0, "end-chat")
+        self.assertEqual((refused.status_code, str(refused.data[0])), (400, "No chat is going on in this step."))
+
+        running = add_attempt(self.step, end_reason="", active=True)
+        with patch(SEND_END_CHAT) as send_end_chat:
+            self.assertEqual(self.move(self.session, 0, "end-chat").status_code, 200)
+        send_end_chat.assert_called_once_with(running.id)
+        self.assertEqual(self.states(self.session), ["running", "waiting"])
+
+        # A chat whose end is already on record isn't going on any more
+        ChatSession.objects.filter(id=running.id).update(end_reason="client")
+        self.assertEqual(self.move(self.session, 0, "end-chat").status_code, 400)
+
     # Restarting an earlier step waits for the chat the participant is in to end
     def test_a_restart_elsewhere_waits_for_a_running_chat(self) -> None:
         self.end(self.session)

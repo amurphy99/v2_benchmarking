@@ -65,6 +65,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self.stt_provider     = None
         self.primary_group    = None
         self.end_reason       = None  # How the chat ended normally (None until it does; `disconnect` saves it)
+        self.study_step_id    = None  # The study session step the chat runs as (None outside a session)
 
         # --------------------------------------------------------------------------------
         # 1) Authenticate before accepting connection
@@ -105,6 +106,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             features, profile_language    = step_chat.features,  step_chat.language
             avatar, subtitles_on          = (step_chat.avatar or avatar), step_chat.subtitles
             self.show_reveal              = step_chat.show_reveal
+            self.study_step_id            = step_chat.step_id
 
         # Build the chat type's harness
         try: self.harness = build_harness(self, chat_type, condition, variant, profile_language, features)
@@ -152,7 +154,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             avatar        = avatar,
             subtitles     = subtitles_on,
             language      = self.language.code,
-            study_step_id = None if (step_chat is None) else step_chat.step_id,
+            study_step_id = self.study_step_id,
         )
         self.session_id = self.session.id
 
@@ -214,7 +216,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         log.log_connect_done(self.user, self.session.id,
                              config={"chat_type": self.harness.NAME, "condition": self.harness.condition, "variant": self.harness.variant,
                                      "language": self.language.code, "backend_STT": self.use_backend_STT, "backend_TTS": self.use_backend_TTS, "response_mode": self.response_mode,
-                                     "biomarkers": self.run_biomarkers, "debug_mode": self.debug_mode, "study_step": None if (step_chat is None) else step_chat.step_id})
+                                     "biomarkers": self.run_biomarkers, "debug_mode": self.debug_mode, "study_step": self.study_step_id})
     
     # ================================================================================
     # Disconnect

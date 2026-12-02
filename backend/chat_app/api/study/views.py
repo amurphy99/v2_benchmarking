@@ -137,16 +137,18 @@ def _copy_name(name: str) -> str:
 # Let staff and researchers start sessions on their study accounts, watch them, and steer them
 class StudySessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """
-    GET   /api/study/sessions/                           => the caller's sessions, newest first, each as a summary
-    POST  /api/study/sessions/                           => start one: {"profile", "protocol", "participant_code", "is_pilot", "notes"}
-    GET   /api/study/sessions/<id>/                      => one session whole: every step, its attempts, and its answers
-    PATCH /api/study/sessions/<id>/                      => correct its participant ID, pilot mark, or notes
-    POST  /api/study/sessions/<id>/end/                  => end it before its last step
-    POST  /api/study/sessions/<id>/steps/<step>/release/ => release a step's gate
-    POST  /api/study/sessions/<id>/steps/<step>/skip/    => pass over a step
-    POST  /api/study/sessions/<id>/steps/<step>/restart/ => put a step back as it began
+    GET   /api/study/sessions/                            => the caller's sessions, newest first, each as a summary
+    POST  /api/study/sessions/                            => start one: {"profile", "protocol", "participant_code", "is_pilot", "notes"}
+    GET   /api/study/sessions/<id>/                       => one session whole: every step, its attempts, and its answers
+    PATCH /api/study/sessions/<id>/                       => correct its participant ID, pilot mark, or notes
+    POST  /api/study/sessions/<id>/end/                   => end it before its last step
+    POST  /api/study/sessions/<id>/steps/<step>/release/  => release a step's gate
+    POST  /api/study/sessions/<id>/steps/<step>/skip/     => pass over a step
+    POST  /api/study/sessions/<id>/steps/<step>/restart/  => put a step back as it began
+    POST  /api/study/sessions/<id>/steps/<step>/end-chat/ => end the chat going on in a step
 
-    Everything but the list answers with the session whole, as it is after the request.
+    Everything but the list answers with the session whole, as it is after the request
+    (a chat that was told to end closes a moment later, so that answer still has it running).
     """
     permission_classes = [permissions.IsAuthenticated, IsResearcher]
 
@@ -203,6 +205,10 @@ class StudySessionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
     @action(detail=True, methods=["post"], url_path=r"steps/(?P<step_id>\d+)/restart")
     def restart(self, request: Request, pk: str | None = None, step_id: str | None = None) -> Response:
         return self._step_moved(step_id, StudyService.restart)
+
+    @action(detail=True, methods=["post"], url_path=r"steps/(?P<step_id>\d+)/end-chat", url_name="end-chat")
+    def end_chat(self, request: Request, pk: str | None = None, step_id: str | None = None) -> Response:
+        return self._step_moved(step_id, StudyService.end_chat)
 
     # Make one move on a step of the caller's session (a step of another session is not found)
     def _step_moved(self, step_id: str, move: Callable[[StudyStep], None]) -> Response:

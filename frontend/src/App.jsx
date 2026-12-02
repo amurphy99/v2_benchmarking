@@ -22,6 +22,7 @@ import { AuthProvider                                                           
 import { AppLayout, HomeRedirect, IsCaregiver, IsPatient, IsResearcher, IsStaff, IsStudyAccount, Protected, Unprotected } from "@/routes";
 import { Admin, AdminChat, AdminChatActivities, AdminChatInactive, AdminCreateAccount                                   } from "@/pages";
 import { AdminMapTaskMaps, AdminParticipants, AdminProtocolEditor, AdminProtocols, AdminStudyLibrary, AdminTaskDetails  } from "@/pages";
+import { AdminStudySession, AdminStudySessions                                                                           } from "@/pages";
 import { AdminRobotView                                                                                                 } from "@/pages";  // Experimental Buddy media
 import { Alert, Analysis, AnalysisFlagged, AvatarDemo, Chat, ChatAlbum, ChatDetails                                     } from "@/pages";
 import { Dashboard, DaySummary, Goal, History, Practice, PracticePage, Profile                                          } from "@/pages";
@@ -130,6 +131,8 @@ export default function App() {
 
                         {/* Staff and researchers (the study pages) */}
                         <Route element={<IsResearcher />}>
+                            <Route path="/admin/study/sessions"      element={<AdminStudySessions  />} />
+                            <Route path="/admin/study/sessions/:id"  element={<AdminStudySession   />} />
                             <Route path="/admin/study/protocols"     element={<AdminProtocols      />} />
                             <Route path="/admin/study/protocols/:id" element={<AdminProtocolEditor />} />
                             <Route path="/admin/study/library"       element={<AdminStudyLibrary   />} />

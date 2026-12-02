@@ -87,3 +87,8 @@ export const STEP_WAIT_INK_CLASS      = "text-slate-700";
 // and upright in a card's strip and the legend, darker because it stands alone there
 export const STEP_WAIT_RULE_ACROSS_CLASS  = "border-t-2 border-dashed border-current opacity-40";
 export const STEP_WAIT_RULE_UPRIGHT_CLASS = "w-0 border-l-2 border-dashed border-current opacity-70";
+
+// A wait's gap above its step on a timeline (the page's own background shows there), and the rule
+// either side of its words (the designer's timeline and a session's draw it alike)
+export const STEP_WAIT_BAND_CLASS      = "flex items-center gap-3 border-b border-admin-border bg-admin-surface px-4 py-1.5 text-xs font-semibold";
+export const STEP_WAIT_BAND_RULE_CLASS = `h-0 flex-1 ${STEP_WAIT_RULE_ACROSS_CLASS}`;

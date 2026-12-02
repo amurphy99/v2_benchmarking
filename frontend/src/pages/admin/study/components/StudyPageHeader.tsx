@@ -6,7 +6,8 @@ The admin header's Studies tab covers several pages. This row sits under it on
 each of them, with a tab per page where the other admin pages have a title, one
 line about the page, and the page's buttons on the right. It stays at the top
 while the page scrolls, like `AdminPageHeader`. A page opened from one of these
-(a protocol's designer) has that header instead, with a back arrow.
+(a protocol's designer, or one session) has that header instead, with a back
+arrow.
 
 */
 import type { ReactElement, ReactNode } from "react";
@@ -14,6 +15,7 @@ import      { NavLink                 } from "react-router-dom";
 
 // The main study pages, in tab order
 export const STUDY_PAGES: {to: string; label: string}[] = [
+    {to: "/admin/study/sessions",  label: "Sessions" },
     {to: "/admin/study/protocols", label: "Protocols"},
     {to: "/admin/study/library",   label: "Library"  },
 ];

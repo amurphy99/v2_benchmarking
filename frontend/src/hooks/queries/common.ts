@@ -1,6 +1,7 @@
-import   toast       from "react-hot-toast";
-import { useEffect } from "react";
-import { useQuery  } from "@tanstack/react-query";
+import        toast             from "react-hot-toast";
+import      { useEffect       } from "react";
+import type { UseQueryOptions } from "@tanstack/react-query";
+import      { useQuery        } from "@tanstack/react-query";
 
 // Common parameters
 export const DEFAULT_STALE = 1000 * 60 * 5; // Cache cleared 5 min after component unloads
@@ -15,6 +16,7 @@ interface ModelQueryOptions<T> {
     staleTime?            : number;            // override
     refetchOnWindowFocus? : boolean;           // refetch on focus even if fresh
     enabled?              : boolean;           // wait until dependent query inputs are available
+    refetchInterval?      : UseQueryOptions<T, Error>["refetchInterval"];  // ask again this often while a page shows it (never, unless given)
 }
 
 export function useModelQuery<T>({
@@ -24,6 +26,7 @@ export function useModelQuery<T>({
     staleTime            = DEFAULT_STALE,
     refetchOnWindowFocus = true,
     enabled              = true,
+    refetchInterval      = false,
 } : ModelQueryOptions<T>) {
     // TanStack Query
     const query = useQuery<T, Error>({
@@ -32,6 +35,7 @@ export function useModelQuery<T>({
         staleTime            : staleTime,  // Cache cleared X ms after component unloads
         refetchOnWindowFocus : refetchOnWindowFocus,
         enabled              : enabled,
+        refetchInterval      : refetchInterval,
     });
 
     // Error handling

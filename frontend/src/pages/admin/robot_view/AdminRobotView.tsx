@@ -168,6 +168,7 @@ export function AdminRobotView(): ReactElement {
                             controlState         = {controlState}
                             pending              = {pending}
                             actions              = {actions}
+                            featuresLocked       = {(sessionInfo !== null) && (typeof sessionInfo.study_step === "number")}
                             onAddSampleMessage   = {addSampleMessage}
                             onAddSampleBiomarker = {addSampleBiomarkerScore}
                         />

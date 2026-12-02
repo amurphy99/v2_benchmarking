@@ -153,6 +153,9 @@ async def _set_recording(consumer: ChatConsumer, payload: dict[str, object]) -> 
 
 # Switch one of the chat type's shared features on or off for the rest of the chat (`harnesses/features/`)
 async def _set_feature(consumer: ChatConsumer, payload: dict[str, object]) -> None:
+    # A study step's chat keeps the switches its step set, so what ran is what the session's record says
+    if consumer.study_step_id is not None: raise CommandRejected("This chat runs as a study step, so its features can't be switched")
+
     value    = payload.get("data")
     features = consumer.harness.features
     if not features:                raise CommandRejected("This chat type has no shared features to switch")

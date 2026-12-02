@@ -45,9 +45,11 @@ Live Biomarker Scores:
 ```
 
 Session Info (sent first; `run_biomarkers` off hides the Biomarkers tab; `debug_mode` marks a
-session started in debug mode, whose features may be switched partway through):
+session started in debug mode, whose features may be switched partway through; `study_step`
+is the study session step the chat runs as, or `null`: a study step's chat keeps the feature
+switches its step set, so the live chat page shows them without letting them be changed):
 ```JSON
-{ "type": "session_info", "data": { "sessionId": 12, "username": "…", "source": "webapp", "chat_type": "map_task", "condition": "cues", "variant": "demo", "run_biomarkers": false, "debug_mode": false, "…": "…" } }
+{ "type": "session_info", "data": { "sessionId": 12, "username": "…", "source": "webapp", "chat_type": "map_task", "condition": "cues", "variant": "demo", "run_biomarkers": false, "debug_mode": false, "study_step": null, "…": "…" } }
 ```
 
 Task View (chat types with one, as the listener joins and after each saved change; the Map Task's
@@ -79,3 +81,7 @@ them in its Timing tab, and the latest delay as a header pill:
 The control state in `command_ack` and `control_state` frames also carries `features`: the chat
 type's shared features by name, each on or off (`{}` for none). A `set_feature` command switches
 one (`{"feature": "backchannels", "on": false}`); the live chat page's Shared Features group sends it.
+
+The live chat page's End chat button sends the `end_chat` command (no body). The backend acks
+it, tells the participant's client with `chat_ended`, and closes that chat, so `stream_status`
+then reports `ended`.

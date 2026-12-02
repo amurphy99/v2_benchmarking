@@ -218,8 +218,9 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&study_step=87&avatar=ro
 
 The step supplies the chat type, the condition, the variant, each shared feature's switch,
 and the language (the session's), so the client is never told which condition runs. The
-chat is saved as an attempt at that step. It never starts in debug mode, and a step can keep
-the `task_reveal` frame from going out as the chat ends.
+chat is saved as an attempt at that step. It never starts in debug mode, a step can keep
+the `task_reveal` frame from going out as the chat ends, and the `set_feature` command is
+rejected for it, so the chat runs as its step says from start to end.
 
 `avatar` and `subtitles` (Step 5) may still be sent. The step's own `subtitles` setting is
 what is saved, and so is its avatar when it fixes one; a step that leaves the avatar to the
@@ -344,7 +345,7 @@ accepted from a primary client (the robot), not just from the admin page.
 | `pause_and_listen` | *(none)* | Shortcut: enters manual mode **and** cancels any response in progress. |
 | `resume_and_respond` | *(none)* | Shortcut: restores automatic mode **and** immediately replies. |
 | `set_recording` | `{"enabled": true}` | Sets whether the session audio recording is kept at the end of the chat. |
-| `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard"\|"overlap", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. |
+| `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard"\|"overlap", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. So is every `set_feature` in a chat that runs as a study session's step (Step 6 of section 1): its switches hold for the whole chat. |
 | `get_control_state` | *(none)* | No-op that just returns current state in the ack. Useful as a "where am I?" probe after reconnecting. |
 | `end_chat` | *(none)* | Ends the chat normally, once the command's ack has gone out. From an admin listener, the primary client is sent `chat_ended` (section 3.7) and the socket closes with `1000`: this is how a researcher ends a participant's chat. From the primary client itself it does what the `end_chat` message does (section 2.4), after an ack. |
 

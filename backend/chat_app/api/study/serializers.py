@@ -14,8 +14,8 @@ a participant's own page gets is not a serializer: `participant_view`
 (`services/study/participant_view.py`) builds it, so that it never carries a
 condition.
 
-`frontend/src/api/models.ts` mirrors a protocol's fields. The session shapes
-have no copy there until the pages that read them are built.
+`frontend/src/api/models.ts` mirrors every shape here: a protocol's fields, and
+a session's summary, steps, attempts, and answers.
 
 """
 from rest_framework import serializers
@@ -23,7 +23,7 @@ from rest_framework import serializers
 # From this project
 from ...models                   import QuestionnaireResponse, StudyProtocol, StudySession, StudyStep
 from ...services.study.protocols import StepsRejected, check_steps
-from ...services.study.sessions  import Attempt, StudyRefused, StudyService, attempts_by_step, step_state
+from ...services.study.sessions  import Attempt, StudyRefused, StudyService, attempts_by_step, current_step, step_state
 from  ..mixins                   import monitored_profiles
 
 # What a session's page may correct after it has started (everything else is fixed then)
@@ -138,16 +138,24 @@ class StudySessionSerializer(serializers.ModelSerializer):
     started_by    = serializers.SerializerMethodField()                                            # Username of whoever started it (null once that login is gone)
     steps_total   = serializers.IntegerField(read_only=True)                                       # How many steps it has (counted by the view's query)
     steps_done    = serializers.IntegerField(read_only=True)                                       # How many of them are completed or skipped
+    current_step  = serializers.SerializerMethodField()                                            # The step a running session is on (null once it is over)
 
     class Meta:
         model            = StudySession
         fields           = ("id", "profile", "username", "protocol", "protocol_name", "participant_code", "is_pilot", "notes", "status",
-                            "language", "show_progress", "started_by", "started_at", "ended_at", "steps_total", "steps_done")
+                            "language", "show_progress", "started_by", "started_at", "ended_at", "steps_total", "steps_done", "current_step")
         read_only_fields = tuple(name for name in fields if name not in STUDY_SESSION_EDITABLE)
 
     # Who started the session
     def get_started_by(self, session: StudySession) -> str | None:
         return None if (session.started_by is None) else session.started_by.username
+
+    # The step a running session is on: its id, its place, the step itself, and where it stands
+    # (enough for a list to say what the participant is doing, and whether they wait for the researcher)
+    def get_current_step(self, session: StudySession) -> dict[str, object] | None:
+        if session.status != "active": return None
+        step = current_step(session)
+        return {"id": step.id, "position": step.position, "config": step.config, "state": step_state(step, step, attempts_by_step([step])[step.id])}
 
 # One session whole: its summary, and every step with where it stands
 class StudySessionDetailSerializer(StudySessionSerializer):
