@@ -15,6 +15,10 @@ on wide or tall paper (`shape`). Landmarks are drawn as large as they reach
 bus. A tall map can be kept on screen with `maxHeight`; it then narrows to keep
 its proportions and centers itself.
 
+The few words the map draws itself (its start and finish, and a landmark's
+tooltip) are English unless a page hands in others (`words`): a study session's
+page does, in its session's language. Landmark names come with the map.
+
 */
 import type { CSSProperties, ReactElement } from "react";
 import      { useId                       } from "react";
@@ -86,18 +90,25 @@ type DrawnLandmark = MapTaskLandmark & {side?: MapSide | null};
 // A label's baseline and wrapped lines, placed to avoid neighboring symbols and names
 type MapLabel = {x: number; y: number; lines: string[]};
 
+// The words the map draws itself: at its start, at its finish, and in a landmark's tooltip
+export type MapWords = {start: string; finish: string; extent: (name: string) => string};
+
+// English
+export const MAP_WORDS_EN: MapWords = {start: "Start", finish: "Finish", extent: (name: string): string => `${name}: shaded area shows its extent`};
+
 
 // ================================================================================
 // Map Task Map
 // ================================================================================
 // One map as an SVG that fills its container's width (or a set height, for a tall map)
-export default function MapTaskMap({shape, landmarks, label, route = null, start = null, ghostRoute = null, path = null, marked = null, maxHeight = null}: {
+export default function MapTaskMap({shape, landmarks, label, route = null, start = null, ghostRoute = null, path = null, marked = null, maxHeight = null, words = MAP_WORDS_EN}: {
     // What is on the map
-    shape     : MapShape;            // Its paper: wide or tall
-    landmarks : DrawnLandmark[];     // Every landmark on this map (a combined map's carry the map each is drawn from)
-    label     : string;              // What the picture shows, for screen readers
-    route?    : MapPoint[] | null;   // The route from the start to the finish (the participant's map)
-    start?    : MapPoint | null;     // Just the start (the avatar's map, which has no route)
+    shape     : MapShape;               // Its paper: wide or tall
+    landmarks : DrawnLandmark[];        // Every landmark on this map (a combined map's carry the map each is drawn from)
+    label     : string;                 // What the picture shows, for screen readers
+    route?    : MapPoint[] | null;      // The route from the start to the finish (the participant's map)
+    start?    : MapPoint | null;        // Just the start (the avatar's map, which has no route)
+    words?    : MapWords | undefined;   // The words the map draws itself (English unless given)
 
     // What a monitor adds
     ghostRoute? : MapPoint[] | null;   // The participant's route, drawn faintly to compare against
@@ -148,15 +159,15 @@ export default function MapTaskMap({shape, landmarks, label, route = null, start
             {(route !== null) ? (
                 <g>
                     <path d={routePath(route, paper)} fill="none" stroke={MAP_TASK_ROUTE_HEX} strokeWidth={MAP_ROUTE_W} strokeLinecap="round" strokeLinejoin="round" />
-                    {drawFinish(route[route.length - 1], paper)}
+                    {drawFinish(route[route.length - 1], paper, words.finish)}
                 </g>
             ) : null}
 
             {/* Symbols and labels stay legible over the route */}
-            {landmarks.map((landmark: DrawnLandmark, index: number) => drawLandmark(landmark, paper, marked?.has(landmark.id) === true, labels[index]))}
+            {landmarks.map((landmark: DrawnLandmark, index: number) => drawLandmark(landmark, paper, marked?.has(landmark.id) === true, labels[index], words.extent(landmark.label)))}
 
             {/* The start */}
-            {(startAt !== null) ? drawStart(startAt, paper) : null}
+            {(startAt !== null) ? drawStart(startAt, paper, words.start) : null}
 
             {/* Where the avatar has been, and where it is */}
             {((path !== null) && (path.length > 0)) ? drawAvatarPath(path, paper) : null}
@@ -183,6 +194,7 @@ function drawLandmark(
     paper    : Paper,          // Paper dimensions in drawing units
     ringed   : boolean,        // Whether this landmark differs between maps
     label    : MapLabel,       // Its placed name
+    tip      : string,         // Its tooltip
 ): ReactElement {
     const Icon   = MAP_TASK_ICONS[landmark.icon];
     const [x, y] = toView(landmark.at, paper);
@@ -192,7 +204,7 @@ function drawLandmark(
     const side   = landmark.side ? MAP_SIDE_RINGS[landmark.side] : null;
     return (
         <g key={landmarkKey(landmark)}>
-            <title>{`${landmark.label}: shaded area shows its extent`}</title>
+            <title>{tip}</title>
             {ringed ? <circle cx={x} cy={y} r={radius + MAP_RING_PADDING} fill="none" stroke={MAP_RING_HEX} strokeWidth={1.2} strokeDasharray="3 2" /> : null}
             {(side !== null) ? <circle cx={x} cy={y} r={radius + side.gap} fill="none" stroke={side.hex} strokeWidth={MAP_SIDE_RING_W} /> : null}
             <Icon x={x - (size / 2)} y={y - (size / 2)} size={size} color={MAP_INK_HEX} />
@@ -257,26 +269,26 @@ function labelLines(label: string): string[] {
 }
 
 // The start: a ringed dot, and its label above it
-function drawStart(at: MapPoint, paper: Paper): ReactElement {
+function drawStart(at: MapPoint, paper: Paper, word: string): ReactElement {
     const [x, y] = toView(at, paper);
     return (
         <g>
             <circle cx={x} cy={y} r={MAP_MARKER_R + 1.5} fill="none" stroke={MAP_TASK_ROUTE_HEX} strokeWidth={1} />
             <circle cx={x} cy={y} r={MAP_MARKER_R - 0.5} fill={MAP_TASK_ROUTE_HEX} />
-            {drawText(x, y - MAP_MARKER_R - 3, "Start", MAP_TASK_ROUTE_HEX, true)}
+            {drawText(x, y - MAP_MARKER_R - 3, word, MAP_TASK_ROUTE_HEX, true)}
         </g>
     );
 }
 
 // The finish: a checkered flag, and its label under it
-function drawFinish(at: MapPoint, paper: Paper): ReactElement {
+function drawFinish(at: MapPoint, paper: Paper, word: string): ReactElement {
     const FinishIcon = MAP_TASK_FINISH_ICON;
     const [x, y]     = toView(at, paper);
     const size       = MAP_ICON_MIN + 2;
     return (
         <g>
             <FinishIcon x={x - 2} y={y - size} size={size} color={MAP_TASK_ROUTE_HEX} />
-            {drawText(x, y + MAP_LABEL_SIZE + 1, "Finish", MAP_TASK_ROUTE_HEX, true)}
+            {drawText(x, y + MAP_LABEL_SIZE + 1, word, MAP_TASK_ROUTE_HEX, true)}
         </g>
     );
 }

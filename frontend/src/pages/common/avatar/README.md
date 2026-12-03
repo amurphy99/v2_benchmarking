@@ -625,6 +625,7 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      ├── chat/
      │   ├── Chat.tsx                      # The participant chat page: picks the chat, with the configure-chat modal and debug mode around its stage (an end bar once the chat ends)
      │   ├── chatModes.ts                  # The chat types the page can open (`chat_type`, `condition`, `variant`), and a study step's socket query (`study_step`)
+     │   ├── chatText.ts                   # The stage's own words, one table per content language (English unless a page hands the stage another)
      │   ├── useChatStage.ts               # One live chat as its page holds it: what shows, where the chat is, and what its buttons do
      │   ├── useChatAvatar.ts              # Sleep, the conversation look, and the mouth on the chat page
  │   ├── useChatStats.ts               # The end bar's numbers: the chat's length, its saved messages, and the participant's words

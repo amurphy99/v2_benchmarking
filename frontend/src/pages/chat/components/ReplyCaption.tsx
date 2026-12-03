@@ -9,6 +9,9 @@ it, smaller, so they can see what the avatar heard.
 */
 import type { ReactElement } from "react";
 
+// From this project
+import { useChatText } from "../chatText";
+
 
 // ================================================================================
 // Reply Caption
@@ -20,12 +23,14 @@ export default function ReplyCaption({heard, reply, awaitingReply, idleText}: {
     awaitingReply : boolean;         // The participant finished talking and the reply hasn't started
     idleText      : string;          // Shown before the first reply
 }): ReactElement {
+    const text = useChatText();
+
     return (
         <div className="min-h-[8rem] border-t border-chat-border px-6 py-5!" aria-live="polite">
-            {(heard !== null) ? <div className="text-base text-chat-subtext">You said: &ldquo;{heard}&rdquo;</div> : null}
+            {(heard !== null) ? <div className="text-base text-chat-subtext">{text.youSaid(heard)}</div> : null}
 
             {awaitingReply ? (
-                <div className="mt-3! flex gap-2" aria-label="The avatar is thinking">
+                <div className="mt-3! flex gap-2" aria-label={text.thinking}>
                     <span className="h-3 w-3 animate-bounce rounded-full bg-chat-accent [animation-delay:-0.3s]" />
                     <span className="h-3 w-3 animate-bounce rounded-full bg-chat-accent [animation-delay:-0.15s]" />
                     <span className="h-3 w-3 animate-bounce rounded-full bg-chat-accent" />

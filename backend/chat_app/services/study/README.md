@@ -304,13 +304,15 @@ For the study account itself:
 Each answers with what the page shows next (`participant_view.py`):
 
 ```json
-{"session": null}
-{"session": {"id": 12, "status": "completed", "ended_at": "2026-12-02T15:04:05Z"}}
+{"session": null, "content_language": "de"}
+{"session": {"id": 12, "status": "completed", "ended_at": "2026-12-02T15:04:05Z"}, "content_language": "de"}
 {"session": {"id": 12, "status": "active", "language": "de-DE", "progress": {"part": 3, "of": 10},
-             "step": {"id": 87, "state": "gated"}}}
+             "step": {"id": 87, "state": "gated"}},
+ "content_language": "de"}
 {"session": {"id": 12, "status": "active", "language": "de-DE", "progress": {"part": 3, "of": 10},
              "step": {"id": 87, "state": "ready", "kind": "chat",
-                      "chat": {"chat_type": "map_task", "avatar": "", "subtitles": false, "show_reveal": false}}}}
+                      "chat": {"chat_type": "map_task", "avatar": "", "subtitles": false, "show_reveal": false}}},
+ "content_language": "de"}
 ```
 
 * `session` is `null` until a session has run on the account. A session that is over
@@ -324,9 +326,14 @@ Each answers with what the page shows next (`participant_view.py`):
 * **It never carries a chat step's condition, variant, or feature switches.**
 * The first time a step is sent open is saved as when the participant got it
   (`StudyStep.opened_at`).
+* `content_language` is the content language (`en`, `de`, or `el`) the page's own words
+  are in. It is the latest session's, running or over, so the thank-you is in the
+  language the session ran in. Before any session has run on the account, it is the
+  account's own, so the participant waits in their language. (An account set to a
+  language no chat runs in gets `en`. No session can start on it.)
 
 `frontend/src/api/models.ts` mirrors these (`StudyParticipantView`, `StudyShownSession`,
-`StudyShownStep`, `StudyChatShown`).
+`StudyShownStep`, `StudyChatShown`, and `ContentLanguage`).
 
 ### The participant's page
 
@@ -353,7 +360,26 @@ Each answers with what the page shows next (`participant_view.py`):
 * **A page reloaded on a chat step** shows the stage again with Start, with a line saying
   the last try didn't finish when the step is `interrupted`. Reloaded on an `ended` step,
   it shows only Continue: nothing of the chat is left to show, including its reveal.
-* The page's own words are in `pages/study/studyText.ts`, in English only for now.
+* **The page speaks one language**, the one `content_language` names. Three files hold
+  the words the frontend adds around what the backend sends, each with one table per
+  content language:
+
+  | File (`frontend/src/`) | Its words |
+  |---|---|
+  | `pages/study/studyText.ts` | The page's own: please wait, thank you, its buttons, a task's plain name, the lines around a speech task, and the question before ending one |
+  | `components/study/formText.ts` | The questionnaire form's: "optional", and what it says under a question that needs an answer or whose answer was refused. The Library preview uses them too, in the previewed language |
+  | `pages/chat/chatText.ts` | The chat stage's: its status and buttons, the caption, and each task panel's headings and legend. The study page hands the stage its language; the regular chat page hands it none, so there it stays English |
+
+  German and Greek address the participant formally (Sie, εσείς), and a line that names
+  a button uses that button's own word. A new content language needs a table in all
+  three files and its code in `ContentLanguage` (`api/models.ts`). Nothing checks this,
+  and a page asked for words it doesn't have fails rather than falling back to English.
+* **Before its first answer the page doesn't know its language**, so it shows a spinner
+  and no words. If the backend can't be reached at all, it says so in English.
+
+NOTE: The page's German and Greek were written alongside the code, not by a native
+      speaker, like the stand-in files (Translations, below). Have a native speaker
+      review all three files before participants see them.
 
 <br>
 
@@ -558,7 +584,7 @@ it and adding another.
 | `chat_app/tests/test_study_library.py` | Every shipped file has every language; what loading refuses (a translation that changes more than wording, an unknown key, a rating without a scale, a repeated id, a text page without a kind); what a client is sent; answer checking for each item type; and who may read the library |
 | `chat_app/tests/test_study_protocols.py` | What a step may hold for each kind, and what `check_steps` refuses; who reaches protocols; saving one whole; locking; and copying |
 | `chat_app/tests/test_study_sessions.py` | Starting a session: what it copies, and what is refused (a busy account, an account that isn't the caller's study account, a protocol that can't run, a missing language); who reaches sessions; and each of the researcher's moves |
-| `chat_app/tests/test_study_participant.py` | What the participant's page is sent and never sent, in the session's language, and what each of the participant's moves needs |
+| `chat_app/tests/test_study_participant.py` | What the participant's page is sent and never sent, in the session's language, which language the page's own words are in, and what each of the participant's moves needs |
 | `chat_app/tests/test_study_chat_steps.py` | How a chat step's state follows its attempts (and a restart), a move ending the chat going on in its step, End chat, and which chat a connection may open as a step |
 | `chat_app/tests/test_chat_end_reasons.py` | A chat's end reason is saved once and kept, and a chat without speech is deleted unless it is an attempt at a study step |
 | `chat_app/websocket/tests/test_study_chat.py` | Real chat sockets: what a step's chat runs and records, what closes with `4005`, the reason each kind of end records, the reveal switch, the locked feature switches, and a session move or End chat ending the chat in its step (from the service, and from a researcher's own HTTP request) |

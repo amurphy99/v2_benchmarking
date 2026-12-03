@@ -25,6 +25,7 @@ import type { ReactElement, ReactNode } from "react";
 import      { Avatar              } from "@/pages/common/avatar/Avatar";
 import      { getAvatarEntry      } from "@/pages/common/avatar/avatarRegistry";
 import type { ChatMode, ChatPanel } from "../chatModes";
+import      { useChatText         } from "../chatText";
 import type { ChatStageState      } from "../useChatStage";
 
 // Components
@@ -32,9 +33,6 @@ import ChatControls        from "./ChatControls";
 import PlanningRevealPanel from "./PlanningRevealPanel";
 import ReplyCaption        from "./ReplyCaption";
 import TaskPanel           from "./TaskPanel";
-
-// What the caption says before the avatar's first reply
-const CHAT_IDLE_TEXT = "Press Start when you're ready.";
 
 // How wide the stage is, and how its two columns split, by what sits beside the avatar
 // (a map needs the most room; nothing there leaves it a card's width, so the controls have room)
@@ -62,6 +60,7 @@ export default function ChatStage({stage, model, mode, subtitles, header, endBar
     children? : ReactNode | undefined;   // Under the controls
 }): ReactElement {
     const {reveal, awaitingReply, systemSpeaking} = stage;
+    const text = useChatText();
 
     // What goes beside the avatar (an elicitation chat's threads get a card's column once it ends),
     // the stage's layout for it, and the avatar's framing (a held card or map needs its body)
@@ -85,7 +84,7 @@ export default function ChatStage({stage, model, mode, subtitles, header, endBar
                         <div className="h-[46vh] md:h-[56vh]">
                             <Avatar model={model} zoom={zoom} ref={stage.avatarRef} />
                         </div>
-                        {subtitles ? <ReplyCaption heard={stage.heard} reply={stage.reply} awaitingReply={awaitingReply && !systemSpeaking} idleText={CHAT_IDLE_TEXT} /> : null}
+                        {subtitles ? <ReplyCaption heard={stage.heard} reply={stage.reply} awaitingReply={awaitingReply && !systemSpeaking} idleText={text.idle} /> : null}
                     </section>
                     {(panel !== "none") ? <aside className="min-w-0"><TaskPanel mode={mode} card={stage.taskCard} reveal={reveal} /></aside> : null}
                 </main>

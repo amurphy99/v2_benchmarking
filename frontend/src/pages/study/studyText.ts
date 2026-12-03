@@ -8,12 +8,23 @@ participant waits, its buttons, and what it says around a speech task. A speech
 task is named plainly for the participant ("Map task"), never by its research
 name, and nothing here says which condition a task runs.
 
-TODO: German and Greek tables, picked by the session's language. Every session
-      gets the English one for now.
+There is one table per content language, and the backend says which one the
+page speaks (`content_language`): the account's while no session has run on
+it, and then its latest session's.
+
+German and Greek address the participant formally (Sie, εσείς). They call the
+researcher, and name the buttons, the way the sample text pages do
+("Versuchsleitung", „Weiter“, «Συνέχεια»), and a line that names a button uses
+that button's own word (Start is the chat stage's, in `pages/chat/chatText`).
+
+NOTE: The German and Greek were written alongside the code, not by a native
+      speaker. A native speaker should check them before participants see
+      them.
 
 */
 // From this project
-import type { EndChatText } from "@/components/modals/SaveChatModal";
+import type { ContentLanguage } from "@/api";
+import type { EndChatText     } from "@/components/modals/SaveChatModal";
 
 // A screen that is only a message: its heading, and a sentence or two under it
 export type StudyMessage = {title: string; body: string};
@@ -25,7 +36,7 @@ export type StudyText = {
     progress : (part: number, of: number) => string;   // How far along the session is
 
     // Screens that are only a message
-    loading     : string;         // Before the first answer to "what to show" arrives
+    loading     : string;         // While the page gets something it needs before it can show a step
     unreachable : string;         // The backend can't be reached (the page keeps trying)
     waiting     : StudyMessage;   // No session has started on the account yet
     gated       : StudyMessage;   // The step waits for the researcher's release
@@ -57,7 +68,10 @@ export type StudyText = {
     endChat         : EndChatText;              // The question before the participant ends a chat
 };
 
+
+// --------------------------------------------------------------------------------
 // English
+// --------------------------------------------------------------------------------
 const STUDY_TEXT_EN: StudyText = {
     logOut   : "Log out",
     progress : (part: number, of: number): string => `Part ${part} of ${of}`,
@@ -88,13 +102,93 @@ const STUDY_TEXT_EN: StudyText = {
     chatStopped     : "This conversation stopped before it was finished.",
     tryAgain        : "Try again",
     chatDone        : {title: "This part is done", body: "Press Continue to go on."},
-    endChat         : {title: "End this conversation?", body: "You won't be able to come back to it.", no: "No, go back", yes: "Yes, end it"},
+    endChat         : {title: "End this conversation?", body: "You won't be able to come back to it.", no: "No, go back", yes: "Yes, end it", close: "Close"},
 };
 
 
-// The page's words for a session (`language` is its BCP-47 tag, null when no session is running)
-export function studyText(_language: string | null): StudyText {
-    return STUDY_TEXT_EN;
+// --------------------------------------------------------------------------------
+// German
+// --------------------------------------------------------------------------------
+const STUDY_TEXT_DE: StudyText = {
+    logOut   : "Abmelden",
+    progress : (part: number, of: number): string => `Teil ${part} von ${of}`,
+
+    loading     : "Einen Moment bitte …",
+    unreachable : "Der Server ist gerade nicht erreichbar. Neuer Versuch …",
+    waiting     : {title: "Bitte warten",                  body: "Ihre Sitzung beginnt in Kürze. Die Versuchsleitung startet sie für Sie."},
+    gated       : {title: "Bitte warten",                  body: "Die Versuchsleitung gibt Ihnen Bescheid, sobald es weitergeht."},
+    finished    : {title: "Vielen Dank!",                  body: "Sie haben die Sitzung abgeschlossen. Bitte geben Sie der Versuchsleitung Bescheid."},
+    endedEarly  : {title: "Diese Sitzung wurde beendet",   body: "Vielen Dank für Ihre Teilnahme. Bitte geben Sie der Versuchsleitung Bescheid."},
+
+    goOn    : "Weiter",
+    back    : "Zurück",
+    next    : "Weiter",
+    submit  : "Absenden",
+    working : "Einen Moment …",
+
+    moveFailed    : "Das hat nicht funktioniert. Bitte versuchen Sie es noch einmal.",
+    answersNeeded : "Bitte prüfen Sie die markierten Fragen.",
+    answersFinal  : "Nach dem Absenden können Sie Ihre Antworten nicht mehr ändern.",
+    page          : (page: number, of: number): string => `Seite ${page} von ${of}`,
+
+    chatNames       : {map_task: "Kartenaufgabe", cooperative_planning: "Gemeinsam planen", speech_elicitation: "Gespräch", unguided: "Gespräch"},
+    chatName        : "Gespräch",
+    chatInterrupted : "Der letzte Versuch wurde nicht beendet. Drücken Sie auf „Start“, wenn Sie es noch einmal versuchen möchten.",
+    chatFinishing   : "Wird abgeschlossen …",
+    chatEnded       : "Dieses Gespräch ist beendet.",
+    chatStopped     : "Dieses Gespräch wurde vorzeitig abgebrochen.",
+    tryAgain        : "Noch einmal versuchen",
+    chatDone        : {title: "Dieser Teil ist abgeschlossen", body: "Drücken Sie auf „Weiter“, um fortzufahren."},
+    endChat         : {title: "Dieses Gespräch beenden?", body: "Sie können danach nicht mehr zu diesem Gespräch zurückkehren.", no: "Nein, zurück", yes: "Ja, beenden", close: "Schließen"},
+};
+
+
+// --------------------------------------------------------------------------------
+// Greek
+// --------------------------------------------------------------------------------
+const STUDY_TEXT_EL: StudyText = {
+    logOut   : "Αποσύνδεση",
+    progress : (part: number, of: number): string => `Μέρος ${part} από ${of}`,
+
+    loading     : "Μια στιγμή, παρακαλώ…",
+    unreachable : "Δεν υπάρχει σύνδεση με τον διακομιστή αυτή τη στιγμή. Γίνεται νέα προσπάθεια…",
+    waiting     : {title: "Παρακαλούμε περιμένετε",   body: "Η συνεδρία σας θα ξεκινήσει σύντομα. Θα την ξεκινήσει ο ερευνητής ή η ερευνήτρια."},
+    gated       : {title: "Παρακαλούμε περιμένετε",   body: "Ο ερευνητής ή η ερευνήτρια θα σας ενημερώσει πότε να συνεχίσετε."},
+    finished    : {title: "Σας ευχαριστούμε!",        body: "Ολοκληρώσατε τη συνεδρία. Παρακαλούμε ενημερώστε τον ερευνητή ή την ερευνήτρια."},
+    endedEarly  : {title: "Η συνεδρία αυτή έληξε",    body: "Σας ευχαριστούμε για τη συμμετοχή σας. Παρακαλούμε ενημερώστε τον ερευνητή ή την ερευνήτρια."},
+
+    goOn    : "Συνέχεια",
+    back    : "Πίσω",
+    next    : "Επόμενο",
+    submit  : "Υποβολή",
+    working : "Μια στιγμή…",
+
+    moveFailed    : "Η ενέργεια δεν ολοκληρώθηκε. Παρακαλούμε δοκιμάστε ξανά.",
+    answersNeeded : "Παρακαλούμε ελέγξτε τις επισημασμένες ερωτήσεις.",
+    answersFinal  : "Μετά την υποβολή δεν μπορείτε να αλλάξετε τις απαντήσεις σας.",
+    page          : (page: number, of: number): string => `Σελίδα ${page} από ${of}`,
+
+    chatNames       : {map_task: "Άσκηση με χάρτες", cooperative_planning: "Σχεδιάζουμε μαζί", speech_elicitation: "Συνομιλία", unguided: "Συνομιλία"},
+    chatName        : "Συνομιλία",
+    chatInterrupted : "Η προηγούμενη προσπάθεια δεν ολοκληρώθηκε. Πατήστε «Έναρξη» όταν είστε έτοιμοι να δοκιμάσετε ξανά.",
+    chatFinishing   : "Ολοκληρώνεται…",
+    chatEnded       : "Η συνομιλία αυτή ολοκληρώθηκε.",
+    chatStopped     : "Η συνομιλία αυτή διακόπηκε πριν ολοκληρωθεί.",
+    tryAgain        : "Δοκιμάστε ξανά",
+    chatDone        : {title: "Αυτό το μέρος ολοκληρώθηκε", body: "Πατήστε «Συνέχεια» για να προχωρήσετε."},
+    endChat         : {title: "Να τερματιστεί η συνομιλία;", body: "Δεν θα μπορείτε να επιστρέψετε σε αυτήν.", no: "Όχι, πίσω", yes: "Ναι, τερματισμός", close: "Κλείσιμο"},
+};
+
+
+// --------------------------------------------------------------------------------
+// Reading the Words
+// --------------------------------------------------------------------------------
+// Each content language's table
+const STUDY_TEXT: Record<ContentLanguage, StudyText> = {en: STUDY_TEXT_EN, de: STUDY_TEXT_DE, el: STUDY_TEXT_EL};
+
+// The page's words in a content language
+export function studyText(content: ContentLanguage): StudyText {
+    return STUDY_TEXT[content];
 }
 
 // What a chat type is called for the participant

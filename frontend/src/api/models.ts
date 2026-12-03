@@ -444,6 +444,10 @@ export type SessionTaskHistory = {recorded: boolean; view: MapTaskHistory | Plan
 // Mirrors what `backend/chat_app/services/study/library.py` sends: `questionnaire_view`, and a
 // text page file as written (its folder's README describes the files)
 
+// The content languages a study's files and the participant's pages are written in, English first
+// (`STUDY_CONTENTS` in that file: the `content` of each language a chat can run in)
+export type ContentLanguage = "en" | "de" | "el";
+
 // The scale a statement is rated on (an answer is one of its points' numbers, from `start`)
 export type RatingScale = {
     points : number;            // How many points it has
@@ -500,7 +504,7 @@ export type AnswerError = (typeof ANSWER_ERRORS)[number];
 export type LibraryQuestionnaire = {id: string; kind: QuestionnaireKind; version: number; translations: Record<string, Questionnaire>};
 export type LibraryTextPage      = {id: string; kind: TextPageKind; translations: Record<string, StudyTextPage>};
 export type StudyLibrary         = {
-    languages      : string[];                 // Every content language a file can have, English first ("en", "de", "el")
+    languages      : ContentLanguage[];        // Every content language a file can have, English first
     questionnaires : LibraryQuestionnaire[];
     text_pages     : LibraryTextPage[];
 };
@@ -667,6 +671,6 @@ export type StudyShownSession =
     | {id: number; status: "active"; language: LanguageChoice; progress: StudyProgress | null; step: StudyShownStep}   // `progress` is null when the protocol hides it
     | {id: number; status: "completed" | "ended_early"; ended_at: string};
 
-// What `GET /api/study/session/` and both of the participant's moves answer
-// (`session` is null until one has run on the account)
-export type StudyParticipantView = {session: StudyShownSession | null};
+// What `GET /api/study/session/` and both of the participant's moves answer: the account's latest
+// session (null until one has run on it), and the content language the page's own words are in
+export type StudyParticipantView = {session: StudyShownSession | null; content_language: ContentLanguage};

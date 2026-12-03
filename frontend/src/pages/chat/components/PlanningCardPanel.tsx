@@ -18,6 +18,7 @@ import      { BsCheckCircleFill } from "react-icons/bs";
 
 // From this project
 import type { PlanningCard, PlanningCardItem } from "@/hooks/live-chat/taskCardFrame";
+import      { useChatText                    } from "../chatText";
 
 
 // ================================================================================
@@ -27,6 +28,8 @@ import type { PlanningCard, PlanningCardItem } from "@/hooks/live-chat/taskCardF
 export default function PlanningCardPanel({card}: {
     card : PlanningCard;  // The latest card from the backend
 }): ReactElement {
+    const text = useChatText();
+
     return (
         <div lang={card.language} className="rounded-2xl border border-chat-border! bg-chat-panel shadow-sm p-6">
             {/* Heading */}
@@ -52,7 +55,7 @@ export default function PlanningCardPanel({card}: {
                         <div className="text-sm font-semibold uppercase tracking-wide text-chat-subtext">{item.label}</div>
                         <div className="mt-1 flex min-h-[2.75rem] items-end border-b-2 border-chat-border pb-1">
                             {(item.value !== null) ? <span key={item.value} className="animate-chat-write font-hand text-2xl text-chat-ink">{item.value}</span> :
-                                                     <span className="sr-only">Not decided yet</span>}
+                                                     <span className="sr-only">{text.notDecided}</span>}
                         </div>
                     </div>
                 ))}

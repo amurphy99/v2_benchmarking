@@ -5,7 +5,8 @@
 The form draws a questionnaire in the participant pages' colors and large type.
 The page that shows it owns the answers (by item id; an unanswered item has no
 entry) and any errors, and adds its own button under the form. The researchers'
-Library page shows the same form as its preview.
+Library page shows the same form as its preview. The few words the form adds of
+its own come from the page too, in the questionnaire's language (`formText`).
 
 Within a section, ratings next to each other that share the section's scale are
 drawn as one grid (`RatingGrid`), and every other item gets a card of its own
@@ -21,7 +22,6 @@ import type { ReactElement } from "react";
 // From this project
 import type { AnswerError, QuestionItem, Questionnaire, QuestionnaireAnswers, QuestionSection } from "@/api";
 import type { FormText                                                                        } from "./formText";
-import      { FORM_TEXT_EN                                                                    } from "./formText";
 import type { AnswerHandler, RatingItem                                                       } from "./questionnaireAnswers";
 import        QuestionField                                                                     from "./QuestionField";
 import        RatingGrid                                                                        from "./RatingGrid";
@@ -47,12 +47,12 @@ function itemRuns(section: QuestionSection): ItemRun[] {
 // Questionnaire Form
 // ================================================================================
 // The questionnaire's heading and introduction, then each section's questions
-export default function QuestionnaireForm({questionnaire, answers, errors, disabled = false, text = FORM_TEXT_EN, onAnswer}: {
+export default function QuestionnaireForm({questionnaire, answers, errors, disabled = false, text, onAnswer}: {
     questionnaire : Pick<Questionnaire, "title" | "intro" | "sections">;   // The questionnaire in the participant's language
     answers       : QuestionnaireAnswers;                                  // The answers so far, by item id
     errors        : Record<string, AnswerError>;                           // What is wrong with an answer, by item id ({} for nothing)
     disabled?     : boolean | undefined;                                   // The form can't be changed right now
-    text?         : FormText | undefined;                                  // The form's own words (English unless given)
+    text          : FormText;                                              // The form's own words, in the questionnaire's language
     onAnswer      : AnswerHandler;                                         // Reports one item's new answer (null: it has none now)
 }): ReactElement {
     return (

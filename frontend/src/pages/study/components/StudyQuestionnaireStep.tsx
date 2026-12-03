@@ -28,6 +28,7 @@ import type { AnswerError, QuestionItem, Questionnaire, QuestionnaireAnswer, Que
 import type { QuestionSection, StudyProgress                                                      } from "@/api";
 import      { refusedAnswers                                                                      } from "@/api";
 import        QuestionnaireForm                                                                     from "@/components/study/QuestionnaireForm";
+import type { FormText                                                                            } from "@/components/study/formText";
 import type { AnswerHandler                                                                       } from "@/components/study/questionnaireAnswers";
 import      { unansweredRequired, withAnswer                                                      } from "@/components/study/questionnaireAnswers";
 import      { useSubmitStudyAnswers                                                               } from "@/hooks/queries/useStudyParticipant";
@@ -46,7 +47,7 @@ const MARKED_QUESTION_SELECTOR = '[role="alert"]';
 // Study Questionnaire Step
 // ================================================================================
 // One section's questions, then the page marker, Back, and Next or Submit
-export function StudyQuestionnaireStep({stepId, questionnaire, draft, onDraft, text, progress, offline}: {
+export function StudyQuestionnaireStep({stepId, questionnaire, draft, onDraft, text, formText, progress, offline}: {
     // The step
     stepId        : number;                                                // The step, for handing its answers in
     questionnaire : Pick<Questionnaire, "title" | "intro" | "sections">;   // The questionnaire, in the session's language
@@ -57,6 +58,7 @@ export function StudyQuestionnaireStep({stepId, questionnaire, draft, onDraft, t
 
     // The page around it
     text     : StudyText;              // The study page's own words
+    formText : FormText;               // The form's own words, in the same language
     progress : StudyProgress | null;   // How far along the session is (null: no mark)
     offline  : boolean;                // The backend can't be reached right now
 }): ReactElement {
@@ -125,7 +127,7 @@ export function StudyQuestionnaireStep({stepId, questionnaire, draft, onDraft, t
     return (
         <StudyFrame layout="form" offline={offline} progress={progress} text={text}>
             <div ref={formRef}>
-                <QuestionnaireForm answers={draft.answers} disabled={hand.isPending} errors={errors} onAnswer={onAnswer} questionnaire={shown} />
+                <QuestionnaireForm answers={draft.answers} disabled={hand.isPending} errors={errors} onAnswer={onAnswer} questionnaire={shown} text={formText} />
             </div>
 
             <div className="mt-8! flex flex-wrap items-center justify-between gap-x-6 gap-y-4!">

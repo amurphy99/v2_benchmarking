@@ -23,6 +23,15 @@ with the page while the session shows another step, and are dropped as soon as
 the session is over, since the next one is another participant's. And each try
 at a speech task counts up, so that Try again gives the task a fresh stage.
 
+The page's own words come in the language the backend names with every answer
+(`content_language`): the account's until a session has run on it, and then
+its latest session's, which is the language that session's questionnaires,
+text pages, and chats are in. The questionnaire form and the chat stage get
+their words in the same language (`formText`, `ChatTextContext`), and the
+document is marked with it. Before the first answer the page doesn't know its
+language, so it shows a spinner and no words. If the backend can't be reached
+at all, it says so in English.
+
 A speech task whose step leaves the avatar open shows the account's own, from
 its settings (re-read on every visit, like the chat page's). Neither read
 toasts when it fails: the page says in its own words that it can't reach the
@@ -33,19 +42,24 @@ import type { ReactElement        } from "react";
 import      { useEffect, useState } from "react";
 
 // From this project
-import      { useAuth                 } from "@/context/AuthProvider";
-import      { useStudyParticipantView } from "@/hooks/queries/useStudyParticipant";
-import      { useUserSettings         } from "@/hooks/queries/useUserSettings";
-import      { StudyChatStep           } from "./components/StudyChatStep";
-import      { StudyFrame              } from "./components/StudyFrame";
-import      { StudyNotice             } from "./components/StudyNotice";
-import type { StudyDraft              } from "./components/StudyQuestionnaireStep";
-import      { StudyQuestionnaireStep  } from "./components/StudyQuestionnaireStep";
-import      { StudyTextPageStep       } from "./components/StudyTextPageStep";
-import      { studyText               } from "./studyText";
+import      { formText                  } from "@/components/study/formText";
+import      { useAuth                   } from "@/context/AuthProvider";
+import      { useStudyParticipantView   } from "@/hooks/queries/useStudyParticipant";
+import      { useUserSettings           } from "@/hooks/queries/useUserSettings";
+import      { ChatTextContext, chatText } from "@/pages/chat/chatText";
+import      { StudyChatStep             } from "./components/StudyChatStep";
+import      { StudyFrame                } from "./components/StudyFrame";
+import      { StudyNotice               } from "./components/StudyNotice";
+import type { StudyDraft                } from "./components/StudyQuestionnaireStep";
+import      { StudyQuestionnaireStep    } from "./components/StudyQuestionnaireStep";
+import      { StudyTextPageStep         } from "./components/StudyTextPageStep";
+import      { studyText                 } from "./studyText";
 
 // A questionnaire nobody has touched yet: no answers, on its first page
 const STUDY_EMPTY_DRAFT: StudyDraft = {answers: {}, page: 0};
+
+// The language of what the page says before the backend's first answer names its own
+const STUDY_FIRST_LANGUAGE = "en";
 
 
 // ================================================================================
@@ -63,7 +77,18 @@ export function StudySessionPage(): ReactElement {
     // The account's latest session (null: none, or not known yet), and the running one (null: none is)
     const session = (view === null) ? null : view.session;
     const running = ((session !== null) && (session.status === "active")) ? session : null;
-    const text    = studyText((running === null) ? null : running.language);
+
+    // The page's words, in the language the backend names
+    const content = (view === null) ? STUDY_FIRST_LANGUAGE : view.content_language;
+    const text    = studyText(content);
+
+    // The document carries the page's language, for screen readers and the browser's own tools
+    // (put back as it was when the page goes away: the rest of the app is English)
+    useEffect(() => {
+        const before = document.documentElement.lang;
+        document.documentElement.lang = content;
+        return () => { document.documentElement.lang = before; };
+    }, [content]);
 
     // --------------------------------------------------------------------------------
     // What the Page Keeps Across Steps
@@ -89,8 +114,12 @@ export function StudySessionPage(): ReactElement {
     // --------------------------------------------------------------------------------
     // Render
     // --------------------------------------------------------------------------------
-    // Nothing is known yet: the first answer is on its way, or the backend can't be reached
-    if (view === null) return <StudyFrame layout="message" onLogOut={logout} text={text}><StudyNotice body={offline ? text.unreachable : text.loading} mark="working" /></StudyFrame>;
+    // Nothing is known yet, not even the page's language: a spinner alone while the first answer
+    // is on its way, and a line in English when the backend can't be reached
+    if (view === null) {
+        if (!offline) return <StudyFrame layout="message" text={text}><StudyNotice mark="working" /></StudyFrame>;
+        return <StudyFrame layout="message" onLogOut={logout} text={text}><StudyNotice body={text.unreachable} mark="working" /></StudyFrame>;
+    }
 
     // No session is running: wait for the first one, or the last one is over
     if (session === null) return <StudyFrame layout="message" offline={offline} onLogOut={logout} text={text}><StudyNotice body={text.waiting.body} mark="working" title={text.waiting.title} /></StudyFrame>;
@@ -110,6 +139,7 @@ export function StudySessionPage(): ReactElement {
         return (
             <StudyQuestionnaireStep
                 draft         = {draftOf(drafts, shown.id)}
+                formText      = {formText(content)}
                 key           = {shown.id}
                 offline       = {offline}
                 onDraft       = {(change: (draft: StudyDraft) => StudyDraft) => changeDraft(shown.id, change)}
@@ -121,22 +151,25 @@ export function StudySessionPage(): ReactElement {
         );
     }
 
-    // A speech task: with its step's avatar, or the account's own once this visit's settings are in
+    // A speech task: with its step's avatar, or the account's own once this visit's settings are in,
+    // on a stage whose own words are in the page's language
     const model = (shown.chat.avatar !== "") ? shown.chat.avatar : accountAvatar;
     if (model === null) return <StudyFrame layout="message" offline={offline} progress={progress} text={text}><StudyNotice body={text.loading} mark="working" /></StudyFrame>;
     return (
-        <StudyChatStep
-            chat      = {shown.chat}
-            key       = {`${shown.id}:${tries}`}
-            model     = {model}
-            offline   = {offline}
-            onRefresh = {refresh}
-            onRetry   = {() => setTries((count: number) => count + 1)}
-            progress  = {progress}
-            state     = {shown.state}
-            stepId    = {shown.id}
-            text      = {text}
-            viewAt    = {viewAt}
-        />
+        <ChatTextContext.Provider value={chatText(content)}>
+            <StudyChatStep
+                chat      = {shown.chat}
+                key       = {`${shown.id}:${tries}`}
+                model     = {model}
+                offline   = {offline}
+                onRefresh = {refresh}
+                onRetry   = {() => setTries((count: number) => count + 1)}
+                progress  = {progress}
+                state     = {shown.state}
+                stepId    = {shown.id}
+                text      = {text}
+                viewAt    = {viewAt}
+            />
+        </ChatTextContext.Provider>
     );
 }

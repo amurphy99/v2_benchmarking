@@ -11,8 +11,8 @@ its two answers, or its close button (which is a no).
 import type { ReactElement  } from "react";
 import      { Button, Modal } from "react-bootstrap";
 
-// The modal's words: its title, its question, and its two answers
-export type EndChatText = {title: string; body: string; no: string; yes: string};
+// The modal's words: its title, its question, its two answers, and its close button's name
+export type EndChatText = {title: string; body: string; no: string; yes: string; close: string};
 
 // What the chat page asks
 const END_CHAT_TEXT: EndChatText = {
@@ -20,6 +20,7 @@ const END_CHAT_TEXT: EndChatText = {
     body  : "Are you sure you want to finish chatting? You will not be able to continue this chat.",
     no    : "No",
     yes   : "Yes",
+    close : "Close",
 };
 
 
@@ -36,7 +37,7 @@ export default function SaveChatModal({show, onClose, saveChat, text = END_CHAT_
     return (
         <Modal show={show} onHide={onClose} backdrop="static" keyboard={false} centered >
 
-            <Modal.Header closeButton><Modal.Title> {text.title} </Modal.Title> </Modal.Header>
+            <Modal.Header closeButton closeLabel={text.close}><Modal.Title> {text.title} </Modal.Title> </Modal.Header>
             <Modal.Body> {text.body} </Modal.Body>
             <Modal.Footer>
                 <Button onClick={onClose } variant="outline-primary"> {text.no}  </Button>

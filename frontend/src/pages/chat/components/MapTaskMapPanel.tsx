@@ -15,10 +15,11 @@ import type { ReactElement } from "react";
 import      { BsMap        } from "react-icons/bs";
 
 // From this project
-import        CombinedMap      from "@/components/map_task/CombinedMap";
-import        MapTaskMap       from "@/components/map_task/MapTaskMap";
-import type { MapTaskCard    } from "@/hooks/live-chat/taskCardFrame";
-import type { MapTaskReveal  } from "@/hooks/live-chat/taskRevealFrame";
+import        CombinedMap     from "@/components/map_task/CombinedMap";
+import        MapTaskMap      from "@/components/map_task/MapTaskMap";
+import type { MapTaskCard   } from "@/hooks/live-chat/taskCardFrame";
+import type { MapTaskReveal } from "@/hooks/live-chat/taskRevealFrame";
+import      { useChatText   } from "../chatText";
 
 // Tallest the map is drawn, so a tall map stays on screen beside the avatar
 const MAP_PANEL_MAX_HEIGHT = "72vh";
@@ -32,39 +33,37 @@ export default function MapTaskMapPanel({map, reveal}: {
     map    : MapTaskCard;            // The participant's map from the backend
     reveal : MapTaskReveal | null;   // The avatar's map and path, once the chat ends (null until then)
 }): ReactElement {
+    const text = useChatText();
+
     return (
         <div className="rounded-2xl border border-chat-border! bg-chat-panel p-5! shadow-sm">
             {(reveal === null) ? (
                 <>
                     {/* Heading and how to play */}
                     <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-chat-subtext">
-                        <BsMap aria-hidden="true" /> Your map
+                        <BsMap aria-hidden="true" /> {text.map.kicker}
                     </div>
-                    <h2 className="mt-1 text-2xl font-semibold text-chat-text">Describe the route</h2>
-                    <p className="mt-2 text-lg leading-relaxed text-chat-text">
-                        Guide the avatar along your red route, from the start to the finish. Its map is a little different from yours, so some landmarks may be missing or in another place.
-                    </p>
+                    <h2 className="mt-1 text-2xl font-semibold text-chat-text">{text.map.title}</h2>
+                    <p className="mt-2 text-lg leading-relaxed text-chat-text">{text.map.help}</p>
 
                     {/* The map (its paper draws its own edge) */}
                     <div className="mt-4!">
-                        <MapTaskMap shape={map.shape} landmarks={map.landmarks} route={map.route} maxHeight={MAP_PANEL_MAX_HEIGHT} label="Your map, with the route from the start to the finish" />
-                        <p className="mt-2 text-sm text-chat-subtext">Shaded areas show how much space each landmark covers.</p>
+                        <MapTaskMap shape={map.shape} landmarks={map.landmarks} route={map.route} maxHeight={MAP_PANEL_MAX_HEIGHT} label={text.map.label} words={text.map.words} />
+                        <p className="mt-2 text-sm text-chat-subtext">{text.map.shading}</p>
                     </div>
                 </>
             ) : (
                 <>
                     {/* Heading, and what the combined map shows */}
                     <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-chat-subtext">
-                        <BsMap aria-hidden="true" /> Both maps
+                        <BsMap aria-hidden="true" /> {text.mapReveal.kicker}
                     </div>
-                    <h2 className="mt-1 text-2xl font-semibold text-chat-text">Where the avatar went</h2>
-                    <p className="mt-2 text-lg leading-relaxed text-chat-text">
-                        Here is your map again, with the path the avatar took on its own map drawn over it. Rings mark the landmarks your two maps didn't share.
-                    </p>
+                    <h2 className="mt-1 text-2xl font-semibold text-chat-text">{text.mapReveal.title}</h2>
+                    <p className="mt-2 text-lg leading-relaxed text-chat-text">{text.mapReveal.help}</p>
 
                     {/* Both maps as one, and what each line and ring means */}
                     <div className="mt-4! text-chat-text">
-                        <CombinedMap giver={map} follower={reveal} path={reveal.path} viewer="participant" maxHeight={MAP_PANEL_MAX_HEIGHT} />
+                        <CombinedMap giver={map} follower={reveal} path={reveal.path} viewer="participant" maxHeight={MAP_PANEL_MAX_HEIGHT} words={text.mapReveal.words} />
                     </div>
                 </>
             )}

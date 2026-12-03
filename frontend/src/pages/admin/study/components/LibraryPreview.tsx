@@ -5,8 +5,9 @@
 The header names the file and what a protocol needs to know about it (its id,
 kind, version, and how many questions it asks), and picks the language and the
 width it is previewed at. Under it, the file is drawn by the same components the
-participant's page uses, inside a frame in that page's colors. The narrow width
-is about a phone's, where the rating grids stack.
+participant's page uses, inside a frame in that page's colors, and the few
+words a questionnaire's form adds of its own are in the previewed language too
+(`formText`). The narrow width is about a phone's, where the rating grids stack.
 
 A questionnaire can be filled in here to try it. Nothing is saved: "Check
 answers" only marks the questions that still need one, the way the
@@ -21,13 +22,16 @@ import type { ReactElement } from "react";
 import      { useState     } from "react";
 
 // From this project
-import type { AnswerError, Questionnaire, QuestionnaireAnswer, QuestionnaireAnswers, QuestionSection, StudyTextPage } from "@/api";
-import        QuestionnaireForm                                                                                       from "@/components/study/QuestionnaireForm";
-import        TextPageBlocks                                                                                          from "@/components/study/TextPageBlocks";
-import      { unansweredRequired, withAnswer                                                                        } from "@/components/study/questionnaireAnswers";
-import      { AdminButton                                                                                           } from "../../components/ui/AdminButton";
-import      { Pill                                                                                                  } from "../../components/ui/Pill";
-import      { contentLanguageName, QUESTIONNAIRE_KIND_LABELS, TEXT_PAGE_KIND_LABELS                                 } from "../libraryLabels";
+import type { AnswerError, ContentLanguage, Questionnaire, QuestionnaireAnswer, QuestionnaireAnswers } from "@/api";
+import type { QuestionSection, StudyTextPage                                                         } from "@/api";
+import        QuestionnaireForm                                                                        from "@/components/study/QuestionnaireForm";
+import        TextPageBlocks                                                                           from "@/components/study/TextPageBlocks";
+import type { FormText                                                                               } from "@/components/study/formText";
+import      { formText                                                                               } from "@/components/study/formText";
+import      { unansweredRequired, withAnswer                                                         } from "@/components/study/questionnaireAnswers";
+import      { AdminButton                                                                            } from "../../components/ui/AdminButton";
+import      { Pill                                                                                   } from "../../components/ui/Pill";
+import      { contentLanguageName, QUESTIONNAIRE_KIND_LABELS, TEXT_PAGE_KIND_LABELS                  } from "../libraryLabels";
 
 // One file to preview: a questionnaire or a text page, in each language it has
 export type LibraryFile =
@@ -50,12 +54,12 @@ const PREVIEW_UNPICKED_CLASS = "border-admin-border! bg-admin-panel text-admin-t
 // ================================================================================
 // The file's details and preview controls, then the file as a participant sees it
 export function LibraryPreview({file, languages}: {
-    file      : LibraryFile;   // The file being previewed
-    languages : string[];      // Every content language a file can have, English first
+    file      : LibraryFile;         // The file being previewed
+    languages : ContentLanguage[];   // Every content language a file can have, English first
 }): ReactElement {
     // The language and width it is previewed in (a language the file lacks can't be picked)
-    const [language, setLanguage] = useState<string >(languages[0]);
-    const [narrow,   setNarrow  ] = useState<boolean>(false);
+    const [language, setLanguage] = useState<ContentLanguage>(languages[0]);
+    const [narrow,   setNarrow  ] = useState<boolean        >(false);
 
     // A file without the picked language shows its English one
     const shown   = (language in file.translations) ? language : languages[0];
@@ -83,7 +87,7 @@ export function LibraryPreview({file, languages}: {
                 {/* Language and width */}
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                     <div aria-label="Preview language" className="flex items-center gap-1" role="group">
-                        {languages.map((content: string) => (
+                        {languages.map((content: ContentLanguage) => (
                             <button
                                 aria-pressed = {content === shown}
                                 className    = {`${PREVIEW_CHOICE_CLASS} ${(content === shown) ? PREVIEW_PICKED_CLASS : PREVIEW_UNPICKED_CLASS}`}
@@ -119,7 +123,7 @@ export function LibraryPreview({file, languages}: {
             <div className="rounded-b-xl bg-chat-surface px-4 py-6 md:px-8">
                 <div className={`mx-auto ${narrow ? PREVIEW_WIDTHS.narrow : PREVIEW_WIDTHS.wide}`}>
                     {(file.kind === "questionnaire")
-                        ? <QuestionnairePreview key={`${file.id}:${shown}`} questionnaire={file.translations[shown]} />
+                        ? <QuestionnairePreview key={`${file.id}:${shown}`} questionnaire={file.translations[shown]} text={formText(shown)} />
                         : <TextPageBlocks page={file.translations[shown]} />}
                 </div>
             </div>
@@ -138,8 +142,9 @@ function questionCount(questionnaire: Questionnaire): number {
 // Questionnaire Preview
 // --------------------------------------------------------------------------------
 // The form, filled in here and never saved, with a check for unanswered questions
-function QuestionnairePreview({questionnaire}: {
+function QuestionnairePreview({questionnaire, text}: {
     questionnaire : Questionnaire;   // The questionnaire in the language being previewed
+    text          : FormText;        // The form's own words in that language
 }): ReactElement {
     // The answers so far, the last check's result (null before one), and a counter that resets the form
     const [answers, setAnswers] = useState<QuestionnaireAnswers>({});
@@ -159,7 +164,7 @@ function QuestionnairePreview({questionnaire}: {
     const missing = (errors === null) ? null : Object.keys(errors).length;
     return (
         <div className="flex flex-col gap-6">
-            <QuestionnaireForm answers={answers} errors={errors ?? {}} key={round} onAnswer={onAnswer} questionnaire={questionnaire} />
+            <QuestionnaireForm answers={answers} errors={errors ?? {}} key={round} onAnswer={onAnswer} questionnaire={questionnaire} text={text} />
 
             {/* Try the check the participant's page runs before it sends answers */}
             <div className="flex flex-wrap items-center gap-3 border-t border-chat-border pt-4">

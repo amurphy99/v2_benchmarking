@@ -15,6 +15,7 @@ import      { BsChatQuote  } from "react-icons/bs";
 // From this project
 import type { ElicitationThread, ElicitationThreadReply } from "@/api";
 import type { ElicitationReveal                         } from "@/hooks/live-chat/taskRevealFrame";
+import      { useChatText                               } from "../chatText";
 
 
 // ================================================================================
@@ -24,14 +25,17 @@ import type { ElicitationReveal                         } from "@/hooks/live-cha
 export default function ElicitationThreadsPanel({reveal}: {
     reveal : ElicitationReveal;  // The chat's threads, from the backend's reveal
 }): ReactElement {
+    const text  = useChatText();
+    const words = text.threads;
+
     return (
         <div className="rounded-2xl border border-chat-border! bg-chat-panel p-6 shadow-sm">
             {/* Heading */}
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-chat-subtext">
-                <BsChatQuote aria-hidden="true" /> The conversation
+                <BsChatQuote aria-hidden="true" /> {words.kicker}
             </div>
-            <h2 className="mt-1 text-2xl font-semibold text-chat-text">What you talked about</h2>
-            <p className="mt-2 mb-0 text-lg leading-snug text-chat-text">Each of these questions started something new to talk about.</p>
+            <h2 className="mt-1 text-2xl font-semibold text-chat-text">{words.title}</h2>
+            <p className="mt-2 mb-0 text-lg leading-snug text-chat-text">{words.help}</p>
 
             {/* One entry per thread, in order */}
             <div className="mt-5! space-y-4">
@@ -39,8 +43,8 @@ export default function ElicitationThreadsPanel({reveal}: {
                     <div key={index} className="flex gap-3!">
                         <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-accentSoft text-base font-semibold text-chat-accent">{index + 1}</span>
                         <div className="min-w-0">
-                            <div className="text-lg leading-snug text-chat-text">&ldquo;{thread.question}&rdquo;</div>
-                            <div className="mt-1 text-sm text-chat-subtext">{followUpText(thread)}</div>
+                            <div className="text-lg leading-snug text-chat-text">{text.quoted(thread.question)}</div>
+                            <div className="mt-1 text-sm text-chat-subtext">{words.followUps(followUpCount(thread))}</div>
                         </div>
                     </div>
                 ))}
@@ -50,10 +54,7 @@ export default function ElicitationThreadsPanel({reveal}: {
 }
 
 
-// How many follow-up questions the avatar asked about one thread
-function followUpText(thread: ElicitationThread): string {
-    const count = thread.replies.filter((reply: ElicitationThreadReply) => reply !== "wind_down").length;
-    if (count === 0) return "No follow-up questions";
-    if (count === 1) return "1 follow-up question";
-    return `${count} follow-up questions`;
+// How many follow-up questions one thread got (a reply that wound the chat down isn't one)
+function followUpCount(thread: ElicitationThread): number {
+    return thread.replies.filter((reply: ElicitationThreadReply) => reply !== "wind_down").length;
 }

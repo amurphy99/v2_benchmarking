@@ -5,11 +5,16 @@
 One button starts the chat (or pauses and resumes it), and a second ends it,
 in one slim bar (the buttons are still at least 44 px tall, easy to hit). A
 status pill says whether the avatar is listening, and a red dot shows when an
-admin has set the chat's audio to be kept.
+admin has set the chat's audio to be kept. Their words come from the stage's
+text (`chatText`): English on the chat page, a study session's language on its
+page.
 
 */
 import type { ReactElement                        } from "react";
 import      { BsPauseFill, BsPlayFill, BsStopFill } from "react-icons/bs";
+
+// From this project
+import { useChatText } from "../chatText";
 
 
 // ================================================================================
@@ -28,12 +33,14 @@ export default function ChatControls({started, recording, chatEnding, adminRecor
     onPause : () => void;   // Pause it
     onEnd   : () => void;   // Ask to end it
 }): ReactElement {
+    const text = useChatText();
+
     // Where the chat is, for the status pill
     const status =
-        chatEnding ? {label: "Ending the chat…", dot: "bg-status-offline"              } :
-        recording  ? {label: "Listening",         dot: "bg-status-live animate-pulse"   } :
-        started    ? {label: "Paused",            dot: "bg-status-paused"               } :
-                     {label: "Ready to start",    dot: "bg-status-offline"              };
+        chatEnding ? {label: text.ending,    dot: "bg-status-offline"           } :
+        recording  ? {label: text.listening, dot: "bg-status-live animate-pulse"} :
+        started    ? {label: text.paused,    dot: "bg-status-paused"            } :
+                     {label: text.ready,     dot: "bg-status-offline"           };
 
     const buttonBase = "flex min-h-11 items-center gap-2! rounded-full! px-6 py-2! text-lg font-semibold transition disabled:opacity-40";
     return (
@@ -47,7 +54,7 @@ export default function ChatControls({started, recording, chatEnding, adminRecor
                 {adminRecording ? (
                     <span className="flex items-center gap-1.5 text-sm font-medium text-status-error">
                         <span aria-hidden="true" className="h-2.5 w-2.5 animate-pulse rounded-full bg-status-error" />
-                        Recording
+                        {text.recording}
                     </span>
                 ) : null}
             </div>
@@ -56,15 +63,15 @@ export default function ChatControls({started, recording, chatEnding, adminRecor
             <div className="flex items-center gap-3!">
                 {recording ? (
                     <button className={`${buttonBase} border-2 border-chat-accent bg-chat-panel text-chat-accent hover:bg-chat-accentSoft`} onClick={onPause} disabled={chatEnding}>
-                        <BsPauseFill aria-hidden="true" /> Pause
+                        <BsPauseFill aria-hidden="true" /> {text.pause}
                     </button>
                 ) : (
                     <button className={`${buttonBase} bg-chat-accent text-white hover:brightness-110`} onClick={onStart} disabled={chatEnding}>
-                        <BsPlayFill aria-hidden="true" /> {started ? "Resume" : "Start"}
+                        <BsPlayFill aria-hidden="true" /> {started ? text.resume : text.start}
                     </button>
                 )}
                 <button className={`${buttonBase} border-2 border-chat-border text-chat-subtext hover:border-status-error hover:text-status-error`} onClick={onEnd} disabled={chatEnding || !started}>
-                    <BsStopFill aria-hidden="true" /> End chat
+                    <BsStopFill aria-hidden="true" /> {text.end}
                 </button>
             </div>
         </div>

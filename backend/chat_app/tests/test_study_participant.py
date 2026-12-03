@@ -6,9 +6,9 @@ A study session from the participant's side: what their page is sent, and moves.
 A study account's page asks what to show, and the participant completes a page
 of text, answers a questionnaire, and continues after a chat. These tests check
 what the page is sent (and never sent: a chat step's condition, and the files'
-notes for researchers), that it comes in the session's language, and what each
-of the participant's moves needs. How a chat step follows its attempts is in
-`test_study_chat_steps.py`.
+notes for researchers), that it comes in the session's language, which language
+the page's own words are in, and what each of the participant's moves needs.
+How a chat step follows its attempts is in `test_study_chat_steps.py`.
 
 """
 import json
@@ -56,7 +56,7 @@ class ParticipantPageTests(StudySessionTestCase):
     # Nothing is shown until a session has run on the account, and the answer is never cached
     def test_nothing_is_shown_until_a_session_starts(self) -> None:
         response = self.page.get(reverse("study_participant"))
-        self.assertEqual((response.status_code, response.data), (200, {"session": None}))
+        self.assertEqual((response.status_code, response.data), (200, {"session": None, "content_language": "en"}))
         self.assertEqual(response["Cache-Control"], "private, no-store")
 
     # The researcher, a regular participant, and a logged-out visitor have no study page
@@ -142,6 +142,25 @@ class ParticipantPageTests(StudySessionTestCase):
         self.post_answers(session["steps"][1]["id"], real_answers("sample_mid_session"))
         self.assertEqual(QuestionnaireResponse.objects.get().language, "de-DE")
 
+    # The page's own words follow the account until a session runs on it, and then that session
+    def test_the_pages_own_words_follow_the_account_then_the_session(self) -> None:
+        words = lambda: self.page.get(reverse("study_participant")).data["content_language"]
+
+        # No session yet: the account's language (English for one no chat runs in)
+        Profile.objects.filter(id=self.account.id).update(language="es-ES")
+        self.assertEqual(words(), "en")
+        Profile.objects.filter(id=self.account.id).update(language="el-GR")
+        self.assertEqual(words(), "el")
+
+        # A session keeps the language it started in, running and once it is over
+        Profile.objects.filter(id=self.account.id).update(language="de-DE")
+        session = self.start([PAGE, PAGE])
+        Profile.objects.filter(id=self.account.id).update(language="el-GR")
+        self.assertEqual(words(), "de")
+        self.assertEqual(self.post_complete(session["steps"][0]["id"]).data["content_language"], "de")
+        self.end(session)
+        self.assertEqual((self.shown()["status"], words()), ("ended_early", "de"))
+
     # A protocol that hides the progress marker sends none
     def test_progress_is_left_out_when_the_protocol_hides_it(self) -> None:
         self.assertEqual(self.post_start(make_protocol([PAGE], show_progress=False)).status_code, 201)
@@ -201,7 +220,7 @@ class ParticipantPageTests(StudySessionTestCase):
         other_page = APIClient()
         other_page.force_authenticate(user=other.account.user)
         self.assertEqual(other_page.post(reverse("study_participant_complete", kwargs={"step_id": page})).status_code, 400)
-        self.assertEqual(other_page.get(reverse("study_participant")).data, {"session": None})
+        self.assertEqual(other_page.get(reverse("study_participant")).data, {"session": None, "content_language": "en"})
         self.assertEqual(self.states(session), ["ready", "waiting"])
 
         # A session that is over takes none either

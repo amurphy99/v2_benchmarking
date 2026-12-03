@@ -17,9 +17,10 @@ import type { ReactElement } from "react";
 import type { IconType     } from "react-icons";
 
 // From this project
-import type { TaskCard   } from "@/hooks/live-chat/taskCardFrame";
-import type { TaskReveal } from "@/hooks/live-chat/taskRevealFrame";
-import type { ChatMode   } from "../chatModes";
+import type { TaskCard    } from "@/hooks/live-chat/taskCardFrame";
+import type { TaskReveal  } from "@/hooks/live-chat/taskRevealFrame";
+import type { ChatMode    } from "../chatModes";
+import      { useChatText } from "../chatText";
 
 // Components
 import        ElicitationThreadsPanel from "./ElicitationThreadsPanel";
@@ -36,26 +37,28 @@ export default function TaskPanel({mode, card, reveal}: {
     card   : TaskCard | null;     // The participant's latest task card (null until the first)
     reveal : TaskReveal | null;   // What the backend revealed as the chat ended (null until then; a planning reveal isn't shown here)
 }): ReactElement {
+    const text = useChatText();
+
     // A speech elicitation chat's threads
     if (reveal?.kind === "speech_elicitation") return <ElicitationThreadsPanel reveal={reveal} />;
 
     // The planning card (the page puts the avatar's, once revealed, across the page)
-    if (mode.panel === "card") return (card?.kind === "cooperative_planning") ? <PlanningCardPanel card={card} /> : <TaskWaiting what="card" icon={mode.icon} />;
+    if (mode.panel === "card") return (card?.kind === "cooperative_planning") ? <PlanningCardPanel card={card} /> : <TaskWaiting icon={mode.icon} words={text.cardComing} />;
 
     // The Map Task map, with the avatar's drawn in once revealed
-    if (card?.kind !== "map_task") return <TaskWaiting what="map" icon={mode.icon} />;
+    if (card?.kind !== "map_task") return <TaskWaiting icon={mode.icon} words={text.mapComing} />;
     return <MapTaskMapPanel map={card} reveal={(reveal?.kind === "map_task") ? reveal : null} />;
 }
 
 
 // Where the participant's task materials go until the backend sends them (they come once the chat starts)
-function TaskWaiting({what, icon: Icon}: {what: string; icon: IconType}): ReactElement {
+function TaskWaiting({words, icon: Icon}: {words: string; icon: IconType}): ReactElement {
     return (
         <div className="flex h-full min-h-64 flex-col items-center justify-center gap-4! rounded-3xl border-2 border-dashed border-chat-border bg-chat-panel/50 p-8 text-center">
             <span className="flex h-16 w-16 items-center justify-center rounded-full bg-chat-accentSoft text-3xl text-chat-accent">
                 <Icon aria-hidden="true" />
             </span>
-            <div className="max-w-xs text-lg text-balance text-chat-subtext">Your {what} appears here when the chat starts.</div>
+            <div className="max-w-xs text-lg text-balance text-chat-subtext">{words}</div>
         </div>
     );
 }

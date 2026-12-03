@@ -214,7 +214,10 @@ the row a chat is built with (`ChatHarness.language`, and `ChatConsumer.language
   connects).
 
 What stays in English for every chat: the prompts, the admin pages, the site's own pages, and
-what the post-chat analysis writes. The analysis is given the language the chat ran in
+what the post-chat analysis writes. The chat page's own words (its controls, caption, and panel
+headings) are among them. The one page that isn't English is a study account's: it shows the
+same stage with those words in its session's language (`services/study/README.md`, "The
+participant's page"). The analysis is given the language the chat ran in
 (`ChatService.get_session_language`: its run's), and for German or Greek each of its calls is
 told so. It still writes its summary, topics, and reasons in English, and quotes the user's
 words as they were said (`services/llm/non_chat/post_chat_analysis.py`).
@@ -226,7 +229,7 @@ content is kept per *content language* (`ChatLanguage.content`: `en`, `de`, or `
 |---|---|
 | A line the avatar says from code (a fallback line, the intro's lines, the read-back, a listening sound) | A dict beside the code that says it, keyed by content language (`MSG_SAY_AGAIN["de"]`) |
 | A word list code reads the user's speech with (listening words, the Map Task's question, movement, and direction words) | The same, as patterns or phrases per content language |
-| The planning card's own words ("Your card") | `PLANNING_CARD_LABELS` in `cooperative_planning/plan_state.py`, sent with the card (`task_card`), so the chat page holds no translations of its own |
+| The planning card's own words ("Your card") | `PLANNING_CARD_LABELS` in `cooperative_planning/plan_state.py`, sent with the card (`task_card`), so the whole card is in the chat's language on any page that shows it |
 | A planning scenario | A whole translated copy, `cooperative_planning/scenarios/<de\|el>/<variant>.json` |
 | A map | Its landmarks' names only, `map_task/maps/<de\|el>/<variant>.json` (the Map Task README has the format) |
 | A speech elicitation topic | Its opening per content language in `topics.py` (the angles stay English: only the prompt reads them) |
@@ -246,6 +249,9 @@ is checked with `languages.asks_question`, since Greek writes its question mark 
 **Adding a language to a chat type.** Add its row to `CHAT_LANGUAGES` if it is new, give every
 dict and file above an entry for its content language, and add its tag to the chat type's
 `LANGUAGES`. `tests/test_chat_languages.py` fails for any table or file that is missing one.
+A new content language also needs words on a study account's page, which no test checks:
+its code in the frontend's `ContentLanguage`, and a table in each of the page's three text
+files (`services/study/README.md`, "The participant's page").
 
 NOTE: The German and Greek translations were written alongside the code, not by a native
       speaker, except the participant's cards of three planning scenarios (`dinner_party`,
