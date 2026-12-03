@@ -9,7 +9,8 @@ as well. An interim with new speech cancels an automatic reply before the harnes
 hears it, unless the harness is weighing the user's speech against the reply they
 are hearing: it then decides what stops that reply. Staging a final for the next
 reply stays with `ChatHandler`, which the caller schedules right after
-`handle_final`.
+`handle_final`. New words in an interim, and every final, also count as the chat
+being used, so it doesn't go idle (`idle.py`).
 
 """
 from __future__ import annotations
@@ -31,12 +32,16 @@ if TYPE_CHECKING:
 def handle_interim(consumer: ChatConsumer, speech: InterimSpeech) -> None:
     if consumer._close_scheduled: return
 
+    # New words mean the chat is in use
+    if speech.new_speech: consumer.idle.note_activity()
+
     # A harness weighing this speech against the reply being heard decides what stops that reply
     if speech.new_speech and ChatHandler.note_stt_progress(consumer, cancel=(not consumer.harness.weighs_speech())):
         logger.info(f"{STT_MAIN} Interim speech progress: cancelling pending response. {RESET}")
     consumer.harness.on_interim(speech)
 
-# Let the harness hear a finished utterance, in order with the interims around it
+# Note the chat is in use, and let the harness hear a finished utterance, in order with the interims around it
 def handle_final(consumer: ChatConsumer, utterance: FinalUtterance) -> None:
     if consumer._close_scheduled: return
+    consumer.idle.note_activity()
     consumer.harness.on_final(utterance)

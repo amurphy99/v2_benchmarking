@@ -8,8 +8,8 @@ chat type, condition, variant, and every feature switch. These tests connect
 real chat sockets (with the recognizer, the recording, the sounds, and the
 opening turn replaced) to check what such a chat records, that anything else a
 study account or a `study_step` asks for closes with `4005`, that each way a
-chat ends records its reason, and that a study session's own moves end a chat
-going on in the step.
+chat ends records its reason (going idle among them), and that a study
+session's own moves end a chat going on in the step.
 
 """
 from unittest.mock import AsyncMock, Mock, patch
@@ -41,6 +41,11 @@ CONSUMER_LOGGER = "chat_app.websocket.consumers.consumers"
 
 # Long enough for a socket to connect, answer, or close before a test gives up
 SOCKET_TIMEOUT_SEC = 5
+
+# The idle timer's module, where it looks up its limits, and limits short enough for a test
+IDLE_MODULE         = "chat_app.websocket.consumers.processing.idle"
+IDLE_TEST_PAUSE_SEC = 0.3  # Unused this long, a listening chat pauses
+IDLE_TEST_END_SEC   = 0.8  # Unused this long, the chat ends
 
 
 # ================================================================================
@@ -285,6 +290,16 @@ class StudyChatEndTests(StudyChatTestCase):
             self.assertEqual("task_reveal" in frames, show_reveal)
             await socket.disconnect(timeout=SOCKET_TIMEOUT_SEC)
             await db_s2a(StudyService.end)(await db_s2a(StudySession.objects.get)(status="active"))
+
+    # A chat nobody uses pauses, then ends as `idle`, with no reveal even where its step shows one
+    async def test_a_chat_nobody_uses_pauses_then_ends_as_idle(self) -> None:
+        step_id, = await db_s2a(self.start_session)([chat_step(show_reveal=True)])
+        with patch(f"{IDLE_MODULE}.CHAT_IDLE_PAUSE_SEC", IDLE_TEST_PAUSE_SEC), patch(f"{IDLE_MODULE}.CHAT_IDLE_END_SEC", IDLE_TEST_END_SEC):
+            socket       = await self.open_step(step_id)
+            frames, code = await self.until_closed(socket)
+
+        self.assertEqual((frames, code), (["stream_status", "chat_ended"], 1000))
+        self.assertEqual(await self.end_reason_after(socket), "idle")
 
     # Skipping a step, restarting it, and ending its session each end the chat going on in it
     async def test_a_session_move_ends_the_chat_going_on_in_its_step(self) -> None:

@@ -26,7 +26,8 @@ NOTE: You don't need to send a timestamp with the message -- all timestamps are
       fill the assistant ChatMessage's normal `start_ts` and `end_ts` fields.
 
 Each accepted event is also passed to the chat type's harness, whose cues can time
-the user's silence from the end of the reply. A reply's "started" event also adds
+the user's silence from the end of the reply, and counts as the chat being used,
+so it doesn't go idle (`idle.py`). A reply's "started" event also adds
 the delay the user heard to its timing (`services/reply_timing.py`). Both the
 message's timestamp and that delay use the moment the event arrived, so a save that
 waits for the database never makes them late.
@@ -80,11 +81,13 @@ async def handle_playback_event(consumer: ChatConsumer, data: dict[str, object])
         return
 
     # 4) A reply dropped partway is trimmed to the words heard, from its audio position
+    #    (a valid report means the chat is in use, as the reply's audio was)
     if state == "cut_off":
         heard_ms, paused_ms = payload.get("heard_ms"), payload.get("paused_ms")
         if not (_is_report_ms(heard_ms) and _is_report_ms(paused_ms)):
             logger.warning(f"{CC_MAIN} Ignoring a cut-off report without a valid audio position.{RESET}")
             return
+        consumer.idle.note_activity()
         await record_cut_off(consumer, response_id, heard_ms, paused_ms, received_at)
         return
 
@@ -98,7 +101,8 @@ async def handle_playback_event(consumer: ChatConsumer, data: dict[str, object])
         logger.warning(f"{CC_MAIN} Ignoring playback event for an unrelated assistant response.{RESET}")
         return
 
-    # 7) Let the chat type's harness hear that the reply's audio started or finished
+    # 7) Note the chat is in use, and let the chat type's harness hear that the reply's audio started or finished
+    consumer.idle.note_activity()
     consumer.harness.on_playback(response_id, state)
 
     # 8) Audio that started completes the reply's timing (saved and sent off the receive loop),

@@ -5,13 +5,19 @@ How a chat's end is recorded, and which chats without speech are kept.
 
 A chat records how it ended. A normal end saves its reason as it happens, ahead
 of the teardown that closes the session, and closing the session never replaces
-a reason already there. A chat in which the participant never spoke is deleted
-as it closes, unless it is an attempt at a study step: a step's record counts
-every attempt.
+a reason already there. A chat whose connection was gone before anything closed
+it ends when it was last used. A chat in which the participant never spoke is
+deleted as it closes, unless it is an attempt at a study step: a step's record
+counts every attempt.
 
 """
-from django.contrib.auth import get_user_model
-from django.test         import TestCase
+from datetime import datetime, timedelta
+from io       import StringIO
+
+from django.contrib.auth    import get_user_model
+from django.core.management import call_command
+from django.test            import TestCase
+from django.utils           import timezone
 
 # From this project
 from chat_app.models                    import Account, ChatMessage, ChatSession, Profile, UserSettings
@@ -63,6 +69,55 @@ class EndReasonTests(TestCase):
         ChatService.record_end_reason(self.chat.id, "listener")
         ChatService.close_any_active_session(self.user)
         self.assertEqual((self.saved().is_active, self.saved().end_reason), (False, "listener"))
+
+
+# ================================================================================
+# Chats Closed After Their Connection Was Gone
+# ================================================================================
+class LateCloseTests(TestCase):
+    """
+    A chat its connection never closed (the backend stopped first) is closed later:
+    at startup, or as its account starts another chat. Either way it ends when it
+    was last used, not hours later when it is found.
+    """
+    # A participant whose chat went quiet three hours ago
+    def setUp(self) -> None:
+        self.user    = get_user_model().objects.create_user(username="late_close_owner")
+        profile      = Profile.objects.create(account=Account.objects.create(user=self.user, role="patient"))
+        self.chat    = ChatSession.objects.create(profile=profile, source="webapp", is_active=True)
+        self.started = timezone.now() - timedelta(hours=3)
+        UserSettings.objects.create(profile=profile)
+
+    # A moment this many seconds into the chat
+    def at(self, seconds: float) -> datetime:
+        return self.started + timedelta(seconds=seconds)
+
+    # Its exchange: the user's words end before their message is saved, and the reply's audio ends last
+    def add_exchange(self) -> None:
+        for role, saved_sec, ended_sec in (("user", 60, 58), ("assistant", 62, 75), ("assistant", 70, None)):
+            message = ChatMessage.objects.create(session=self.chat, role=role, content="Hello.", end_ts=(None if ended_sec is None else self.at(ended_sec)))
+            ChatMessage.objects.filter(id=message.id).update(ts=self.at(saved_sec))
+
+    # The chat as it is saved now
+    def saved(self) -> ChatSession:
+        return ChatSession.objects.get(id=self.chat.id)
+
+    # Its account's next chat closes it as of the reply's audio ending
+    def test_the_next_chat_closes_it_as_of_its_last_use(self) -> None:
+        self.add_exchange()
+        ChatService.close_any_active_session(self.user)
+        self.assertEqual((self.saved().is_active, self.saved().end_ts, self.saved().end_reason), (False, self.at(75), "disconnected"))
+
+    # Startup closes it the same way, and leaves its reason empty (it never ended on record)
+    def test_startup_closes_it_as_of_its_last_use(self) -> None:
+        self.add_exchange()
+        call_command("close_stale_sessions", stdout=StringIO())
+        self.assertEqual((self.saved().is_active, self.saved().end_ts, self.saved().end_reason), (False, self.at(75), ""))
+
+    # A chat with no messages ends at its start
+    def test_a_chat_with_no_messages_ends_at_its_start(self) -> None:
+        call_command("close_stale_sessions", stdout=StringIO())
+        self.assertEqual(self.saved().end_ts, self.chat.date)
 
 
 # ================================================================================

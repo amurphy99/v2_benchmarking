@@ -9,12 +9,14 @@ TODO: Add a field to the ChatMessage model for the "source." This field should
 
 """
 from __future__ import annotations
+from datetime   import datetime
 from typing     import TYPE_CHECKING
 
 from django.conf                    import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db                      import models
-from django.db.models               import Avg, Min, Q, UniqueConstraint
+from django.db.models               import Avg, Max, Min, Q, UniqueConstraint
+from django.db.models.functions     import Coalesce, Greatest
 from django.utils                   import timezone
 
 # From this project
@@ -62,6 +64,7 @@ class ChatSession(models.Model):
         ("client",       "Client"      ),  # The client's `end_chat`
         ("task",         "Task"        ),  # A reply that ends the chat: a finished task, or a goodbye the user confirmed
         ("listener",     "Listener"    ),  # Whoever monitors it: an admin listener's `end_chat`, or a study session control
+        ("idle",         "Idle"        ),  # Nobody used it for `CHAT_IDLE_END_SEC` (`websocket/consumers/processing/idle.py`)
         ("disconnected", "Disconnected"),  # Anything else: a closed tab, a lost or replaced connection
     ]
 
@@ -142,7 +145,17 @@ class ChatSession(models.Model):
 
         end = self.end_ts or timezone.now()
         return (end - start).total_seconds()
-    
+
+    # When the chat was last used: the latest moment its messages record (its start, with none)
+    @property
+    def last_used_at(self) -> datetime:
+        """
+        Each message's later moment counts: a user message's words end before it is
+        saved, and an assistant message's audio ends after it.
+        """
+        latest = self.messages.aggregate(at=Max(Greatest("ts", Coalesce("end_ts", "ts"))))["at"]
+        return self.date if (latest is None) else latest
+
     @property
     def average_scores(self) -> dict[str, float]:
         """ Returns {'prosody': 0.71, 'pragmatic': 0.42, ...} (missing biomarkers are omitted) """

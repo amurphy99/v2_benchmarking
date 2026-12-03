@@ -328,7 +328,7 @@ class CutOffReportTests(unittest.IsolatedAsyncioTestCase):
     # Report one cut-off through the playback handler, returning the recorder it would have reached
     async def report(self, fields: dict[str, object]) -> AsyncMock:
         with patch(f"{PLAYBACK}.record_cut_off", new=AsyncMock()) as record:
-            await handle_playback_event(SimpleNamespace(session_id=SESSION_ID), {"type": "tts_playback", "data": {"responseId": REPLY_ID, "state": "cut_off", **fields}})
+            await handle_playback_event(SimpleNamespace(session_id=SESSION_ID, idle=Mock()), {"type": "tts_playback", "data": {"responseId": REPLY_ID, "state": "cut_off", **fields}})
         return record
 
     # A report with its audio position is recorded as it arrived

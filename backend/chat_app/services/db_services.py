@@ -350,13 +350,13 @@ class ChatService:
         profile = get_profile(user)
         sessions = list(ChatSession.objects.select_for_update().filter(profile=profile, is_active=True))
         closed   = []
-        end_ts   = timezone.now()
 
         # Release the one-active-session constraint before scheduling slow analysis
-        # (a chat still open when its account starts another never ended normally)
+        # (a chat still open when its account starts another never ended normally, and its
+        # connection may be long gone, so it ends when it was last used rather than now)
         for session in sessions:
             session.is_active  = False
-            session.end_ts     = session.end_ts or end_ts
+            session.end_ts     = session.end_ts or session.last_used_at
             session.end_reason = session.end_reason or "disconnected"
             session.save(update_fields=["is_active", "end_ts", "end_reason"])
             closed.append({"id": session.id, "source": session.source})

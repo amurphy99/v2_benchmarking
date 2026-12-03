@@ -15,7 +15,7 @@ from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.db                import database_sync_to_async as db_s2a
 
 # From this project
-from ...models                             import ChatRun
+from ...models                             import ChatRun, ChatSession
 from ...services                           import logging_utils as lu
 from ...services.db_services               import ChatService
 from ...services.study.sessions            import StudyRefused, StudyService
@@ -33,6 +33,7 @@ from .utils   .logging      import ChatConsumerLogging as log
 from .utils   .groups       import claim_primary_connection, join_chat_consumer_groups, leave_all_groups, PRIMARY_REPLACED_CLOSE_CODE
 from .handlers.ch_events    import handle_ws_command, forward_payload_to_client
 from .handlers.ws_events    import handle_receive_json
+from .processing.idle       import IdleTimer
 
 # Close code for a refused chat selection, starting setup, or study step (`CLIENT_PROTOCOL.md` §1)
 CHAT_TYPE_REJECTED_CLOSE_CODE = 4005
@@ -64,8 +65,9 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self.context_buffer   = []
         self.stt_provider     = None
         self.primary_group    = None
-        self.end_reason       = None  # How the chat ended normally (None until it does; `disconnect` saves it)
-        self.study_step_id    = None  # The study session step the chat runs as (None outside a session)
+        self.end_reason       = None             # How the backend ended the chat (None until it does; `disconnect` saves it)
+        self.study_step_id    = None             # The study session step the chat runs as (None outside a session)
+        self.idle             = IdleTimer(self)  # Pauses, then ends, a chat nobody uses (started once the chat is set up)
 
         # --------------------------------------------------------------------------------
         # 1) Authenticate before accepting connection
@@ -212,6 +214,9 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         if snapshot is not None: await db_s2a(ChatService.save_task_snapshot)(self.session_id, snapshot)
         await self.harness.start()
 
+        # A quiet web app chat pauses and ends on its own (`processing/idle.py`; a robot's chat never does)
+        if self.use_backend_STT: self.idle.start()
+
         # Log the successful connection
         log.log_connect_done(self.user, self.session.id,
                              config={"chat_type": self.harness.NAME, "condition": self.harness.condition, "variant": self.harness.variant,
@@ -229,8 +234,9 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         if getattr(self, "_close_scheduled", False): return
         self._close_scheduled = True
 
-        # Shut down the STT provider
+        # Shut down the STT provider, and the idle timer so it can't pause or end a chat that is closing
         if getattr(self, "stt_provider", None): self.stt_provider.shutdown()
+        if getattr(self, "idle",         None): self.idle.stop()
 
         # Stop the harness's cues so none of their timers starts a turn during teardown
         harness = getattr(self, "harness", None)
@@ -393,18 +399,22 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
     def cut_off_reply(self, response_id: int) -> None:
         ChatHandler.cut_off_reply(self, response_id)
 
-    # End the chat normally: save why, send the task's reveal (and `chat_ended` to announce it), close
+    # End the chat: save why, send the task's reveal after a normal end (and `chat_ended` to announce it), close
     async def end_chat(self, *, announce: bool, reason: str) -> None:
         """
-        Every normal end comes here, with its reason (`ChatSession.END_REASON_CHOICES`):
-        the client's own `end_chat`, a reply that ends the chat, and whoever monitors the
-        chat ending it (a listener's `end_chat` command, or a study session control). The
-        first one wins: a chat already ending isn't ended again.
+        Every end the backend decides comes here, with its reason
+        (`ChatSession.END_REASON_CHOICES`). The normal ones are the client's own
+        `end_chat`, a reply that ends the chat, and whoever monitors the chat ending it
+        (a listener's `end_chat` command, or a study session control). A chat nobody used
+        ends here too (`processing/idle.py`). The first one wins: a chat already ending
+        isn't ended again.
 
         It starts the teardown, so each step logs its own failure and the socket still
         closes (`disconnect` runs from there, and saves the reason if this couldn't). The
         reason is saved first, since the teardown can take seconds and whoever asks whether
-        the chat is over reads it. A study step can keep the task's reveal from the client.
+        the chat is over reads it. Only a normal end sends the task's reveal (a chat that
+        went idle never finished its task, and its study step offers another try), and a
+        study step can keep the reveal from the client as well.
         """
         if self.end_reason is not None: return
         self.end_reason = reason
@@ -413,7 +423,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         except Exception: logger.exception(f"{lu.CC_MAIN} Failed to save how the chat ended; closing anyway.{lu.RESET}")
 
         try:
-            view = self.harness.reveal_view() if self.show_reveal else None
+            view = self.harness.reveal_view() if (self.show_reveal and (reason in ChatSession.NORMAL_END_REASONS)) else None
             if view is not None: await self.send_json({"type": "task_reveal", "data": view})
             if announce:         await self.send_json({"type": "chat_ended"})
         except Exception: logger.exception(f"{lu.CC_MAIN} Failed to send the chat's last frames; closing anyway.{lu.RESET}")

@@ -96,6 +96,7 @@ def make_consumer(gate: asyncio.Event | None = None) -> SimpleNamespace:
         run_biomarkers            = True,
         debug_mode                = False,
         language                  = ENGLISH,
+        idle                      = Mock(),
         send                      = AsyncMock(),
         send_json                 = AsyncMock(),
         _broadcast_monitor        = AsyncMock(),
@@ -390,7 +391,8 @@ class ChatEndTests(PipelineTestCase):
     """
     Every normal end saves its reason, then sends the harness's reveal (when it has
     one) just before the socket closes: the client's `end_chat`, and a reply that
-    ends the chat, which adds `chat_ended`.
+    ends the chat, which adds `chat_ended`. A chat nobody used saves its reason and
+    closes with no reveal.
     """
     # Replace the database write that saves how a chat ended
     def setUp(self) -> None:
@@ -434,6 +436,14 @@ class ChatEndTests(PipelineTestCase):
         consumer = self.ending_consumer(reveal, show_reveal=False)
         await ChatConsumer.end_chat(consumer, announce=True, reason="listener")
         self.assertEqual(consumer.events, [("saved", 7, "listener"), {"type": "chat_ended"}, ("close", 1000)])
+        reveal.assert_not_called()
+
+    # A chat that went idle never finished its task, so it ends with no reveal (its view isn't even built)
+    async def test_an_idle_chat_ends_without_its_reveal(self) -> None:
+        reveal   = Mock(return_value={"kind": "scripted", "shown": True})
+        consumer = self.ending_consumer(reveal)
+        await ChatConsumer.end_chat(consumer, announce=True, reason="idle")
+        self.assertEqual(consumer.events, [("saved", 7, "idle"), {"type": "chat_ended"}, ("close", 1000)])
         reveal.assert_not_called()
 
     # A chat already ending isn't ended again, and keeps its first reason

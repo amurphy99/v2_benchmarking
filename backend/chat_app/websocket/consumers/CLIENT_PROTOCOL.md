@@ -99,7 +99,8 @@ The `source` string is the single switch that decides how the backend treats you
 What each setting means for you:
 
 - **`use_backend_STT`** -- when true the backend echoes finalized user speech back to you as
-  a `user_utt` message so the UI can display it. Buddy will **not** receive `user_utt`.
+  a `user_utt` message so the UI can display it. Buddy will **not** receive `user_utt`. A
+  chat with it on also pauses, then ends, on its own once nobody uses it (section 3.10).
 - **`use_backend_TTS`** -- when true the backend synthesizes speech and streams `audio_chunk`
   messages. Buddy will **not** receive `audio_chunk`; it must speak the text from
   `llm_response` with its own on-board TTS.
@@ -241,7 +242,7 @@ The connection is refused with `4005` when:
 
 | Code | Meaning |
 |---|---|
-| `1000` | Normal close (you sent `end_chat`, the chat ended by intent, or whoever monitors it ended it: section 3.7) |
+| `1000` | Normal close (you sent `end_chat`, the chat ended by intent, whoever monitors it ended it, or nobody used it: sections 3.7 and 3.10) |
 | `4001` | Not authenticated -- token missing, expired, or invalid |
 | `4002` | Unrecognized `source` query parameter |
 | `4004` | This primary connection was replaced by a newer connection for the same user |
@@ -340,7 +341,7 @@ accepted from a primary client (the robot), not just from the admin page.
 | `repeat_last` | *(none)* | Re-speaks the last assistant response. Rejected with `ok: false` if there is no prior response. |
 | `send_custom` | `{"message": "text to say"}` | Speaks supplied text as the assistant. Rejected if `message` is missing/blank. |
 | `reply_now` | *(none)* | Forces a response from everything heard up to the request, including the last words before it. Later speech does not cancel it. Buddy does not need this (auto-reply is on). Clients in `manual` mode use it for every turn; see section 4.1. |
-| `set_listening` | `{"state": "active"\|"paused"}` | Starts or stops the backend STT stream. Only meaningful for audio clients. While paused, nothing is answered on its own: the last words recognized from audio sent before the pause are kept, and in `automatic` mode they are answered as soon as listening resumes (newer speech joins them, as usual). |
+| `set_listening` | `{"state": "active"\|"paused"}` | Starts or stops the backend STT stream. Only meaningful for audio clients. While paused, nothing is answered on its own: the last words recognized from audio sent before the pause are kept, and in `automatic` mode they are answered as soon as listening resumes (newer speech joins them, as usual). The backend also pauses a web app chat nobody has used for a while (section 3.10). |
 | `set_response_mode` | `{"mode": "automatic"\|"manual"}` | Turns automatic replies on or off. |
 | `pause_and_listen` | *(none)* | Shortcut: enters manual mode **and** cancels any response in progress. |
 | `resume_and_respond` | *(none)* | Shortcut: restores automatic mode **and** immediately replies. |
@@ -638,7 +639,8 @@ admin client.
 
 `stream_status` only concerns backend STT, so it is informational for Buddy. It does fire
 when the user says something like "let's take a break", which trips the pause intent -- so
-it is a reasonable cue for an idle/sleeping animation.
+it is a reasonable cue for an idle/sleeping animation. It also fires when the backend pauses
+a web app chat nobody has used for 2 minutes (section 3.10).
 
 ```json
 {"type": "recording_status", "data": {"enabled": true}}
@@ -735,6 +737,10 @@ The same frame is sent, with no goodbye line before it, when whoever monitors th
 it: an admin listener's `end_chat` command (section 2.3), or a study session's researcher
 skipping or restarting the step the chat runs as, or ending that session. A task chat type's
 `task_reveal` still comes first, and the socket then closes with code `1000`.
+
+It is sent as well when a web app chat ends because nobody used it for 5 minutes (section
+3.10). Nothing comes before it, not even a task chat type's `task_reveal`, since the task
+was never finished, and the socket then closes with code `1000`.
 
 A robot should let the goodbye finish speaking before tearing down its UI, and should not
 treat the subsequent close as an error.
@@ -863,6 +869,27 @@ their state back in their acks.
 ```json
 {"type": "control_state", "data": {"listening": "active", "response_mode": "automatic", "recording_enabled": false, "features": {"backchannels": false, "turn_end": true, "misheard": true, "overlap": true}}}
 ```
+
+### 3.10 Quiet chats (web app only)
+
+A chat with `use_backend_STT` on (the web app's) pauses, then ends, on its own once nobody
+uses it, so a forgotten tab neither streams silence to speech recognition nor stays open for
+hours. Each of these counts as using it, and starts both clocks over:
+
+- new words from the user: a final, or an interim that adds to the words so far;
+- a `tts_playback` report: the avatar's voice started, finished, or was cut off;
+- any command except `get_control_state`, from the client or an admin listener.
+
+Audio frames, pings, and `avatar_feedback` don't count.
+
+| Unused for | What happens |
+|---|---|
+| 2 minutes, while listening | Listening pauses, as with `set_listening` `{"state": "paused"}`: the client and the listeners get `stream_status` `"paused"`, and the web app stops its microphone. `set_listening` `{"state": "active"}` resumes it, as after any pause |
+| 5 minutes, paused or not | The chat ends: `chat_ended` with no `task_reveal` before it, then the close with code `1000`. The session records the end as `idle`, which isn't a normal end: a study step's chat that ended this way offers the participant another try |
+
+Robot clients have neither limit, including QT, whose audio the backend also recognizes.
+The limits are `CHAT_IDLE_PAUSE_SEC` and `CHAT_IDLE_END_SEC` in
+`consumers/processing/idle.py`.
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Minimal client                                                                   -->
@@ -1062,6 +1089,7 @@ Things most likely to trip up a new client:
 | `reply_now` coordination and wait times | `websocket/services/chatHelpers.py` |
 | `reply_now` recognition flush | `websocket/services/speech/stt/speechProvider.py` |
 | `stream_status` | `consumers/processing/stream.py` |
+| Pausing and ending a quiet chat, and what counts as using it | `consumers/processing/idle.py`; the hooks that note use are in `speech.py`, `playback.py`, and `commands.py` beside it |
 | `tts_playback` validation | `consumers/processing/playback.py` |
 | `audio_data` validation | `consumers/processing/audio.py` |
 | `audio_chunk` | `websocket/services/speech/tts/tts_streaming.py` |

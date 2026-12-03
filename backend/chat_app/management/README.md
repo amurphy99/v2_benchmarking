@@ -43,7 +43,7 @@ These are create-if-missing settings, not replacement switches. They are safe to
 | Random UI fixture owners | Missing user/account/profile, complete random-chat set when absent, and individually missing reminders/RAG rows | Existing sessions and later edits to reminders/RAG instructions |
 | Analyzed fixture owner | Missing user/account/profile and complete analyzed-chat set when absent | Real `source="webapp"` chats and existing `source="analyzed"` fixtures |
 
-The only automatic startup state transition outside this table is `close_stale_sessions`: it marks `is_active=True` sessions from the previous backend process inactive because their WebSockets no longer exist. It does not delete those sessions or their messages/audio.
+The only automatic startup state transition outside this table is `close_stale_sessions`: it marks `is_active=True` sessions from the previous backend process inactive because their WebSockets no longer exist. Each one ends when it was last used (`ChatSession.last_used_at`: its latest message, or its start with none), not at startup, which can come hours later. It does not delete those sessions or their messages/audio.
 
 To deliberately rebuild everything while the database is still disposable, use the separately reviewed database-reset workflow. Do not add deletion back to `seed_demo`; a fixture flag is intentionally incapable of deleting production data.
 
@@ -81,7 +81,7 @@ backend/chat_app/management/
 
 | File | Responsibility |
 |------|----------------|
-| `commands/close_stale_sessions.py` | Startup recovery command. Marks sessions from the previous backend process inactive without mixing that behavior into data seeding. |
+| `commands/close_stale_sessions.py` | Startup recovery command. Marks sessions from the previous backend process inactive, each ending when it was last used, without mixing that behavior into data seeding. |
 | `commands/seed_demo.py` | Non-destructive Django management command. Ensures persistent environment accounts, fixture owners, and any enabled create-if-missing datasets. |
 | `seed_data/transcript.py` | Reads a folder under `test_transcripts/`, creates one `ChatSession` with messages/words/biomarkers, and persists its WAV through the configured local or GCS recording store. |
 | `seed_data/analyzed.py` | Reads `examples.json`, creates one `ChatSession` per entry with messages, dummy biomarker scores, and runs `post_chat_analysis()` to fill summary / sentiment / risk fields. |
@@ -278,7 +278,7 @@ Any other authenticated user requesting `/media/recordings/<file>.wav?token=...`
 
 When the backend container starts, the management commands execute the following steps in order:
 
-1. **`close_stale_sessions`** — marks any `is_active=True` sessions left by the earlier backend process inactive. A restarted process cannot retain the WebSockets that owned them.
+1. **`close_stale_sessions`** — marks any `is_active=True` sessions left by the earlier backend process inactive. A restarted process cannot retain the WebSockets that owned them. Each ends when it was last used, not at the restart.
 
 2. **Reference images** — `seed_demo` uses `update_or_create()` for only the known fixture topics. Unrelated `AlbumImage` rows are untouched.
 

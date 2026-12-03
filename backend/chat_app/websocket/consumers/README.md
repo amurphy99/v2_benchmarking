@@ -64,6 +64,9 @@ session through Channels groups and can relay canonical commands to the primary.
  │   │   Validates and logs what a capable avatar's client reports about each plan.
 +│   ├── commands.py
  │   │   Defines canonical commands, applies their behavior, and builds ack bodies.
++│   ├── idle.py
+ │   │   Pauses a web app chat nobody uses, then ends it, from the signs of use that
+ │   │   `speech.py`, `playback.py`, and `commands.py` note.
 +│   ├── speech.py
  │   │   Hands each interim and final result to reply cancellation and the chat type's harness
  │   │   (a harness weighing speech over its reply decides for itself what stops that reply).
@@ -126,6 +129,11 @@ Related code outside this directory:
    rolling biomarker buffer, and read the profile's `save_audio_by_default` and
    `run_biomarkers` settings (biomarkers also need a language their models can score).
 9. Claim the user's primary connection, then start the harness (`harness.start()`).
+10. Start the idle timer for a web app chat (`processing/idle.py`). Once nobody has used the
+    chat for 2 minutes, listening pauses as the Pause button pauses it; after 5 minutes,
+    paused or not, the chat ends with the `idle` reason (`CLIENT_PROTOCOL.md` §3.10). New
+    words from the user, a `tts_playback` report, and any command but `get_control_state`
+    each count as using it.
 
 The consumer instance is the owner of per-connection mutable state. Processing modules
 operate on that state but do not create a parallel session object.
@@ -478,7 +486,7 @@ whole callback task remains background work relative to response delivery.
 
 `ChatConsumer.disconnect()` performs shutdown in dependency order:
 
-1. Mark the connection as closing and shut down the STT provider.
+1. Mark the connection as closing, shut down the STT provider, and stop the idle timer.
 2. Stop the harness, so none of its cues' timers starts a turn during teardown.
 3. Broadcast the ended stream state.
 4. Cancel and await connection-owned response coordinator tasks.
@@ -493,14 +501,15 @@ whole callback task remains background work relative to response delivery.
 `ChatListenerConsumer.disconnect()` only leaves its groups. A listener never owns or
 closes the underlying chat session.
 
-**How a chat ended** is saved on its session (`ChatSession.end_reason`). Every normal end
-goes through `ChatConsumer.end_chat(announce=..., reason=...)`:
+**How a chat ended** is saved on its session (`ChatSession.end_reason`). Every end the
+backend decides goes through `ChatConsumer.end_chat(announce=..., reason=...)`:
 
 | Reason | The chat ended because |
 |---|---|
 | `client` | Its client sent `end_chat` (the message, or the command) |
 | `task` | A reply ended it (`ResponseOutcome.close_after`): a finished task, or a goodbye the user confirmed |
 | `listener` | Whoever monitors it ended it: a listener's `end_chat` command, or a study session move (`ws.end_chat`) |
+| `idle` | Nobody used it for 5 minutes (`processing/idle.py`). It isn't a normal end: no `task_reveal` goes out, and a study step offers another try |
 | `disconnected` | Anything else. `disconnect` saves this when `end_chat` never ran: a closed tab, a lost connection, or a connection replaced by a newer one |
 
 `end_chat` saves the reason before it sends its last frames, because the teardown above can
@@ -508,7 +517,8 @@ take seconds (storing a recording) and a study step's Continue reads the reason,
 `is_active`. So a reason can be on record while its session is still active. The first end
 wins: a chat already ending isn't ended again. A session left active across a backend
 restart is closed at startup with no reason (`""`), as are chats from before reasons were
-saved.
+saved. That close, and the one for a chat still open when its account starts another, end
+it when it was last used (`ChatSession.last_used_at`), not when the close happens.
 
 
 <!-- -------------------------------------------------------------------------------- -->

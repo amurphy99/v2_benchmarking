@@ -33,6 +33,7 @@ export const CHAT_END_LABELS: Record<ChatEndReason, string> = {
     client       : "The participant ended it",
     task         : "The task ended itself",
     listener     : "A researcher ended it",
+    idle         : "It went quiet and ended on its own",
     disconnected : "The connection dropped",
     ""           : "Closed with no end on record",
 };

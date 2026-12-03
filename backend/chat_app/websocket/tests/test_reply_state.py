@@ -313,6 +313,7 @@ class PausedListeningTests(unittest.IsolatedAsyncioTestCase):
             use_backend_TTS           = False,
             replies                   = [],
             harness                   = NO_FEATURES,
+            idle                      = Mock(),
             stt_provider              = SimpleNamespace(start=Mock(), stop=Mock()),
             audio_recorder            = SimpleNamespace(resume=Mock(), pause=Mock()),
             send                      = AsyncMock(),
@@ -466,6 +467,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
             audio_recorder           = SimpleNamespace(resume=Mock(), pause=Mock()),
             send                     = AsyncMock(),
             harness                  = NO_FEATURES,
+            idle                     = Mock(),
             _broadcast_stream_status = AsyncMock(),
         )
 
@@ -514,6 +516,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
             _manual_response_task=None,
             _reply_now_task=None,
             harness=NO_FEATURES,
+            idle=Mock(),
         )
 
         reply_ack  = await dispatch_command(consumer, {"id": "reply",  "name": "reply_now"})
@@ -534,6 +537,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
             _broadcast_recording_state=AsyncMock(),
             send_json=AsyncMock(),
             harness=NO_FEATURES,
+            idle=Mock(),
         )
 
         rejected = await dispatch_command(consumer, {"id": "bad", "name": "set_recording", "data": {"enabled": 1}})
@@ -562,6 +566,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
             _manual_response_task=manual,
             _reply_now_task=forced,
             harness=NO_FEATURES,
+            idle=Mock(),
         )
 
         paused = await dispatch_command(consumer, {"id": "pause", "name": "pause_and_listen"})
@@ -576,7 +581,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
 
     # Validate the robot-action command before handing its asynchronous relay to the task helper
     async def test_robot_action_command_accepts_only_canonical_kind_and_value(self) -> None:
-        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, harness=NO_FEATURES)
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, harness=NO_FEATURES, idle=Mock())
 
         with patch("chat_app.websocket.consumers.processing.commands.fire_and_log") as fire_and_log:
             accepted = await dispatch_command(
@@ -614,7 +619,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
     async def test_set_feature_switches_one_feature_and_reports_them_all(self) -> None:
         signs    = SimpleNamespace(on=True)
         turn_end = SimpleNamespace(on=True)
-        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=SimpleNamespace(features={"backchannels": signs, "turn_end": turn_end}))
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=SimpleNamespace(features={"backchannels": signs, "turn_end": turn_end}), idle=Mock())
 
         ack = await dispatch_command(consumer, {"id": "quiet", "name": "set_feature", "data": {"feature": "backchannels", "on": False}})
 

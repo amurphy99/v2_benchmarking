@@ -75,9 +75,9 @@ class ChatStepTests(StudySessionTestCase):
         self.assertTrue(self.can_continue())
         self.assertEqual(self.states(self.session), ["completed", "ready"])
 
-    # Each normal end counts, whoever ended the chat; a chat that stopped any other way doesn't
+    # Each normal end counts, whoever ended the chat; a chat that stopped any other way (going idle too) doesn't
     def test_only_a_normal_end_lets_the_participant_continue(self) -> None:
-        for reason, state in (("client", "ended"), ("task", "ended"), ("listener", "ended"), ("disconnected", "interrupted"), ("", "interrupted")):
+        for reason, state in (("client", "ended"), ("task", "ended"), ("listener", "ended"), ("idle", "interrupted"), ("disconnected", "interrupted"), ("", "interrupted")):
             with self.subTest(reason):
                 attempt = add_attempt(self.step, end_reason=reason)
                 self.assertEqual(self.read_step()["state"], state)

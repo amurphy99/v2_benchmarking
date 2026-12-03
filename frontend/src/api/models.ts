@@ -564,7 +564,7 @@ export type StudyStepStatus = "pending" | "completed" | "skipped";
 export type StudyStepState = "gated" | "ready" | "running" | "ended" | "interrupted" | "waiting" | "completed" | "skipped";
 
 // How a chat ended (`ChatSession.END_REASON_CHOICES`; "" while it runs, and where none was saved)
-export type ChatEndReason = "client" | "task" | "listener" | "disconnected" | "";
+export type ChatEndReason = "client" | "task" | "listener" | "idle" | "disconnected" | "";
 
 // One attempt at a chat step: one chat the participant opened for it
 export type StudyAttempt = {

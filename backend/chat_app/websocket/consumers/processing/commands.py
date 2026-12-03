@@ -236,6 +236,9 @@ async def dispatch_command(
             payload["_reply_now_metadata"] = {**(reply_now_metadata or {}), "command_id": command_id}
 
         message = await handler(consumer, payload)
+
+        # Any accepted command but a state read means someone is using the chat (`idle.py`)
+        if command != "get_control_state": consumer.idle.note_activity()
         return {
             "id"      : command_id,
             "name"    : command,

@@ -91,14 +91,16 @@ StudyProtocol                              a study's steps, in order, as one JSO
 ```
 
 * **`ChatSession`** holds what every chat has: who and where from (`profile`, `source`), what
-  ran (`chat_type`), when (`date`, `end_ts`, and the computed `start_ts` and `duration`),
+  ran (`chat_type`), when (`date`, `end_ts`, and the computed `start_ts`, `duration`, and
+  `last_used_at`, which is the `end_ts` of a chat closed after its connection was gone),
   whether it is still running (`is_active`), how it ended (`end_reason`, below), whether it
   started in debug mode (`debug_mode`), and the post-chat analysis that
   `ChatService.close_session` fills in when it ends (`summary`, `topics`, `sentiment`,
   `emotion`, and the `risk_*` fields). Those stay empty when the participant's
   `Profile.run_post_chat_analysis` is off.
 * **`ChatSession.end_reason`** is `client` (its client ended it), `task` (a reply ended it: a
-  finished task, or a confirmed goodbye), `listener` (whoever monitors it ended it), or
+  finished task, or a confirmed goodbye), `listener` (whoever monitors it ended it), `idle`
+  (nobody used a web app chat for 5 minutes: `websocket/consumers/processing/idle.py`), or
   `disconnected` (anything else). The first three are the normal ends
   (`ChatSession.NORMAL_END_REASONS`). It is `""` while a chat runs, on chats from before it
   was saved, and on a chat the backend closed at startup. A normal end is saved the moment

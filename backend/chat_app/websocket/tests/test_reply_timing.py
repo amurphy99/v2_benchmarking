@@ -77,6 +77,7 @@ def make_consumer(*, debug_mode: bool) -> SimpleNamespace:
         run_biomarkers            = False,
         debug_mode                = debug_mode,
         language                  = ENGLISH,
+        idle                      = Mock(),
         send                      = AsyncMock(),
         send_json                 = AsyncMock(),
         _broadcast_monitor        = AsyncMock(),
