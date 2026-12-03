@@ -34,7 +34,7 @@ import      { AdminButton                                                       
 import      { stepSummary                                                          } from "../protocolSteps";
 import      { clockTime, stepActivity                                              } from "../sessionStates";
 import      { STEP_WAIT_BAND_CLASS, STEP_WAIT_BAND_RULE_CLASS, STEP_WAIT_ICON      } from "../stepLooks";
-import      { STEP_WAIT_INK_CLASS, stepLook                                        } from "../stepLooks";
+import      { STEP_OPEN_ROW_CLASS, STEP_WAIT_INK_CLASS, stepLook                   } from "../stepLooks";
 import      { CuesPill                                                             } from "./CuesPill";
 import      { SessionAnswers                                                       } from "./SessionAnswers";
 import      { SessionAttempts                                                      } from "./SessionAttempts";
@@ -81,9 +81,9 @@ export function SessionStepRow({step, library, now, open, live, busy, onToggle, 
     const summary = stepSummary(step.config, library);
     const current = live && STEP_CURRENT_STATES.includes(step.state);
 
-    // The row's tint: amber while the session waits here, live green while it is on the step
+    // The row's tint: amber while the session waits here, live green while it is on the step, and gray while it is open
     const waiting = current && (step.state === "gated");
-    const tint    = waiting ? "bg-amber-50" : current ? "bg-status-live/5" : open ? "bg-admin-muted2" : "bg-admin-panel";
+    const tint    = waiting ? "bg-amber-50" : current ? "bg-status-live/5" : open ? STEP_OPEN_ROW_CLASS : "bg-admin-panel";
 
     // What there is to open: a chat step's attempts, or a questionnaire's answers
     const answered = (step.response !== null);

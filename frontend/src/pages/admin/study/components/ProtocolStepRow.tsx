@@ -30,7 +30,7 @@ import      { AdminSwitch                                               } from "
 import      { Pill                                                      } from "../../components/ui/Pill";
 import      { stepSummary                                               } from "../protocolSteps";
 import      { STEP_WAIT_BAND_CLASS, STEP_WAIT_ICON, STEP_WAIT_INK_CLASS } from "../stepLooks";
-import      { STEP_WAIT_BAND_RULE_CLASS, stepLook                       } from "../stepLooks";
+import      { STEP_OPEN_ROW_CLASS, STEP_WAIT_BAND_RULE_CLASS, stepLook  } from "../stepLooks";
 import      { ChatStepFields                                            } from "./ChatStepFields";
 import      { CuesPill                                                  } from "./CuesPill";
 import      { LibraryStepFields                                         } from "./LibraryStepFields";
@@ -81,7 +81,7 @@ export function ProtocolStepRow({position, last, step, open, library, disabled, 
                 </div>
             ) : null}
 
-            <div className={`relative ${open ? "bg-admin-muted2" : "bg-admin-panel"}`}>
+            <div className={`relative ${open ? STEP_OPEN_ROW_CLASS : "bg-admin-panel"}`}>
                 {/* The step's color down the row's left edge (and down its settings, while they show) */}
                 <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1.5 ${look.accent}`} />
 

@@ -16,6 +16,9 @@ task's cues are filled with them on and hollow with them off. Where the session
 waits for the researcher is a dashed rule: across the gap on a timeline, and
 upright between two steps in a card's strip.
 
+A row opened on either timeline (the designer's, or a session's) sits on a cool
+gray, so it stands apart from the warm page around the timeline.
+
 */
 import type { IconType                                                                 } from "react-icons";
 import      { LuCirclePause, LuCoffee, LuFileQuestion, LuFileText, LuListChecks, LuMic } from "react-icons/lu";
@@ -36,6 +39,9 @@ export type StepLook = Pick<ChatTypePresentation, "label" | "icon" | "tile" | "a
 // The purple of questionnaires and the green of text pages: the icon's colors, then the solid one
 const STEP_PURPLE = {tile: "bg-violet-100 text-violet-800", accent: "bg-violet-500" };
 const STEP_GREEN  = {tile: "text-emerald-700",              accent: "bg-emerald-500"};
+
+// Behind a timeline's row while it is open (the admin pages' warm grays sit too close to the page itself)
+export const STEP_OPEN_ROW_CLASS = "bg-slate-100";
 
 
 // --------------------------------------------------------------------------------
