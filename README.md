@@ -44,7 +44,7 @@ SSH:/home/user/
  │   │
  │   ├── backend/
  │   │   ├── Dockerfile-backend
-+│   │   ├── google-stt-key.json      # Downloaded from GCS during deployment
++│   │   ├── credentials/             # Google key, downloaded from GCS during deployment (git-ignored)
 +│   │   ├── .env                     # Created programmatically during startup script
  │   │   ├── backend/                 # Django app
  │   │   ├── chat_app/                # Core Python backend logic
