@@ -2,9 +2,10 @@
 --------------------------------------------------------------------------------
 `@frontend/src/api/client`
 
-A failed request throws an `Error` whose message is DRF's own explanation when
-the backend sent one (such as "username: Username already exists."), so the
-toasts that show it tell the user what to fix.
+A failed request throws a `RequestError` whose message is DRF's own explanation
+when the backend sent one (such as "username: Username already exists."), so
+the toasts that show it tell the user what to fix. It also keeps the status and
+the error body, for a page that shows each problem beside the field it is about.
 
 */
 import { getAccess } from "@/context/AuthProvider";
@@ -13,6 +14,11 @@ import { refreshToken } from "./auth";
 
 // DRF's key for a validation error about no single field (its `NON_FIELD_ERRORS_KEY` default)
 const DRF_NON_FIELD_ERRORS_KEY = "non_field_errors";
+
+// A failed request: what went wrong, its HTTP status, and DRF's error body (undefined: not JSON)
+export class RequestError extends Error {
+    constructor(message: string, public readonly status: number, public readonly body: unknown) { super(message); }
+}
 
 
 // --------------------------------------------------------------------------------
@@ -50,22 +56,28 @@ export async function request<T> (path: string, opts: RequestInit={}): Promise<T
     }
 
     // It failed again...
-    if (!response.ok) throw new Error(await errorMessage(response));
+    if (!response.ok) throw await requestError(response);
 
     // Received response; return
     return response.json() as Promise<T>;
 }
 
 // --------------------------------------------------------------------------------
-// Message for a failed request: DRF's error body when it sent JSON, else the HTTP status text
+// The error for a failed request: DRF's error body when it sent JSON, else the HTTP status text
 // --------------------------------------------------------------------------------
-async function errorMessage(response: Response): Promise<string> {
+async function requestError(response: Response): Promise<RequestError> {
     // Django's own error pages (a 500) are HTML, not JSON
     const isJson = (response.headers.get("Content-Type") ?? "").includes("application/json");
-    if (!isJson) return response.statusText;
+    if (!isJson) return new RequestError(response.statusText, response.status, undefined);
 
-    // A bare list when a view refuses with a validation error of its own
+    // DRF's error body, kept whole beside the message made from it
     const body = await response.json() as Record<string, unknown> | unknown[];
+    return new RequestError(errorMessage(body), response.status, body);
+}
+
+// DRF's error body as one message
+function errorMessage(body: Record<string, unknown> | unknown[]): string {
+    // A bare list when a view refuses with a validation error of its own
     if (Array.isArray(body)) return body.join(" ");
 
     // `{"detail": "..."}` for most errors; `{"field": ["..."]}` for validation errors

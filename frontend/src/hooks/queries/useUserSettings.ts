@@ -3,7 +3,9 @@
 `@frontend/src/hooks/queries/useUserSettings`
 
 The settings are never served from cache. An admin or caregiver can change the
-avatar from another device, and the chat page has to show the saved one.
+avatar from another device, and the chat page has to show the saved one. A page
+that says in its own words when the backend can't be reached (a study
+account's) reads them without the failure toast.
 
 */
 import toast from "react-hot-toast";
@@ -12,13 +14,14 @@ import { getUserSettings, updateUserSettings, UserSettings } from "@/api";
 import { useModelQuery } from "./common";
 
 
-// [GET] Hook to wrap useQuery for retrieving UserSettings objects
-export const useUserSettings = () =>
+// [GET] Hook to wrap useQuery for retrieving UserSettings objects (its failure toast can be off)
+export const useUserSettings = (toastErrors: boolean = true) =>
     useModelQuery<UserSettings>({
-        queryKey  : "settings",
-        queryFn   : getUserSettings,
-        empty     : {} as UserSettings,
-        staleTime : 0,
+        queryKey    : "settings",
+        queryFn     : getUserSettings,
+        empty       : {} as UserSettings,
+        staleTime   : 0,
+        toastErrors : toastErrors,
     });
 
 // [POST] Hook to wrap useQueryClient for updating UserSettings object

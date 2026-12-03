@@ -493,7 +493,8 @@ export type QuestionnaireAnswer  = number | string | string[];
 export type QuestionnaireAnswers = Record<string, QuestionnaireAnswer>;   // By item id (an unanswered item has no entry)
 
 // Why the backend refused one answer (`AnswerError` in `library.py`)
-export type AnswerError = "required" | "invalid" | "unknown_item";
+export const ANSWER_ERRORS = ["required", "invalid", "unknown_item"] as const;
+export type AnswerError = (typeof ANSWER_ERRORS)[number];
 
 // The whole library, from `GET /api/study/library/` (staff and researchers): every file in each language it has
 export type LibraryQuestionnaire = {id: string; kind: QuestionnaireKind; version: number; translations: Record<string, Questionnaire>};
@@ -632,3 +633,40 @@ export type StudySessionEdit  = Pick<StudySessionSummary, "participant_code" | "
 
 // The researcher's moves on one step, as the endpoint names them
 export type StudyStepMove = "release" | "skip" | "restart" | "end-chat";
+
+// =======================================================================
+// A Study Account's Own Session
+// =======================================================================
+// Mirrors `participant_view` (`backend/chat_app/services/study/participant_view.py`): what a study
+// account's page shows now. It never carries a chat step's condition, variant, or feature switches,
+// and a file comes without its `description`, which is written for researchers
+
+// How a chat step's chat is shown (the step itself supplies what the chat runs)
+export type StudyChatShown = {
+    chat_type   : string;    // The chat type: its heading, and what goes beside the avatar
+    avatar      : string;    // The avatar the step fixes (an `AVATARS` id; "" for the account's own)
+    subtitles   : boolean;   // The caption shows under the avatar
+    show_reveal : boolean;   // The task's reveal comes as the chat ends
+};
+
+// Where an open step stands: the current step's states, apart from waiting for its release
+export type StudyOpenState = Exclude<StudyStepState, "gated" | "waiting" | "completed" | "skipped">;
+
+// A running session's step: only its id while it waits for its release, else what the page draws
+export type StudyShownStep =
+    | {id: number; state: "gated"}
+    | {id: number; state: StudyOpenState; kind: "text_page";     text_page     : Omit<StudyTextPage, "description">}
+    | {id: number; state: StudyOpenState; kind: "questionnaire"; questionnaire : Omit<Questionnaire, "description">}
+    | {id: number; state: StudyOpenState; kind: "chat";          chat          : StudyChatShown};
+
+// How far along a session is, for its "Part 3 of 10" marker
+export type StudyProgress = {part: number; of: number};
+
+// A study account's latest session: a running one, with the step it is on, or one that is over
+export type StudyShownSession =
+    | {id: number; status: "active"; language: LanguageChoice; progress: StudyProgress | null; step: StudyShownStep}   // `progress` is null when the protocol hides it
+    | {id: number; status: "completed" | "ended_early"; ended_at: string};
+
+// What `GET /api/study/session/` and both of the participant's moves answer
+// (`session` is null until one has run on the account)
+export type StudyParticipantView = {session: StudyShownSession | null};

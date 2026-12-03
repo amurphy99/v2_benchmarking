@@ -29,7 +29,9 @@ buffered audio is dropped (the backend's `cancel_audio`, a pause, or the end of
 the chat), the player's report of how much was heard goes back as a
 `tts_playback` `cut_off`. The backend answers with the words heard
 (`reply_cut_off`), which reach the page when they are the reply it is showing
-(`onReplyCutOff`).
+(`onReplyCutOff`). A page that goes away mid-reply (a study session moving on
+to its next step, or the participant leaving the chat page) drops that audio
+the same way, and closes the browser's audio timeline with it.
 
 Commands go out through `sendCommand`, and every ack's control state is kept
 (`controlState`). For debug mode, the page can hide the backend's cues on the
@@ -173,6 +175,9 @@ export default function useLiveChat({
         onPlaybackState : reportPlaybackState,
         onCutOff        : reportCutOff,
     });
+
+    // The page going away drops buffered audio (before the socket closes: the cut-off is reported)
+    useEffect(() => stopPlayer, [stopPlayer]);
 
     // Backend avatar plans run on the page's avatar, timed to this player's replies (their feedback goes back on the socket)
     const sendAvatarFeedback = useCallback((feedback: AvatarFeedback) => { socketSendRef.current(avatarFeedbackFrame(feedback)); }, []);

@@ -22,7 +22,9 @@ Staff and researchers reach all three from the admin **Studies** tab
 (`frontend/src/pages/admin/study/`): the Sessions page, which lists every session and
 starts one, and each session's own page, which follows it live and steers it; the
 Protocols page and its designer; and the Library page, which shows every file as a
-participant sees it in each language. The participant's own page isn't built yet.
+participant sees it in each language. A study account itself opens one page, `/study`
+(`frontend/src/pages/study/`), which shows whatever step its session is on ("The
+participant's page", below).
 
 <br>
 
@@ -223,11 +225,11 @@ with a gate waits for its release again. Restart refuses:
 
 ### A chat step's attempts
 
-The participant's page opens a chat step's chat with the `study_step` query parameter and
-nothing else (`CLIENT_PROTOCOL.md` §1, Step 6). The step supplies the chat type, the
-condition, the variant, every feature switch, and the session's language
-(`StudyService.chat_for`), so the participant's browser is never told the condition. A
-study account can open no other chat.
+The participant's page opens a chat step's chat with the `study_step` query parameter in
+place of a chat type, a condition, or a variant (`CLIENT_PROTOCOL.md` §1, Step 6). The
+step supplies the chat type, the condition, the variant, every feature switch, and the
+session's language (`StudyService.chat_for`), so the participant's browser is never told
+the condition. A study account can open no other chat.
 
 * **Each connection is one attempt.** The chat's `ChatRun` names the step
   (`ChatRun.study_step`), and a step's attempts are numbered in the order they began.
@@ -323,8 +325,35 @@ Each answers with what the page shows next (`participant_view.py`):
 * The first time a step is sent open is saved as when the participant got it
   (`StudyStep.opened_at`).
 
-`frontend/src/api/models.ts` has no copy of the participant's shapes yet: the page that
-reads them isn't built.
+`frontend/src/api/models.ts` mirrors these (`StudyParticipantView`, `StudyShownSession`,
+`StudyShownStep`, `StudyChatShown`).
+
+### The participant's page
+
+`/study` (`frontend/src/pages/study/`) is all a study account can open. It asks
+`GET /api/study/session/` every 3 seconds and shows what the answer says:
+
+| The answer | The page |
+|---|---|
+| No session yet | Please wait. Log out is offered here, and only while no session is running |
+| A step waiting for its release | Please wait for the researcher |
+| A text page | The page, and Continue (`complete`) |
+| A questionnaire | One section at a time, with Back and Next, and Submit on the last (`response`). Next checks that section's required questions first. Answers the backend refuses are marked on the first section that has one |
+| A chat step | The chat page's own stage under the task's plain name ("Map task": never its research name, its variant, or its condition), with no setup, debug panel, or navigation. Its socket sends `study_step`, the avatar it shows, and the step's `subtitles` |
+| A session that is over | A thank you, which stays until the next session starts |
+
+* **Answers that aren't submitted yet live only in the page.** They stay while the session
+  shows another step (a researcher restarting an earlier one), a reload loses them, and
+  they are dropped the moment the session is over, since the next one is another
+  participant's.
+* **Once a chat closes, the page asks again at once** and follows the step's state:
+  `ended` offers Continue, `ready` (a researcher restarted the step) gives the task a
+  fresh start by itself, and anything else offers Try again. Each try opens a new
+  connection, so it is a new attempt.
+* **A page reloaded on a chat step** shows the stage again with Start, with a line saying
+  the last try didn't finish when the step is `interrupted`. Reloaded on an `ended` step,
+  it shows only Continue: nothing of the chat is left to show, including its reveal.
+* The page's own words are in `pages/study/studyText.ts`, in English only for now.
 
 <br>
 

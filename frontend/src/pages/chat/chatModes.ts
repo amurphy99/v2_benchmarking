@@ -14,6 +14,11 @@ can switch partway through a chat (`set_feature`). Once the chat starts, the
 query also carries the avatar and whether subtitles are on (`avatar`, and
 `subtitles` as `on` or `off`; Step 5), which a task chat's run saves.
 
+A study session's chat step names no chat type: its socket sends the step
+(`study_step`; Step 6), and the backend supplies what the chat runs, so the
+participant's browser never learns the condition. The page still draws the
+chat by its chat type (`chatModeOf`), which the session tells it.
+
 */
 import type { IconType                                        } from "react-icons";
 import      { BsCardChecklist, BsChatHeart, BsChatQuote, BsMap } from "react-icons/bs";
@@ -121,6 +126,20 @@ export type ChatStartSetup = {
     avatar    : string;    // Avatar shown (an `AVATARS` id)
     subtitles : boolean;   // Subtitles on at the start
 };
+
+// The mode a chat type's view is drawn as (the modes copy every chat type the backend has)
+export function chatModeOf(chatType: string): ChatMode {
+    const mode = CHAT_MODES.find((entry: ChatMode) => entry.chatType === chatType);
+    if (mode === undefined) throw new Error(`The chat page has no mode for the chat type "${chatType}"`);
+    return mode;
+}
+
+// The socket query for a study session's chat step: the step, and its setup once the chat started
+export function studyStepQuery(stepId: number, setup: ChatStartSetup | null): string {
+    const query: Record<string, string> = {study_step: String(stepId)};
+    if (setup !== null) { query.avatar = setup.avatar; query.subtitles = setup.subtitles ? "on" : "off"; }
+    return new URLSearchParams(query).toString();
+}
 
 // The socket query for a mode, its variant (null for none), whether its cues are on, and its setup
 // (the avatar and subtitles it started with, null before it starts)

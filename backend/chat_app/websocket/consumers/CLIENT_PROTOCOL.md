@@ -225,7 +225,9 @@ rejected for it, so the chat runs as its step says from start to end.
 
 `avatar` and `subtitles` (Step 5) may still be sent. The step's own `subtitles` setting is
 what is saved, and so is its avatar when it fixes one; a step that leaves the avatar to the
-account saves the `avatar` the client reports.
+account saves the `avatar` the client reports. The web app's study page
+(`frontend/src/pages/study/`) sends all three: the step, the avatar it shows, and the
+step's `subtitles`.
 
 The connection is refused with `4005` when:
 

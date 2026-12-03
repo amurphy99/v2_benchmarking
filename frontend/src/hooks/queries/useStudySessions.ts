@@ -6,7 +6,9 @@ A session changes under the page that shows it: the participant moves through
 its steps, and another researcher may steer it. So nothing here is served from
 cache, the list is asked for again every few seconds, and so is one session for
 as long as it is running. Each move keeps the session the backend sent back and
-refetches the list.
+refetches the list. An ask already on its way when a move comes back was
+answered before the move, so its answer is dropped instead of putting the old
+state back for a moment.
 
 Starting a session toasts nothing when it is refused: the start form shows the
 backend's reasons itself, beside the fields they are about.
@@ -39,10 +41,11 @@ const STEP_MOVE_DONE: Record<StudyStepMove, string> = {
 };
 
 
-// Keep a session the backend just sent back, and refetch the list it is in
-function keepSession(qc: QueryClient, session: StudySession): Promise<void> {
+// Keep a session the backend just sent back, over any ask still on its way, and refetch its list
+async function keepSession(qc: QueryClient, session: StudySession): Promise<void> {
+    await qc.cancelQueries({queryKey: [`studySession:${session.id}`]});
     qc.setQueryData([`studySession:${session.id}`], session);
-    return qc.invalidateQueries({queryKey: ["studySessions"]});
+    await qc.invalidateQueries({queryKey: ["studySessions"]});
 }
 
 

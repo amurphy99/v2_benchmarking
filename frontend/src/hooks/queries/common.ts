@@ -1,3 +1,13 @@
+/* The wrapper every "GET" query hook is built on.
+--------------------------------------------------------------------------------
+`@frontend/src/hooks/queries/common`
+
+`useModelQuery` gives a page its data with a fallback until the first answer
+arrives, and shows a failed request as a toast. A page that asks again every
+few seconds and has its own way of saying it can't reach the backend turns the
+toast off (`toastErrors`), so one outage isn't a toast per try.
+
+*/
 import        toast             from "react-hot-toast";
 import      { useEffect       } from "react";
 import type { UseQueryOptions } from "@tanstack/react-query";
@@ -17,6 +27,7 @@ interface ModelQueryOptions<T> {
     refetchOnWindowFocus? : boolean;           // refetch on focus even if fresh
     enabled?              : boolean;           // wait until dependent query inputs are available
     refetchInterval?      : UseQueryOptions<T, Error>["refetchInterval"];  // ask again this often while a page shows it (never, unless given)
+    toastErrors?          : boolean;           // show a failed request as a toast (yes, unless the page says so itself)
 }
 
 export function useModelQuery<T>({
@@ -27,6 +38,7 @@ export function useModelQuery<T>({
     refetchOnWindowFocus = true,
     enabled              = true,
     refetchInterval      = false,
+    toastErrors          = true,
 } : ModelQueryOptions<T>) {
     // TanStack Query
     const query = useQuery<T, Error>({
@@ -40,8 +52,8 @@ export function useModelQuery<T>({
 
     // Error handling
     useEffect(() => {
-        if (query.isError) toast.error(query.error.message);
-    }, [query.isError, query.error]);
+        if (query.isError && toastErrors) toast.error(query.error.message);
+    }, [query.isError, query.error, toastErrors]);
 
     // Return
     return {...query, data: query.data ?? empty, refresh: query.refetch,};

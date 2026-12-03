@@ -1,4 +1,4 @@
-export { request } from "./client";
+export { request, RequestError } from "./client";
 export * from "./models"
 
 export * from "./endpoints/settings";
@@ -14,3 +14,4 @@ export * from "./endpoints/mapTask";
 export * from "./endpoints/studyLibrary";
 export * from "./endpoints/studyProtocols";
 export * from "./endpoints/studySessions";
+export * from "./endpoints/studyParticipant";

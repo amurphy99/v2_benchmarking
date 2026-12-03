@@ -623,12 +623,15 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │   └── debugLabels.ts                # What each switch and timing number is called, and one line on each
      │
      ├── chat/
-     │   ├── Chat.tsx                      # The participant chat page: the avatar, its reply, the task panel, and controls (an end bar once the chat ends)
-     │   ├── chatModes.ts                  # The chat types the page can open (`chat_type`, `condition`, `variant`)
+     │   ├── Chat.tsx                      # The participant chat page: picks the chat, with the configure-chat modal and debug mode around its stage (an end bar once the chat ends)
+     │   ├── chatModes.ts                  # The chat types the page can open (`chat_type`, `condition`, `variant`), and a study step's socket query (`study_step`)
+     │   ├── useChatStage.ts               # One live chat as its page holds it: what shows, where the chat is, and what its buttons do
      │   ├── useChatAvatar.ts              # Sleep, the conversation look, and the mouth on the chat page
  │   ├── useChatStats.ts               # The end bar's numbers: the chat's length, its saved messages, and the participant's words
      │   ├── useFeatureSwitches.ts         # Debug mode: the shared feature switches, before and during the chat
-     │   └── components/                   # The configure-chat modal, the reply caption, the controls and the end bar, the task panel (the planning card and the avatar's, the Map Task map, a speech elicitation chat's threads), and debug mode's panel, help, and timing pills
+     │   └── components/                   # The stage (the avatar, the reply caption, the task panel, and the controls), the configure-chat modal, the end bar, the task panel's views (the planning card and the avatar's, the Map Task map, a speech elicitation chat's threads), and debug mode's panel, help, and timing pills
+     │
+     ├── study/                            # A study account's page: its session one step at a time, with a speech task on the chat page's stage
      │
      ├── avatar_demo/
      │   ├── AvatarDemo.tsx                # The demo page
