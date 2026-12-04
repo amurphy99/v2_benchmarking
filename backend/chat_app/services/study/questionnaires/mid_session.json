@@ -1,0 +1,107 @@
+{
+    "description" : "Mid-session questionnaire (draft of 2026-12-02, deliberately long until the IRB version is settled), asked after each round about the part of the session just finished. Sources and scoring, by item id: `sassi_speed_*` and `sassi_cd_*` are the SASSI Speed and Cognitive Demand items (Hone & Graham, 2000, https://doi.org/10.1017/S1351324900002497), here on our 5-point scale instead of the original 7. `ues_*` is the User Engagement Scale Short Form (O'Brien, Cairns & Hall, 2018, https://doi.org/10.1016/j.ijhcs.2018.01.004), worded after Liu et al. (CHI 2025, https://doi.org/10.1145/3706598.3714228): reverse-code `ues_pu_*` (6 minus the answer); each subscale (`fa` focused attention, `pu` perceived usability, `ae` aesthetic appeal, `rw` reward) is the mean of its three items, and overall engagement is the mean of all twelve. The paper asks for the twelve in random order, which this form can't do yet, so they are in the document's order. `sp_*` are the Almere model's Social Presence items (Heerink et al., 2010, https://doi.org/10.1007/s12369-010-0068-5): reverse `sp_not_real_person`. `gs_*` is the Godspeed questionnaire (Bartneck, 2023, https://doi.org/10.1007/978-3-030-89738-3_24-1), without its subscale names on the page: `anthro` is anthropomorphism, `like` likability, `anim` animacy, and `intel` perceived intelligence. Animacy's sixth pair, Artificial to Lifelike, is `gs_anthro_artificial_lifelike`. The two configurations are counterbalanced, so label each round's scores by configuration, not by round. Every other item is our own. English only so far.",
+    "kind"        : "mid_session",
+    "version"     : 1,
+    "title"       : "Mid-Session Questionnaire",
+    "intro"       : "Please answer these questions about the part of the session you just finished. \"The conversation\" means everything you did with the avatar in that part.",
+    "sections"    : [
+        {
+            "title" : "The conversation",
+            "text"  : "How much do you agree with each statement?",
+            "scale" : {"labels": ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]},
+            "items" : [
+                {"id": "flowed_smoothly",      "type": "rating", "text": "The conversation flowed smoothly."},
+                {"id": "felt_rushed",          "type": "rating", "text": "I felt rushed talking to the avatar."},
+                {"id": "right_moments",        "type": "rating", "text": "The avatar responded at the right moments."},
+                {"id": "unsure_when_to_speak", "type": "rating", "text": "I was not sure when to speak."},
+                {"id": "knew_my_turn",         "type": "rating", "text": "I always knew when it was my turn to speak."},
+                {"id": "interrupted_me",       "type": "rating", "text": "The avatar sometimes interrupted me."},
+                {"id": "sassi_speed_fast",     "type": "rating", "text": "The interaction with the avatar is fast."},
+                {"id": "sassi_speed_slow",     "type": "rating", "text": "The avatar responds too slowly."},
+                {"id": "felt_natural",         "type": "rating", "text": "Talking with the avatar felt natural."},
+                {"id": "tell_listening",       "type": "rating", "text": "I could tell when the avatar was listening to me."},
+                {"id": "tell_about_to_speak",  "type": "rating", "text": "I could tell when the avatar was about to speak."},
+                {"id": "tell_thinking",        "type": "rating", "text": "I could tell when the avatar was thinking."},
+                {"id": "paid_attention",       "type": "rating", "text": "The avatar seemed to pay attention to me."},
+                {"id": "understood_me",        "type": "rating", "text": "The avatar understood what I said."},
+                {"id": "understood_avatar",    "type": "rating", "text": "I understood what the avatar said."},
+                {"id": "responses_made_sense", "type": "rating", "text": "The avatar's responses made sense."}
+            ]
+        },
+        {
+            "title" : "How you felt",
+            "text"  : "How much do you agree with each statement?",
+            "scale" : {"labels": ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]},
+            "items" : [
+                {"id": "sassi_cd_confident",     "type": "rating", "text": "I felt confident talking with the avatar."},
+                {"id": "sassi_cd_tense",         "type": "rating", "text": "I felt tense talking with the avatar."},
+                {"id": "sassi_cd_calm",          "type": "rating", "text": "I felt calm talking with the avatar."},
+                {"id": "sassi_cd_concentration", "type": "rating", "text": "A high level of concentration is required when talking to the avatar."},
+                {"id": "sassi_cd_easy",          "type": "rating", "text": "The avatar is easy to talk to."}
+            ]
+        },
+        {
+            "title" : "Your experience",
+            "text"  : "These statements ask about your experience of the conversation with the avatar. For each one, choose the answer that is most true for you.",
+            "scale" : {"labels": ["Strongly disagree", "Disagree", "Neither agree nor disagree", "Agree", "Strongly agree"]},
+            "items" : [
+                {"id": "ues_fa_lost_myself",  "type": "rating", "text": "I lost myself in this experience."},
+                {"id": "ues_fa_time_slipped", "type": "rating", "text": "The time I spent engaging in the conversation with the avatar just slipped away."},
+                {"id": "ues_fa_absorbed",     "type": "rating", "text": "I was absorbed in this experience."},
+                {"id": "ues_pu_frustrated",   "type": "rating", "text": "I felt frustrated during the conversation with the avatar."},
+                {"id": "ues_pu_confusing",    "type": "rating", "text": "I found the conversation with the avatar confusing to engage in."},
+                {"id": "ues_pu_taxing",       "type": "rating", "text": "Participating in the conversation with the avatar was taxing."},
+                {"id": "ues_ae_attractive",   "type": "rating", "text": "The conversation with the avatar was attractive."},
+                {"id": "ues_ae_aesthetic",    "type": "rating", "text": "The conversation with the avatar was aesthetically appealing."},
+                {"id": "ues_ae_senses",       "type": "rating", "text": "The conversation with the avatar appealed to my senses."},
+                {"id": "ues_rw_worthwhile",   "type": "rating", "text": "Engaging in the conversation with the avatar was worthwhile."},
+                {"id": "ues_rw_rewarding",    "type": "rating", "text": "My experience was rewarding."},
+                {"id": "ues_rw_interested",   "type": "rating", "text": "I felt interested in this experience."}
+            ]
+        },
+        {
+            "title" : "The avatar's presence",
+            "text"  : "How much do you agree with each statement?",
+            "scale" : {"labels": ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]},
+            "items" : [
+                {"id": "sp_real_person",     "type": "rating", "text": "When talking with the avatar, I felt like I was talking to a real person."},
+                {"id": "sp_looking_at_me",   "type": "rating", "text": "It sometimes felt as if the avatar was really looking at me."},
+                {"id": "sp_living_creature", "type": "rating", "text": "I can imagine the avatar to be a living creature."},
+                {"id": "sp_not_real_person", "type": "rating", "text": "I often think the avatar is not a real person."},
+                {"id": "sp_real_feelings",   "type": "rating", "text": "Sometimes the avatar seems to have real feelings."}
+            ]
+        },
+        {
+            "title" : "Your impression of the avatar",
+            "text"  : "Please rate your impression of the avatar on these scales.",
+            "items" : [
+                {"id": "gs_anthro_fake_natural",             "type": "rating", "scale": {"points": 5, "low": "Fake", "high": "Natural"}},
+                {"id": "gs_anthro_machinelike_humanlike",    "type": "rating", "scale": {"points": 5, "low": "Machinelike", "high": "Humanlike"}},
+                {"id": "gs_anthro_unconscious_conscious",    "type": "rating", "scale": {"points": 5, "low": "Unconscious", "high": "Conscious"}},
+                {"id": "gs_anthro_artificial_lifelike",      "type": "rating", "scale": {"points": 5, "low": "Artificial", "high": "Lifelike"}},
+                {"id": "gs_anthro_rigid_elegant",            "type": "rating", "scale": {"points": 5, "low": "Moving rigidly", "high": "Moving elegantly"}},
+                {"id": "gs_like_dislike_like",               "type": "rating", "scale": {"points": 5, "low": "Dislike", "high": "Like"}},
+                {"id": "gs_like_unfriendly_friendly",        "type": "rating", "scale": {"points": 5, "low": "Unfriendly", "high": "Friendly"}},
+                {"id": "gs_like_unkind_kind",                "type": "rating", "scale": {"points": 5, "low": "Unkind", "high": "Kind"}},
+                {"id": "gs_like_unpleasant_pleasant",        "type": "rating", "scale": {"points": 5, "low": "Unpleasant", "high": "Pleasant"}},
+                {"id": "gs_like_awful_nice",                 "type": "rating", "scale": {"points": 5, "low": "Awful", "high": "Nice"}},
+                {"id": "gs_anim_dead_alive",                 "type": "rating", "scale": {"points": 5, "low": "Dead", "high": "Alive"}},
+                {"id": "gs_anim_stagnant_lively",            "type": "rating", "scale": {"points": 5, "low": "Stagnant", "high": "Lively"}},
+                {"id": "gs_anim_mechanical_organic",         "type": "rating", "scale": {"points": 5, "low": "Mechanical", "high": "Organic"}},
+                {"id": "gs_anim_inert_interactive",          "type": "rating", "scale": {"points": 5, "low": "Inert", "high": "Interactive"}},
+                {"id": "gs_anim_apathetic_responsive",       "type": "rating", "scale": {"points": 5, "low": "Apathetic", "high": "Responsive"}},
+                {"id": "gs_intel_incompetent_competent",     "type": "rating", "scale": {"points": 5, "low": "Incompetent", "high": "Competent"}},
+                {"id": "gs_intel_ignorant_knowledgeable",    "type": "rating", "scale": {"points": 5, "low": "Ignorant", "high": "Knowledgeable"}},
+                {"id": "gs_intel_irresponsible_responsible", "type": "rating", "scale": {"points": 5, "low": "Irresponsible", "high": "Responsible"}},
+                {"id": "gs_intel_unintelligent_intelligent", "type": "rating", "scale": {"points": 5, "low": "Unintelligent", "high": "Intelligent"}},
+                {"id": "gs_intel_foolish_sensible",          "type": "rating", "scale": {"points": 5, "low": "Foolish", "high": "Sensible"}}
+            ]
+        },
+        {
+            "title" : "Anything else",
+            "items" : [
+                {"id": "anything_else", "type": "text", "text": "Is there anything else about talking with the avatar just now that you'd like to mention?", "long": true, "required": false}
+            ]
+        }
+    ]
+}

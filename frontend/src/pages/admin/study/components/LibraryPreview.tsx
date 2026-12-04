@@ -11,7 +11,9 @@ words a questionnaire's form adds of its own are in the previewed language too
 
 A questionnaire can be filled in here to try it. Nothing is saved: "Check
 answers" only marks the questions that still need one, the way the
-participant's page will before it sends anything.
+participant's page will before it sends anything. A question that waits on an
+earlier answer appears once that answer is picked, as it will for a
+participant, and the header says how many such questions the file has.
 
 Bootstrap's rules for headings, paragraphs, buttons, and borders outrank
 Tailwind's classes, so those sizes, margins, corners, and border colors carry
@@ -23,12 +25,12 @@ import      { useState     } from "react";
 
 // From this project
 import type { AnswerError, ContentLanguage, Questionnaire, QuestionnaireAnswer, QuestionnaireAnswers } from "@/api";
-import type { QuestionSection, StudyTextPage                                                         } from "@/api";
+import type { QuestionItem, QuestionSection, StudyTextPage                                           } from "@/api";
 import        QuestionnaireForm                                                                        from "@/components/study/QuestionnaireForm";
 import        TextPageBlocks                                                                           from "@/components/study/TextPageBlocks";
 import type { FormText                                                                               } from "@/components/study/formText";
 import      { formText                                                                               } from "@/components/study/formText";
-import      { unansweredRequired, withAnswer                                                         } from "@/components/study/questionnaireAnswers";
+import      { askedAnswers, unansweredRequired, withAnswer                                           } from "@/components/study/questionnaireAnswers";
 import      { AdminButton                                                                            } from "../../components/ui/AdminButton";
 import      { Pill                                                                                   } from "../../components/ui/Pill";
 import      { contentLanguageName, QUESTIONNAIRE_KIND_LABELS, TEXT_PAGE_KIND_LABELS                  } from "../libraryLabels";
@@ -79,6 +81,7 @@ export function LibraryPreview({file, languages}: {
                             <Pill variant="accent" value={QUESTIONNAIRE_KIND_LABELS[file.translations[shown].kind]} />
                             <Pill label="Version"   value={file.translations[shown].version} />
                             <Pill label="Questions" value={questionCount(file.translations[shown])} />
+                            {(conditionalCount(file.translations[shown]) > 0) ? <Pill label="Shown only after an answer" value={conditionalCount(file.translations[shown])} /> : null}
                         </>
                     ) : <Pill variant="accent" value={TEXT_PAGE_KIND_LABELS[file.translations[shown].kind]} />}
                 </div>
@@ -132,9 +135,12 @@ export function LibraryPreview({file, languages}: {
 }
 
 
-// How many questions a questionnaire asks
+// How many questions a questionnaire has, and how many of them wait on an earlier answer
 function questionCount(questionnaire: Questionnaire): number {
     return questionnaire.sections.reduce((count: number, section: QuestionSection) => count + section.items.length, 0);
+}
+function conditionalCount(questionnaire: Questionnaire): number {
+    return questionnaire.sections.reduce((count: number, section: QuestionSection) => count + section.items.filter((item: QuestionItem) => item.show_if !== null).length, 0);
 }
 
 
@@ -151,9 +157,9 @@ function QuestionnairePreview({questionnaire, text}: {
     const [errors,  setErrors ] = useState<Record<string, AnswerError> | null>(null);
     const [round,   setRound  ] = useState<number>(0);
 
-    // Keep one answer, and clear that question's mark once it has one
+    // Keep one answer, drop any to questions it un-asks, and clear the question's mark once it has one
     const onAnswer = (itemId: string, answer: QuestionnaireAnswer | null): void => {
-        const next = withAnswer(answers, itemId, answer);
+        const next = askedAnswers(questionnaire, withAnswer(answers, itemId, answer));
         setAnswers(next);
         if (errors !== null) setErrors(unansweredRequired(questionnaire, next));
     };

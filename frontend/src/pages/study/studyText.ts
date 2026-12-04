@@ -32,8 +32,9 @@ export type StudyMessage = {title: string; body: string};
 // Everything the page says, in one language
 export type StudyText = {
     // The frame around every screen
-    logOut   : string;                                 // The button that signs the account out
-    progress : (part: number, of: number) => string;   // How far along the session is
+    logOut       : string;                                 // The button that signs the account out
+    progress     : (part: number, of: number) => string;   // How far along the session is
+    untranslated : string;                                 // Over a pilot's page that isn't translated yet, shown in English
 
     // Screens that are only a message
     loading     : string;         // While the page gets something it needs before it can show a step
@@ -73,8 +74,9 @@ export type StudyText = {
 // English
 // --------------------------------------------------------------------------------
 const STUDY_TEXT_EN: StudyText = {
-    logOut   : "Log out",
-    progress : (part: number, of: number): string => `Part ${part} of ${of}`,
+    logOut       : "Log out",
+    progress     : (part: number, of: number): string => `Part ${part} of ${of}`,
+    untranslated : "This page hasn't been translated yet, so it is shown in English.",
 
     loading     : "Getting things ready…",
     unreachable : "We can't reach the server right now. Trying again…",
@@ -110,8 +112,9 @@ const STUDY_TEXT_EN: StudyText = {
 // German
 // --------------------------------------------------------------------------------
 const STUDY_TEXT_DE: StudyText = {
-    logOut   : "Abmelden",
-    progress : (part: number, of: number): string => `Teil ${part} von ${of}`,
+    logOut       : "Abmelden",
+    progress     : (part: number, of: number): string => `Teil ${part} von ${of}`,
+    untranslated : "Diese Seite ist noch nicht übersetzt und wird deshalb auf Englisch angezeigt.",
 
     loading     : "Einen Moment bitte …",
     unreachable : "Der Server ist gerade nicht erreichbar. Neuer Versuch …",
@@ -147,8 +150,9 @@ const STUDY_TEXT_DE: StudyText = {
 // Greek
 // --------------------------------------------------------------------------------
 const STUDY_TEXT_EL: StudyText = {
-    logOut   : "Αποσύνδεση",
-    progress : (part: number, of: number): string => `Μέρος ${part} από ${of}`,
+    logOut       : "Αποσύνδεση",
+    progress     : (part: number, of: number): string => `Μέρος ${part} από ${of}`,
+    untranslated : "Αυτή η σελίδα δεν έχει μεταφραστεί ακόμη, γι' αυτό εμφανίζεται στα αγγλικά.",
 
     loading     : "Μια στιγμή, παρακαλώ…",
     unreachable : "Δεν υπάρχει σύνδεση με τον διακομιστή αυτή τη στιγμή. Γίνεται νέα προσπάθεια…",

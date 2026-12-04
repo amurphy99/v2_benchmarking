@@ -23,7 +23,7 @@ from rest_framework import serializers
 # From this project
 from ...models                   import QuestionnaireResponse, StudyProtocol, StudySession, StudyStep
 from ...services.study.protocols import StepsRejected, check_steps
-from ...services.study.sessions  import Attempt, StudyRefused, StudyService, attempts_by_step, current_step, step_state
+from ...services.study.sessions  import Attempt, StudyRefused, StudyService, attempts_by_step, current_step, lacks_translation, pilot_only, step_state
 from  ..mixins                   import monitored_profiles
 
 # What a session's page may correct after it has started (everything else is fixed then)
@@ -68,15 +68,17 @@ class StudyStepSerializer(serializers.ModelSerializer):
     """
     Its context carries what the session's serializer worked out once for every step:
     `current` (the step the session is on), `attempts` (each chat step's, by step id),
-    and `responses` (each answered questionnaire step's, by step id).
+    `responses` (each answered questionnaire step's, by step id), and `language` (the
+    session's).
     """
-    state    = serializers.SerializerMethodField()  # Where it stands (`services/study/sessions.py` lists the states)
-    attempts = serializers.SerializerMethodField()  # A chat step's chats, oldest first ([] for another kind)
-    response = serializers.SerializerMethodField()  # A questionnaire step's answers (null until submitted, and for another kind)
+    state        = serializers.SerializerMethodField()  # Where it stands (`services/study/sessions.py` lists the states)
+    attempts     = serializers.SerializerMethodField()  # A chat step's chats, oldest first ([] for another kind)
+    response     = serializers.SerializerMethodField()  # A questionnaire step's answers (null until submitted, and for another kind)
+    untranslated = serializers.SerializerMethodField()  # Its file has no copy in the session's language (a pilot is shown the English one)
 
     class Meta:
         model            = StudyStep
-        fields           = ("id", "position", "kind", "config", "status", "state", "released_at", "opened_at", "completed_at", "restarted_at", "attempts", "response")
+        fields           = ("id", "position", "kind", "config", "status", "state", "released_at", "opened_at", "completed_at", "restarted_at", "attempts", "response", "untranslated")
         read_only_fields = fields
 
     # This step's attempts, as the session's serializer loaded them
@@ -104,6 +106,10 @@ class StudyStepSerializer(serializers.ModelSerializer):
         response = self.context["responses"].get(step.id)
         if response is None: return None
         return {"questionnaire": response.questionnaire, "version": response.version, "language": response.language, "answers": response.answers, "submitted_at": response.submitted_at}
+
+    # Whether its questionnaire or text page is still to be translated into the session's language
+    def get_untranslated(self, step: StudyStep) -> bool:
+        return lacks_translation(self.context["language"], step.config)
 
 
 # --------------------------------------------------------------------------------
@@ -150,6 +156,12 @@ class StudySessionSerializer(serializers.ModelSerializer):
     def get_started_by(self, session: StudySession) -> str | None:
         return None if (session.started_by is None) else session.started_by.username
 
+    # A session that shows, or showed, a page in English for want of a translation stays a pilot
+    def validate_is_pilot(self, is_pilot: bool) -> bool:
+        if self.instance.is_pilot and (not is_pilot) and pilot_only(self.instance):
+            raise serializers.ValidationError("This session shows pages in English that aren't translated into its language yet, so it stays a pilot.")
+        return is_pilot
+
     # The step a running session is on: its id, its place, the step itself, and where it stands
     # (enough for a list to say what the participant is doing, and whether they wait for the researcher)
     def get_current_step(self, session: StudySession) -> dict[str, object] | None:
@@ -176,6 +188,7 @@ class StudySessionDetailSerializer(StudySessionSerializer):
             "current"   : pending[0] if ((session.status == "active") and pending) else None,
             "attempts"  : attempts_by_step([step for step in steps if step.kind == "chat"]),
             "responses" : {response.step_id: response for response in QuestionnaireResponse.objects.filter(step__session=session)},
+            "language"  : session.language,
         }
         return StudyStepSerializer(steps, many=True, context=context).data
 

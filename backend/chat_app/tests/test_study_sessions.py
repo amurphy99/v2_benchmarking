@@ -210,7 +210,7 @@ class SessionStartTests(StudySessionTestCase):
             del QUESTIONNAIRES["sample_mid_session"]["de"]
             refused = self.post_start(protocol)
         self.assertEqual(refused.status_code, 400)
-        self.assertEqual([str(problem) for problem in refused.data], ["Step 1: `sample_mid_session` has no German translation.", "Step 2: the chat type `unguided` doesn't run in German."])
+        self.assertEqual([str(problem) for problem in refused.data], ["Step 1: `sample_mid_session` has no German translation yet (a pilot session can show it in English).", "Step 2: the chat type `unguided` doesn't run in German."])
 
         # A language no chat runs in runs no session
         Profile.objects.filter(id=self.account.id).update(language="fr-FR")
@@ -220,6 +220,32 @@ class SessionStartTests(StudySessionTestCase):
         # With every translation there, the session runs in the account's language
         Profile.objects.filter(id=self.account.id).update(language="de-DE")
         self.assertEqual(self.start([QUESTIONNAIRE, chat_step(), PAGE], "German")["language"], "de-DE")
+
+    # A pilot may start before its files are translated, and stays a pilot while one still isn't
+    def test_a_pilot_may_start_before_its_files_are_translated(self) -> None:
+        Profile.objects.filter(id=self.account.id).update(language="de-DE")
+        protocol = make_protocol([QUESTIONNAIRE, PAGE, chat_step()])
+        unguided = make_protocol([{"kind": "chat", "chat_type": "unguided"}], "Open")
+        with patch.dict(QUESTIONNAIRES["sample_mid_session"]):
+            del QUESTIONNAIRES["sample_mid_session"]["de"]
+
+            # A real session is refused, and so is a pilot whose chat type doesn't run in the language
+            self.assertEqual(self.post_start(protocol).status_code, 400)
+            self.assertEqual(self.post_start(unguided, is_pilot=True).status_code, 400)
+
+            # A pilot starts in the account's language all the same, and says which step has no translation
+            session = self.post_start(protocol, is_pilot=True).data
+            self.assertEqual((session["language"], session["is_pilot"]), ("de-DE", True))
+            self.assertEqual([step["untranslated"] for step in session["steps"]], [True, False, False])
+
+            # While a file is untranslated, the session can't be made a real one
+            url = reverse("study_session-detail", kwargs={"pk": session["id"]})
+            self.assertEqual(self.api.patch(url, {"is_pilot": False}, format="json").status_code, 400)
+            self.assertTrue(StudySession.objects.get().is_pilot)
+
+        # With the translation there, nothing of it was shown in English, and the mark can come off
+        self.assertEqual([step["untranslated"] for step in self.read(session)["steps"]], [False, False, False])
+        self.assertEqual(self.api.patch(url, {"is_pilot": False}, format="json").data["is_pilot"], False)
 
     # A protocol a session was started from can't be deleted, even once the session is over
     def test_a_protocol_with_sessions_cannot_be_deleted(self) -> None:

@@ -1,0 +1,114 @@
+{
+    "description" : "Post-session questionnaire (draft of 2026-12-02, deliberately long until the IRB version is settled): about the session as a whole, after both rounds. All of its items are our own. `compare_*` ask which round a question describes better. The two configurations are counterbalanced, so before analysis recode them from round to configuration (flip the scale for participants who had the cues on in Round 2). `feature_*` are rated from very distracting (1) to very helpful (5); \"Didn't notice\" is no point on that scale and is saved as the id `didnt_notice`, never as a number. `comfort_speaking` repeats the pre-session question of the same id, to see whether the session changed it. English only so far.",
+    "kind"        : "post_session",
+    "version"     : 1,
+    "title"       : "Post-Session Questionnaire",
+    "intro"       : "You talked with the avatar in two rounds, and some of the avatar's features were different in each round. Please answer these questions about the session as a whole.",
+    "sections"    : [
+        {
+            "title" : "Comparing the rounds",
+            "text"  : "For each question, choose the round it describes better, or \"No difference.\"",
+            "scale" : {"labels": ["Round 1, much more", "Round 1, somewhat more", "No difference", "Round 2, somewhat more", "Round 2, much more"]},
+            "items" : [
+                {"id": "compare_natural",     "type": "rating", "text": "In which round did the conversations feel more natural?"},
+                {"id": "compare_smooth",      "type": "rating", "text": "In which round did the conversations flow more smoothly?"},
+                {"id": "compare_turn",        "type": "rating", "text": "In which round was it easier to tell when it was your turn to speak?"},
+                {"id": "compare_timing",      "type": "rating", "text": "In which round did the avatar respond at better moments?"},
+                {"id": "compare_interrupted", "type": "rating", "text": "In which round did the avatar interrupt you more?"},
+                {"id": "compare_waited",      "type": "rating", "text": "In which round did you wait longer for the avatar to respond?"},
+                {"id": "compare_attention",   "type": "rating", "text": "In which round did the avatar seem to pay more attention to you?"},
+                {"id": "compare_humanlike",   "type": "rating", "text": "In which round did the avatar seem more humanlike?"},
+                {"id": "compare_liked",       "type": "rating", "text": "In which round did you like the avatar more?"},
+                {"id": "compare_enjoyed",     "type": "rating", "text": "In which round did you enjoy the conversations more?"},
+                {"id": "compare_comfortable", "type": "rating", "text": "In which round did you feel more comfortable?"},
+                {"id": "compare_preferred",   "type": "rating", "text": "Overall, which round did you prefer?"}
+            ]
+        },
+        {
+            "title" : "Differences you noticed",
+            "items" : [
+                {
+                    "id"      : "noticed_differences",
+                    "type"    : "choice",
+                    "text"    : "Did you notice any differences in the avatar between Round 1 and Round 2?",
+                    "options" : [
+                        {"id": "yes",      "label": "Yes"},
+                        {"id": "no",       "label": "No"},
+                        {"id": "not_sure", "label": "Not sure"}
+                    ]
+                },
+                {"id": "differences_noticed", "type": "text", "text": "What differences did you notice?", "long": true, "show_if": {"item": "noticed_differences", "any_of": ["yes", "not_sure"]}},
+                {
+                    "id"      : "differences_changed_talk",
+                    "type"    : "choice",
+                    "text"    : "Did these differences change how you talked with the avatar?",
+                    "show_if" : {"item": "noticed_differences", "any_of": ["yes", "not_sure"]},
+                    "options" : [
+                        {"id": "yes",      "label": "Yes"},
+                        {"id": "no",       "label": "No"},
+                        {"id": "not_sure", "label": "Not sure"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "The avatar's features",
+            "text"  : "Thinking about the whole session, was each of these helpful or distracting during your conversations?",
+            "scale" : {"labels": ["Very distracting", "Somewhat distracting", "Neither", "Somewhat helpful", "Very helpful"], "apart": {"id": "didnt_notice", "label": "Didn't notice"}},
+            "items" : [
+                {"id": "feature_gaze",         "type": "rating", "text": "Where the avatar looked"},
+                {"id": "feature_expressions",  "type": "rating", "text": "The avatar's facial expressions"},
+                {"id": "feature_lights",       "type": "rating", "text": "Lights or other signals on the screen"},
+                {"id": "feature_objects",      "type": "rating", "text": "Objects the avatar held, such as a map or card"},
+                {"id": "feature_backchannels", "type": "rating", "text": "Small reactions while you talked, such as a nod or \"mm-hm\""},
+                {"id": "feature_pauses",       "type": "rating", "text": "How the avatar handled pauses and interruptions"},
+                {"id": "feature_voice",        "type": "rating", "text": "The avatar's voice"},
+                {"id": "feature_appearance",   "type": "rating", "text": "The avatar's appearance"}
+            ]
+        },
+        {
+            "title" : "The session",
+            "text"  : "How much do you agree with each statement about the session as a whole?",
+            "scale" : {"labels": ["Strongly disagree", "Disagree", "Neutral", "Agree", "Strongly agree"]},
+            "items" : [
+                {"id": "enjoyed_session",             "type": "rating", "text": "I enjoyed taking part in this session."},
+                {"id": "instructions_clear",          "type": "rating", "text": "The instructions were clear."},
+                {"id": "tasks_understandable",        "type": "rating", "text": "The tasks were easy to understand."},
+                {"id": "tasks_enjoyable",             "type": "rating", "text": "The tasks were enjoyable."},
+                {"id": "comfortable_speaking_avatar", "type": "rating", "text": "I felt comfortable speaking out loud with the avatar."},
+                {"id": "use_for_similar_tasks",       "type": "rating", "text": "I would like to use an avatar like this for tasks like these."},
+                {"id": "use_for_everyday_tasks",      "type": "rating", "text": "I would like to use an avatar like this for other everyday tasks."},
+                {"id": "talk_again",                  "type": "rating", "text": "I would talk with an avatar like this again."},
+                {"id": "session_too_long",            "type": "rating", "text": "The session felt too long."}
+            ]
+        },
+        {
+            "title" : "Final questions",
+            "items" : [
+                {
+                    "id"      : "comfort_speaking",
+                    "type"    : "choice",
+                    "text"    : "How comfortable are you speaking out loud with a computer or AI?",
+                    "options" : [
+                        {"id": "very_uncomfortable",     "label": "Very uncomfortable"},
+                        {"id": "somewhat_uncomfortable", "label": "Somewhat uncomfortable"},
+                        {"id": "neutral",                "label": "Neutral"},
+                        {"id": "somewhat_comfortable",   "label": "Somewhat comfortable"},
+                        {"id": "very_comfortable",       "label": "Very comfortable"}
+                    ]
+                },
+                {
+                    "id"      : "technical_problems",
+                    "type"    : "choice",
+                    "text"    : "Did you have any technical problems during the session (for example, with the sound, microphone, or screen)?",
+                    "options" : [
+                        {"id": "yes", "label": "Yes"},
+                        {"id": "no",  "label": "No"}
+                    ]
+                },
+                {"id": "technical_problems_what", "type": "text", "text": "What happened?", "long": true, "show_if": {"item": "technical_problems", "any_of": ["yes"]}},
+                {"id": "anything_else",           "type": "text", "text": "Is there anything else you'd like to tell us about the avatar or the session?", "long": true, "required": false}
+            ]
+        }
+    ]
+}

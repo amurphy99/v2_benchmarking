@@ -7,7 +7,10 @@ a set of answers can be read down in one pass. The questions are shown in
 English whatever language the participant saw them in: answers are saved by
 item and option id, which mean the same in every language. A rating is its
 number with its place marked on a row of dots, and the words on that point when
-it has any. A choice is its option's words, and typed answers are as typed.
+it has any, or the words of its scale's answer apart from the points ("Didn't
+notice"). A choice is its option's words, and typed answers are as typed. A
+question the participant was never asked, because it waits on an answer they
+didn't give, says so instead of counting as unanswered.
 
 The answers keep the version of the questionnaire they were given to. When the
 library's file has changed since, a note says so, because the questions drawn
@@ -23,7 +26,7 @@ import type { ReactElement } from "react";
 // From this project
 import type { LibraryQuestionnaire, QuestionItem, QuestionnaireAnswer, QuestionOption, QuestionSection, StudyLibrary, StudyResponse } from "@/api";
 import type { ScalePoint                                                                                                            } from "@/components/study/questionnaireAnswers";
-import      { scalePoints                                                                                                           } from "@/components/study/questionnaireAnswers";
+import      { isAsked, scalePoints                                                                                                  } from "@/components/study/questionnaireAnswers";
 import      { languageLabel                                                                                                         } from "../../components/participants/ParticipantSettingsFields";
 import      { LIBRARY_SOURCE_LANGUAGE                                                                                               } from "../libraryLabels";
 import      { dayTime                                                                                                               } from "../sessionStates";
@@ -31,8 +34,9 @@ import      { dayTime                                                           
 // One line: the question on the left, and its answer on the right (under it on a narrow screen)
 const ANSWER_LINE_CLASS = "grid gap-x-6 gap-y-1 border-b border-admin-border py-2 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]";
 
-// A question with no answer
+// A question with no answer, and one that was never put to the participant
 const NOT_ANSWERED = <span className="text-admin-subtext">Not answered</span>;
+const NOT_ASKED    = <span className="text-admin-subtext">Not asked</span>;
 
 
 // ================================================================================
@@ -68,7 +72,9 @@ export function SessionAnswers({response, library, now}: {
                         {section.items.map((item: QuestionItem) => (
                             <div className={ANSWER_LINE_CLASS} key={item.id}>
                                 <div className="text-sm text-admin-text">{(item.text === "") ? scaleEnds(item) : item.text}</div>
-                                <div className="text-sm text-admin-text">{(item.id in response.answers) ? <Answer answer={response.answers[item.id]} item={item} /> : NOT_ANSWERED}</div>
+                                <div className="text-sm text-admin-text">
+                                    {(item.id in response.answers) ? <Answer answer={response.answers[item.id]} item={item} /> : isAsked(item, response.answers) ? NOT_ANSWERED : NOT_ASKED}
+                                </div>
                             </div>
                         ))}
                     </div>
@@ -105,6 +111,9 @@ function scaleEnds(item: QuestionItem): string {
 // --------------------------------------------------------------------------------
 // An answer in words: a rating's point, a choice's options, or what was typed
 function Answer({item, answer}: {item: QuestionItem; answer: QuestionnaireAnswer}): ReactElement {
+    // A rating answered apart from its scale's points: that answer's words, with no place on the scale
+    if ((item.type === "rating") && (item.scale.apart !== null) && (answer === item.scale.apart.id)) return <span className="text-admin-subtext">{item.scale.apart.label}</span>;
+
     // A rating: its number, where that sits on the scale, and the words on the point when it has any
     if ((item.type === "rating") && (typeof answer === "number")) {
         const points = scalePoints(item.scale);

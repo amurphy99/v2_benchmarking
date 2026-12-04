@@ -448,24 +448,36 @@ export type SessionTaskHistory = {recorded: boolean; view: MapTaskHistory | Plan
 // (`STUDY_CONTENTS` in that file: the `content` of each language a chat can run in)
 export type ContentLanguage = "en" | "de" | "el";
 
-// The scale a statement is rated on (an answer is one of its points' numbers, from `start`)
-export type RatingScale = {
-    points : number;            // How many points it has
-    start  : 0 | 1;             // The number of its first point
-    low    : string;            // The words at its first point
-    high   : string;            // The words at its last point
-    labels : string[] | null;   // The words on every point (null when only the ends are named)
-};
-
-// One thing a choice item offers (an answer is its id)
+// One thing a choice item offers, or a scale's one answer apart from its points (saved by its id)
 export type QuestionOption = {id: string; label: string};
 
-// One question, by its `type` (`id` is what its answer is saved under; `required`: it needs an answer)
-export type QuestionItem =
-    | {id: string; required: boolean; type: "rating"; text: string; scale: RatingScale; shared: boolean}  // `text` is "" for a pair of opposite words; `shared`: the scale is its section's
-    | {id: string; required: boolean; type: "choice" | "multi_choice"; text: string; options: QuestionOption[]}
-    | {id: string; required: boolean; type: "text"; text: string; long: boolean}                          // `long`: a box of several lines
-    | {id: string; required: boolean; type: "number"; text: string; min: number | null; max: number | null; whole: boolean};
+// The scale a statement is rated on (an answer is a point's number, from `start`, or `apart`'s id)
+export type RatingScale = {
+    points : number;                  // How many points it has
+    start  : 0 | 1;                   // The number of its first point
+    low    : string;                  // The words at its first point
+    high   : string;                  // The words at its last point
+    labels : string[] | null;         // The words on every point (null when only the ends are named)
+    apart  : QuestionOption | null;   // An answer that is not a point, such as "Didn't notice" (null: it has none)
+};
+
+// When a question is asked: only once an earlier choice question has one of these options picked
+export type ShowIf = {item: string; any_of: string[]};
+
+// What every question has
+type QuestionBase = {
+    id       : string;          // What its answer is saved under
+    required : boolean;         // It needs an answer whenever it is asked
+    show_if  : ShowIf | null;   // Asked only after a certain answer to an earlier question (null: always asked)
+};
+
+// One question, by its `type`
+export type QuestionItem = QuestionBase & (
+    | {type: "rating"; text: string; scale: RatingScale; shared: boolean}   // `text` is "" for a pair of opposite words; `shared`: the scale is its section's
+    | {type: "choice" | "multi_choice"; text: string; options: QuestionOption[]}
+    | {type: "text"; text: string; long: boolean}                           // `long`: a box of several lines
+    | {type: "number"; text: string; min: number | null; max: number | null; whole: boolean}
+);
 
 // A group of items under one heading ("" for no heading or paragraph)
 export type QuestionSection = {title: string; text: string; items: QuestionItem[]};
@@ -492,9 +504,10 @@ export type TextPageKind = "instructions" | "break";
 // One text page file in one language: a page of text with a Continue button
 export type StudyTextPage = {description: string; kind: TextPageKind; title: string; blocks: TextPageBlock[]};
 
-// One answer: a point's number (rating) or the number typed, an option's id or the words typed, or several option ids
+// One answer: a point's number (rating) or the number typed, an option's id or the words typed,
+// several option ids, or the id of a scale's answer apart from its points
 export type QuestionnaireAnswer  = number | string | string[];
-export type QuestionnaireAnswers = Record<string, QuestionnaireAnswer>;   // By item id (an unanswered item has no entry)
+export type QuestionnaireAnswers = Record<string, QuestionnaireAnswer>;   // By item id (an item unanswered, or not asked, has no entry)
 
 // Why the backend refused one answer (`AnswerError` in `library.py`)
 export const ANSWER_ERRORS = ["required", "invalid", "unknown_item"] as const;
@@ -600,6 +613,7 @@ export type StudyStep = {
     restarted_at : string | null;          // The researcher last restarted it
     attempts     : StudyAttempt[];         // A chat step's chats, oldest first ([] for another kind)
     response     : StudyResponse | null;   // A questionnaire step's answers (null until submitted, and for another kind)
+    untranslated : boolean;                // Its file has no copy in the session's language (a pilot is shown the English one)
 };
 
 // The step a running session is on, as every session carries it
@@ -657,11 +671,12 @@ export type StudyChatShown = {
 export type StudyOpenState = Exclude<StudyStepState, "gated" | "waiting" | "completed" | "skipped">;
 
 // A running session's step: only its id while it waits for its release, else what the page draws
+// (`untranslated`: a pilot's file with no copy in the session's language yet, sent in English)
 export type StudyShownStep =
     | {id: number; state: "gated"}
-    | {id: number; state: StudyOpenState; kind: "text_page";     text_page     : Omit<StudyTextPage, "description">}
-    | {id: number; state: StudyOpenState; kind: "questionnaire"; questionnaire : Omit<Questionnaire, "description">}
-    | {id: number; state: StudyOpenState; kind: "chat";          chat          : StudyChatShown};
+    | {id: number; state: StudyOpenState; kind: "text_page";     untranslated: boolean; text_page     : Omit<StudyTextPage, "description">}
+    | {id: number; state: StudyOpenState; kind: "questionnaire"; untranslated: boolean; questionnaire : Omit<Questionnaire, "description">}
+    | {id: number; state: StudyOpenState; kind: "chat";          chat: StudyChatShown};
 
 // How far along a session is, for its "Part 3 of 10" marker
 export type StudyProgress = {part: number; of: number};

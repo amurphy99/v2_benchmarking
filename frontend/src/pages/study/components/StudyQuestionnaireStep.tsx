@@ -19,6 +19,11 @@ page (`draft`), which keeps them while the session shows another step: a
 researcher restarting an earlier step takes the participant away from a form
 they had begun.
 
+A question that waits on an earlier answer shows only once that answer is one
+it names. Changing the earlier answer takes the question away again, and what
+was answered to it goes with it, so nothing is handed in for a question that
+wasn't asked.
+
 */
 import type { ReactElement                } from "react";
 import      { useEffect, useRef, useState } from "react";
@@ -30,7 +35,7 @@ import      { refusedAnswers                                                    
 import        QuestionnaireForm                                                                     from "@/components/study/QuestionnaireForm";
 import type { FormText                                                                            } from "@/components/study/formText";
 import type { AnswerHandler                                                                       } from "@/components/study/questionnaireAnswers";
-import      { unansweredRequired, withAnswer                                                      } from "@/components/study/questionnaireAnswers";
+import      { askedAnswers, unansweredRequired, withAnswer                                        } from "@/components/study/questionnaireAnswers";
 import      { useSubmitStudyAnswers                                                               } from "@/hooks/queries/useStudyParticipant";
 import type { StudyText                                                                           } from "../studyText";
 import      { StudyButton                                                                         } from "./StudyButton";
@@ -47,10 +52,11 @@ const MARKED_QUESTION_SELECTOR = '[role="alert"]';
 // Study Questionnaire Step
 // ================================================================================
 // One section's questions, then the page marker, Back, and Next or Submit
-export function StudyQuestionnaireStep({stepId, questionnaire, draft, onDraft, text, formText, progress, offline}: {
+export function StudyQuestionnaireStep({stepId, questionnaire, untranslated, draft, onDraft, text, formText, progress, offline}: {
     // The step
     stepId        : number;                                                // The step, for handing its answers in
     questionnaire : Pick<Questionnaire, "title" | "intro" | "sections">;   // The questionnaire, in the session's language
+    untranslated  : boolean;                                               // It has no copy in that language yet, so this is the English one
 
     // What has been filled in
     draft   : StudyDraft;                                             // The answers so far, and the page the participant is on
@@ -78,9 +84,9 @@ export function StudyQuestionnaireStep({stepId, questionnaire, draft, onDraft, t
     // --------------------------------------------------------------------------------
     // Answers and Marks
     // --------------------------------------------------------------------------------
-    // Keep one answer, and take its question's mark away
+    // Keep one answer (dropping any to questions it un-asks), and take its question's mark away
     const onAnswer: AnswerHandler = (itemId: string, answer: QuestionnaireAnswer | null): void => {
-        onDraft((now: StudyDraft) => ({...now, answers: withAnswer(now.answers, itemId, answer)}));
+        onDraft((now: StudyDraft) => ({...now, answers: askedAnswers(questionnaire, withAnswer(now.answers, itemId, answer))}));
         if (itemId in errors) setErrors(({[itemId]: _answered, ...others}: Record<string, AnswerError>) => others);
     };
 
@@ -125,7 +131,7 @@ export function StudyQuestionnaireStep({stepId, questionnaire, draft, onDraft, t
     // Render
     // --------------------------------------------------------------------------------
     return (
-        <StudyFrame layout="form" offline={offline} progress={progress} text={text}>
+        <StudyFrame layout="form" note={untranslated ? text.untranslated : undefined} offline={offline} progress={progress} text={text}>
             <div ref={formRef}>
                 <QuestionnaireForm answers={draft.answers} disabled={hand.isPending} errors={errors} onAnswer={onAnswer} questionnaire={shown} text={formText} />
             </div>

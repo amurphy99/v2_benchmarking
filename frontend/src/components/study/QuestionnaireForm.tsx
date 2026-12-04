@@ -13,6 +13,10 @@ drawn as one grid (`RatingGrid`), and every other item gets a card of its own
 (`QuestionField`). The form is a CSS container, so those pieces lay themselves
 out by the form's width, not the window's.
 
+A question that waits on an earlier answer (`show_if`) is drawn only once that
+answer is one it names (`isAsked`), so it appears, and goes again, as the
+participant answers the question before it.
+
 Bootstrap's own rules for headings and paragraphs outrank Tailwind's classes,
 so their sizes and margins carry the `!` modifier.
 
@@ -23,6 +27,7 @@ import type { ReactElement } from "react";
 import type { AnswerError, QuestionItem, Questionnaire, QuestionnaireAnswers, QuestionSection } from "@/api";
 import type { FormText                                                                        } from "./formText";
 import type { AnswerHandler, RatingItem                                                       } from "./questionnaireAnswers";
+import      { isAsked                                                                         } from "./questionnaireAnswers";
 import        QuestionField                                                                     from "./QuestionField";
 import        RatingGrid                                                                        from "./RatingGrid";
 
@@ -30,10 +35,11 @@ import        RatingGrid                                                        
 type ItemRun = {kind: "grid"; items: RatingItem[]} | {kind: "field"; item: QuestionItem};
 
 
-// Split a section's items into runs, keeping their order
-function itemRuns(section: QuestionSection): ItemRun[] {
+// Split the items a section asks now into runs, keeping their order
+function itemRuns(section: QuestionSection, answers: QuestionnaireAnswers): ItemRun[] {
     const runs: ItemRun[] = [];
     for (const item of section.items) {
+        if (!isAsked(item, answers)) continue;
         const last = runs[runs.length - 1];
         if ((item.type !== "rating") || !item.shared) runs.push({kind: "field", item});
         else if (last?.kind === "grid")               last.items.push(item);
@@ -75,7 +81,7 @@ export default function QuestionnaireForm({questionnaire, answers, errors, disab
                     {(section.text  === "") ? null : <p className="m-0! text-lg leading-relaxed text-chat-subtext">{section.text}</p>}
 
                     {/* Its questions: a grid for ratings that share its scale, and a card for every other item */}
-                    {itemRuns(section).map((run: ItemRun) => (run.kind === "grid") ? (
+                    {itemRuns(section, answers).map((run: ItemRun) => (run.kind === "grid") ? (
                         <RatingGrid answers={answers} disabled={disabled} errors={errors} items={run.items} key={run.items[0].id} onAnswer={onAnswer} text={text} />
                     ) : (
                         <QuestionField answer={answers[run.item.id]} disabled={disabled} error={errors[run.item.id]} item={run.item} key={run.item.id} onAnswer={onAnswer} text={text} />

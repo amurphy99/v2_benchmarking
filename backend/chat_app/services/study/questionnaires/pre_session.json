@@ -1,0 +1,252 @@
+{
+    "description" : "Pre-session questionnaire (draft of 2026-12-02, deliberately long until the IRB version is settled): about the participant, their languages, and their experience with AI. Its instructions say any question may be skipped, so no item needs an answer. `aias_*` is the AI Attitude Scale (AIAS-4; Grassini, 2023, https://doi.org/10.3389/fpsyg.2023.1191628), worded and anchored as in the paper and scored as the mean of its four items. The voice-assistant options of `voice_ai_experience` follow Liu et al. (CHI 2025, https://doi.org/10.1145/3706598.3714228). `comfort_speaking` is asked again, word for word, at the end of the post-session questionnaire. `ai_language_share` is asked when `ai_languages` includes Other, the nearest the form comes to \"more than one language\". Every other item is our own. English only so far.",
+    "kind"        : "pre_session",
+    "version"     : 1,
+    "title"       : "Pre-Session Questionnaire",
+    "intro"       : "Please answer a few questions about yourself and your experience with AI. You can skip any question you'd prefer not to answer.",
+    "sections"    : [
+        {
+            "title" : "About you",
+            "items" : [
+                {
+                    "id"       : "age",
+                    "type"     : "choice",
+                    "text"     : "What is your age?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "age_18_19",         "label": "18–19"},
+                        {"id": "age_20_25",         "label": "20–25"},
+                        {"id": "age_26_30",         "label": "26–30"},
+                        {"id": "age_31_35",         "label": "31–35"},
+                        {"id": "age_36_40",         "label": "36–40"},
+                        {"id": "age_41_50",         "label": "41–50"},
+                        {"id": "over_50",           "label": "Over 50"},
+                        {"id": "prefer_not_to_say", "label": "Prefer not to say"}
+                    ]
+                },
+                {
+                    "id"       : "gender",
+                    "type"     : "choice",
+                    "text"     : "What is your gender?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "woman",             "label": "Woman"},
+                        {"id": "man",               "label": "Man"},
+                        {"id": "non_binary",        "label": "Non-binary"},
+                        {"id": "self_describe",     "label": "Prefer to self-describe"},
+                        {"id": "prefer_not_to_say", "label": "Prefer not to say"}
+                    ]
+                },
+                {"id": "gender_self_described", "type": "text", "text": "How would you describe your gender?", "show_if": {"item": "gender", "any_of": ["self_describe"]}, "required": false},
+                {
+                    "id"       : "education",
+                    "type"     : "choice",
+                    "text"     : "What is the highest level of education you have completed?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "high_school",       "label": "High school or equivalent"},
+                        {"id": "some_college",      "label": "Some college"},
+                        {"id": "associate",         "label": "Associate degree"},
+                        {"id": "bachelors",         "label": "Bachelor's degree"},
+                        {"id": "masters",           "label": "Master's degree"},
+                        {"id": "doctoral",          "label": "Doctoral or professional degree"},
+                        {"id": "prefer_not_to_say", "label": "Prefer not to say"}
+                    ]
+                },
+                {"id": "occupation",            "type": "text", "text": "What is your occupation?", "required": false}
+            ]
+        },
+        {
+            "title" : "Languages",
+            "items" : [
+                {
+                    "id"       : "english_native",
+                    "type"     : "choice",
+                    "text"     : "Is English your native language?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "native",     "label": "Native speaker"},
+                        {"id": "non_native", "label": "Non-native speaker"}
+                    ]
+                },
+                {"id": "native_language", "type": "text", "text": "What is your native language?", "show_if": {"item": "english_native", "any_of": ["non_native"]}, "required": false},
+                {
+                    "id"       : "english_proficiency",
+                    "type"     : "choice",
+                    "text"     : "How would you describe your own proficiency in English?",
+                    "show_if"  : {"item": "english_native", "any_of": ["non_native"]},
+                    "required" : false,
+                    "options"  : [
+                        {"id": "basic",        "label": "Basic (I can manage simple conversations)"},
+                        {"id": "intermediate", "label": "Intermediate (I can talk about everyday topics)"},
+                        {"id": "advanced",     "label": "Advanced (I can discuss most topics with ease)"},
+                        {"id": "fluent",       "label": "Fluent (close to a native speaker)"}
+                    ]
+                },
+                {"id": "other_languages", "type": "text", "text": "What other languages do you speak, if any?", "required": false}
+            ]
+        },
+        {
+            "title" : "Experience with AI",
+            "items" : [
+                {
+                    "id"       : "ai_use_frequency",
+                    "type"     : "choice",
+                    "text"     : "How often do you use conversational AI (for example, ChatGPT, Claude, Siri, Alexa)?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "never",                "label": "Never"},
+                        {"id": "less_than_monthly",    "label": "Less than once a month"},
+                        {"id": "monthly",              "label": "Monthly"},
+                        {"id": "weekly",               "label": "Weekly"},
+                        {"id": "several_times_a_week", "label": "Several times a week"},
+                        {"id": "daily",                "label": "Daily"}
+                    ]
+                },
+                {
+                    "id"       : "voice_ai_experience",
+                    "type"     : "choice",
+                    "text"     : "Which best describes your experience with voice assistants or other AI you talk to out loud (for example, Siri, Alexa, or ChatGPT's voice mode)?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "never_used",    "label": "Never used"},
+                        {"id": "once_or_twice", "label": "Used once or twice"},
+                        {"id": "occasionally",  "label": "Use occasionally, less than once a week"},
+                        {"id": "frequently",    "label": "Use frequently, several times a week"},
+                        {"id": "daily",         "label": "Use daily or almost daily"}
+                    ]
+                },
+                {
+                    "id"       : "ai_usual_mode",
+                    "type"     : "choice",
+                    "text"     : "When you use conversational AI, how do you usually communicate with it?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "always_voice",  "label": "Always by voice"},
+                        {"id": "mostly_voice",  "label": "Mostly by voice"},
+                        {"id": "about_equally", "label": "About equally"},
+                        {"id": "mostly_typing", "label": "Mostly by typing"},
+                        {"id": "always_typing", "label": "Always by typing"},
+                        {"id": "dont_use",      "label": "I don't use it"}
+                    ]
+                },
+                {
+                    "id"       : "ai_preferred_mode",
+                    "type"     : "choice",
+                    "text"     : "If you could choose, would you rather use conversational AI by voice or by typing?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "strongly_voice",  "label": "Strongly prefer voice"},
+                        {"id": "somewhat_voice",  "label": "Somewhat prefer voice"},
+                        {"id": "no_preference",   "label": "No preference"},
+                        {"id": "somewhat_typing", "label": "Somewhat prefer typing"},
+                        {"id": "strongly_typing", "label": "Strongly prefer typing"}
+                    ]
+                },
+                {
+                    "id"       : "ai_languages",
+                    "type"     : "multi_choice",
+                    "text"     : "Which languages do you use when talking or typing to conversational AI?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "english",  "label": "English"},
+                        {"id": "other",    "label": "Other (please specify)"},
+                        {"id": "dont_use", "label": "I don't use it"}
+                    ]
+                },
+                {"id": "ai_languages_other", "type": "text", "text": "Which other language or languages?", "show_if": {"item": "ai_languages", "any_of": ["other"]}, "required": false},
+                {"id": "ai_language_share",  "type": "text", "text": "About what share of your use of conversational AI is in each language (for example, \"English 70%, Greek 30%\")?", "show_if": {"item": "ai_languages", "any_of": ["other"]}, "required": false},
+                {
+                    "id"       : "switched_language",
+                    "type"     : "choice",
+                    "text"     : "Have you ever switched to another language because the AI worked poorly in the one you were using?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "yes",      "label": "Yes"},
+                        {"id": "no",       "label": "No"},
+                        {"id": "dont_use", "label": "I don't use it"}
+                    ]
+                },
+                {
+                    "id"       : "ai_uses",
+                    "type"     : "multi_choice",
+                    "text"     : "What do you mainly use conversational AI for?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "work",          "label": "Work"},
+                        {"id": "study",         "label": "Study"},
+                        {"id": "looking_up",    "label": "Looking up information"},
+                        {"id": "writing",       "label": "Writing or editing"},
+                        {"id": "coding",        "label": "Coding"},
+                        {"id": "entertainment", "label": "Entertainment"},
+                        {"id": "companionship", "label": "Companionship or emotional support"},
+                        {"id": "voice_tasks",   "label": "Voice assistant tasks (for example, timers, smart home)"},
+                        {"id": "other",         "label": "Other (please specify)"},
+                        {"id": "dont_use",      "label": "I don't use it"}
+                    ]
+                },
+                {"id": "ai_uses_other",      "type": "text", "text": "What else do you use it for?", "show_if": {"item": "ai_uses", "any_of": ["other"]}, "required": false},
+                {
+                    "id"       : "ai_relationship",
+                    "type"     : "choice",
+                    "text"     : "How would you describe your relationship with conversational AI?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "tool",        "label": "Purely a tool"},
+                        {"id": "mostly_tool", "label": "Mostly a tool, with some social side"},
+                        {"id": "assistant",   "label": "Like an assistant or colleague"},
+                        {"id": "friend",      "label": "Like a friend or companion"},
+                        {"id": "none",        "label": "I don't have a relationship with it"}
+                    ]
+                },
+                {
+                    "id"       : "ai_attitude",
+                    "type"     : "choice",
+                    "text"     : "What is your general attitude toward the development of AI?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "positive",  "label": "Positive"},
+                        {"id": "neutral",   "label": "Neutral"},
+                        {"id": "concerned", "label": "Concerned"}
+                    ]
+                },
+                {
+                    "id"       : "avatar_experience",
+                    "type"     : "choice",
+                    "text"     : "Have you talked with an animated avatar or virtual character before (for example, in a game, an app, or customer service)?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "never",         "label": "Never"},
+                        {"id": "once_or_twice", "label": "Once or twice"},
+                        {"id": "a_few_times",   "label": "A few times"},
+                        {"id": "often",         "label": "Often"}
+                    ]
+                },
+                {
+                    "id"       : "comfort_speaking",
+                    "type"     : "choice",
+                    "text"     : "How comfortable are you speaking out loud with a computer or AI?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "very_uncomfortable",     "label": "Very uncomfortable"},
+                        {"id": "somewhat_uncomfortable", "label": "Somewhat uncomfortable"},
+                        {"id": "neutral",                "label": "Neutral"},
+                        {"id": "somewhat_comfortable",   "label": "Somewhat comfortable"},
+                        {"id": "very_comfortable",       "label": "Very comfortable"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "Attitudes toward AI",
+            "text"  : "How much do you agree with each statement?",
+            "scale" : {"points": 10, "low": "Not at all", "high": "Completely agree"},
+            "items" : [
+                {"id": "aias_improve_life",      "type": "rating", "text": "I believe that AI will improve my life.", "required": false},
+                {"id": "aias_improve_work",      "type": "rating", "text": "I believe that AI will improve my work.", "required": false},
+                {"id": "aias_future_use",        "type": "rating", "text": "I think I will use AI technology in the future.", "required": false},
+                {"id": "aias_positive_humanity", "type": "rating", "text": "I think AI technology is positive for humanity.", "required": false}
+            ]
+        }
+    ]
+}

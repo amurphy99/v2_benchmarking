@@ -31,6 +31,7 @@ import      { LuChevronDown, LuCircle, LuCircleCheck, LuCirclePause, LuRotateCcw
 // From this project
 import type { StudyAttempt, StudyLibrary, StudyStep, StudyStepMove, StudyStepState } from "@/api";
 import      { AdminButton                                                          } from "../../components/ui/AdminButton";
+import      { Pill                                                                 } from "../../components/ui/Pill";
 import      { stepSummary                                                          } from "../protocolSteps";
 import      { clockTime, stepActivity                                              } from "../sessionStates";
 import      { STEP_WAIT_BAND_CLASS, STEP_WAIT_BAND_RULE_CLASS, STEP_WAIT_ICON      } from "../stepLooks";
@@ -125,6 +126,9 @@ export function SessionStepRow({step, library, now, open, live, busy, onToggle, 
                         <span className="block truncate text-xs text-admin-subtext">{summary.details.join(" · ")}</span>
                     </span>
                     {(summary.cues === null) ? null : <CuesPill on={summary.cues} />}
+
+                    {/* Its file has no copy in the session's language: a pilot is shown the English one */}
+                    {step.untranslated ? <Pill className="shrink-0" value="Shown in English" variant="paused" /> : null}
 
                     {/* What came of it, or what is happening in it */}
                     <span className={`hidden shrink-0 text-right text-xs sm:block ${current ? "font-semibold text-admin-text" : "text-admin-subtext"}`}>{outcome(step, current)}</span>

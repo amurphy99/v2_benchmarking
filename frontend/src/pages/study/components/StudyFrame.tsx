@@ -8,7 +8,10 @@ with no header, footer, or navigation menu. The top row holds the progress
 mark, when the session shows one, in the middle of the page (where a speech
 task has it too, so it never moves between steps), and the Log out button,
 which the page gives only while no session is running, so a participant can't
-sign the shared account out partway through.
+sign the shared account out partway through. Under that row the frame says
+when the backend can't be reached, and gives a screen's note: a pilot session's
+questionnaire or text page that isn't translated yet is shown in English, and
+the note says so in the page's own language.
 
 The screen takes one of three widths: a message card in the middle of the page,
 a page of text, or a questionnaire, whose rating grids need the most room.
@@ -40,11 +43,12 @@ const STUDY_FRAME_LAYOUTS: Record<StudyFrameLayout, string> = {
 // Study Frame
 // ================================================================================
 // The top row, a line when the backend can't be reached, then the screen
-export function StudyFrame({layout, text, progress = null, offline = false, onLogOut, children}: {
+export function StudyFrame({layout, text, progress = null, offline = false, note, onLogOut, children}: {
     layout    : StudyFrameLayout;                 // What the frame holds
     text      : StudyText;                        // The page's words
     progress? : StudyProgress | null | undefined; // How far along the session is (null: no mark)
     offline?  : boolean | undefined;              // The backend can't be reached right now
+    note?     : string | undefined;               // A line about this screen, said over it (none without it)
     onLogOut? : (() => void) | undefined;         // Sign the account out (no button without it)
     children  : ReactNode;                        // The screen
 }): ReactElement {
@@ -63,6 +67,9 @@ export function StudyFrame({layout, text, progress = null, offline = false, onLo
 
             {/* Said while the page can't reach the backend (it keeps asking) */}
             {offline ? <div className="mx-auto mt-3! rounded-full bg-status-paused/15 px-4! py-1.5 text-base font-medium text-chat-text" role="status">{text.unreachable}</div> : null}
+
+            {/* Said about the screen itself (it isn't in the page's language yet) */}
+            {(note !== undefined) ? <div className="mx-auto mt-3! rounded-full border border-chat-border! bg-chat-panel px-4! py-1.5 text-base font-medium text-chat-subtext" role="note">{note}</div> : null}
 
             {/* The screen (the app's layout already wraps every page in the document's one `main`) */}
             <div className={`mx-auto flex w-full flex-1 flex-col ${STUDY_FRAME_LAYOUTS[layout]}`}>{children}</div>

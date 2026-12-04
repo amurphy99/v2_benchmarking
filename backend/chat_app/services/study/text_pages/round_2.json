@@ -1,0 +1,8 @@
+{
+    "description" : "A placeholder for the page before Round 2, until the study's own instructions are written. The number in brackets stands for how many conversations a round has. English only so far.",
+    "kind"        : "instructions",
+    "title"       : "Round 2 of 2",
+    "blocks"      : [
+        {"type": "text", "text": "This is the second and last round. You will have [three] more conversations with the avatar, and then answer some questions about this round."}
+    ]
+}

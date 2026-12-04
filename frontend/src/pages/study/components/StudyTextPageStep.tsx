@@ -23,17 +23,18 @@ import      { StudyFrame                   } from "./StudyFrame";
 // Study Text Page Step
 // ================================================================================
 // The page of text on a card, then Continue
-export function StudyTextPageStep({stepId, page, text, progress, offline}: {
-    stepId   : number;                                   // The step, for completing it
-    page     : Pick<StudyTextPage, "title" | "blocks">;  // The text page, in the session's language
-    text     : StudyText;                                // The study page's own words
-    progress : StudyProgress | null;                     // How far along the session is (null: no mark)
-    offline  : boolean;                                  // The backend can't be reached right now
+export function StudyTextPageStep({stepId, page, untranslated, text, progress, offline}: {
+    stepId       : number;                                   // The step, for completing it
+    page         : Pick<StudyTextPage, "title" | "blocks">;  // The text page, in the session's language
+    untranslated : boolean;                                  // It has no copy in that language yet, so this is the English one
+    text         : StudyText;                                // The study page's own words
+    progress     : StudyProgress | null;                     // How far along the session is (null: no mark)
+    offline      : boolean;                                  // The backend can't be reached right now
 }): ReactElement {
     const complete = useCompleteStudyStep();
 
     return (
-        <StudyFrame layout="text" offline={offline} progress={progress} text={text}>
+        <StudyFrame layout="text" note={untranslated ? text.untranslated : undefined} offline={offline} progress={progress} text={text}>
             <article className="rounded-3xl border border-chat-border! bg-chat-panel px-6! py-8! shadow-sm md:px-10!">
                 <TextPageBlocks page={page} />
             </article>

@@ -11,9 +11,9 @@ README has both formats, with an example of each kind of question.
 
 The files in each folder are the English ones. A translation is a whole copy of
 its file in `<content language>/<id>.json` (`de/`, `el/`) with only the wording
-changed: the same ids, question types, options, scales, and limits, in the same
-order. Answers are saved by item and option id, so they mean the same in every
-language.
+changed: the same ids, question types, options, scales, conditions, and limits,
+in the same order. Answers are saved by item and option id, so they mean the
+same in every language.
 
 Every file is loaded and checked as the backend starts, in every language it
 has, so a broken file stops the startup, naming the file and the field at
@@ -53,6 +53,9 @@ STUDY_ANSWER_MAX_CHARS = 2_000
 # Keys whose text a translation rewrites (every other value must match the English file's)
 STUDY_TRANSLATED_KEYS = frozenset({"description", "title", "intro", "text", "label", "low", "high"})
 
+# Keys whose lists hold ids, which a translation keeps (any other list of plain text is wording)
+STUDY_ID_LIST_KEYS = frozenset({"any_of"})
+
 # An id a protocol, an answer, or a translation goes by
 StudyId = Annotated[str, StringConstraints(pattern=STUDY_ID_PATTERN)]
 
@@ -72,8 +75,13 @@ class _FilePart(BaseModel):
 
 
 # --------------------------------------------------------------------------------
-# Rating Scales and Options
+# Options and Rating Scales
 # --------------------------------------------------------------------------------
+# One thing a choice item offers, or the one answer a scale has apart from its points
+class Option(_FilePart):
+    id    : StudyId
+    label : StudyText
+
 # The scale a statement is rated on: its points, and the words at its two ends or on every point
 class RatingScale(_FilePart):
     """
@@ -81,12 +89,16 @@ class RatingScale(_FilePart):
     words at its ends), or `labels` alone (the words on every point). Either way
     the loaded scale has its size and its end words, so whatever draws it reads
     one shape.
+
+    `apart` is one more answer that is not a point ("Didn't notice"). It is saved
+    by its id, never as a number, so it can't be averaged with the points.
     """
     points : int = Field(ge=STUDY_RATING_MIN_POINTS, le=STUDY_RATING_MAX_POINTS)  # How many points it has
     start  : Literal[0, 1]                = 1     # The number of its first point (an answer is a point's number)
     low    : StudyText                            # The words at its first point ("Strongly disagree")
     high   : StudyText                            # The words at its last point ("Strongly agree")
     labels : tuple[StudyText, ...] | None = None  # The words on every point, when the file names them all
+    apart  : Option | None                = None  # An answer apart from the points, saved by its id (None: it has none)
 
     # A scale that names every point takes its size and its end words from those names
     @model_validator(mode="before")
@@ -104,19 +116,20 @@ class RatingScale(_FilePart):
     def numbers(self) -> range:
         return range(self.start, self.start + self.points)
 
-# One thing a choice item offers
-class Option(_FilePart):
-    id    : StudyId
-    label : StudyText
-
 
 # --------------------------------------------------------------------------------
 # Questionnaire Items
 # --------------------------------------------------------------------------------
-# What every item has: the id its answer is saved under, and whether it needs an answer
+# When an item is asked: only once an earlier choice item has one of these answers
+class ShowIf(_FilePart):
+    item   : StudyId                                    # The choice item it waits on, somewhere before it in the file
+    any_of : tuple[StudyId, ...] = Field(min_length=1)  # That item's options: picking any one of them asks this item
+
+# What every item has: its id, whether it needs an answer, and when it is asked
 class _Item(_FilePart):
-    id       : StudyId
-    required : bool = True
+    id       : StudyId               # What its answer is saved under
+    required : bool          = True  # It needs an answer whenever it is asked
+    show_if  : ShowIf | None = None  # Asked only after a certain answer to an earlier item (None: always asked)
 
 # A statement rated on a scale: its own, or its section's
 class RatingItem(_Item):
@@ -188,6 +201,12 @@ class Section(_FilePart):
             if isinstance(item, RatingItem) and (self.scale_of(item) is None): raise ValueError(f"rating `{item.id}` has no `scale`, and neither does its section")
         return self
 
+    # The participant's page shows one section at a time, so each one always has a question to show
+    @model_validator(mode="after")
+    def some_item_is_always_asked(self) -> Self:
+        if all(item.show_if is not None for item in self.items): raise ValueError("a section needs at least one item without `show_if`, so it always has a question to show")
+        return self
+
     # The scale one of its rating items is rated on
     def scale_of(self, item: RatingItem) -> RatingScale | None:
         return self.scale if (item.scale is None) else item.scale
@@ -201,11 +220,28 @@ class Questionnaire(_FilePart):
     intro       : OptionalText = ""                                      # A paragraph under it ("" for none)
     sections    : tuple[Section, ...] = Field(min_length=1)
 
+    # Every item, in the file's order
+    @property
+    def items(self) -> tuple[Item, ...]:
+        return tuple(item for section in self.sections for item in section.items)
+
     # Answers are saved by item id, so the ids differ across the whole questionnaire
     @model_validator(mode="after")
     def item_ids_are_unique(self) -> Self:
-        item_ids = [item.id for section in self.sections for item in section.items]
+        item_ids = [item.id for item in self.items]
         if len(set(item_ids)) != len(item_ids): raise ValueError("every item id must be different, across all sections")
+        return self
+
+    # A condition reads the answer to a choice item the participant has already come to
+    @model_validator(mode="after")
+    def every_condition_reads_an_earlier_choice(self) -> Self:
+        earlier: dict[str, Item] = {}
+        for item in self.items:
+            if item.show_if is not None:
+                waits_on = earlier.get(item.show_if.item)
+                if not isinstance(waits_on, ChoiceItem): raise ValueError(f"`show_if` of `{item.id}` must name a `choice` or `multi_choice` item that comes before it")
+                if not set(item.show_if.any_of).issubset(waits_on.option_ids): raise ValueError(f"`show_if` of `{item.id}` names an option that `{waits_on.id}` doesn't have")
+            earlier[item.id] = item
         return self
 
 
@@ -246,9 +282,10 @@ def load_library(folder: Path, model: type[StudyFile]) -> dict[str, dict[str, St
     always there. A translation is there when its file exists, and must keep
     everything but the wording (`_structure`). A language a file isn't translated
     into yet is only left out, so the library can hold a file whose translations
-    are still being written (the tests fail until it has them all). Starting a
-    study session refuses a protocol whose files lack the account's language
-    (`sessions.runnable_steps`), so nobody is shown another one.
+    are still being written. Starting a study session refuses a protocol whose
+    files lack the account's language (`sessions.runnable_steps`), so nobody is
+    shown another one. Only a pilot session may start, and it is shown the English
+    file (`sessions.shown_file`).
     """
     library: dict[str, dict[str, StudyFile]] = {}
     for path in sorted(folder.glob("*.json")):
@@ -263,7 +300,7 @@ def load_library(folder: Path, model: type[StudyFile]) -> dict[str, dict[str, St
 
             translation = _read_file(translated_path, model)
             if _structure(translation.model_dump()) != _structure(english.model_dump()):
-                raise ValueError(f"{folder.name}/{content}/{path.name}: everything but its wording must match the English file's (ids, types, options, scales, and limits, in the same order)")
+                raise ValueError(f"{folder.name}/{content}/{path.name}: everything but its wording must match the English file's (ids, types, options, scales, conditions, and limits, in the same order)")
             library[path.stem][content] = translation
 
     # A translation left behind by a file that was renamed or removed
@@ -281,11 +318,18 @@ def _read_file(path: Path, model: type[StudyFile]) -> StudyFile:
 def _structure(value: object) -> object:
     """
     Text under a translated key becomes whether it is there at all, and a list of
-    plain text (a scale's labels, a list block's points) keeps only its length.
+    plain text (a scale's labels, a list block's points) keeps only its length. A
+    list of ids (the options a condition names) is kept as it is.
     """
-    if isinstance(value, dict):          return {key: (bool(item) if (key in STUDY_TRANSLATED_KEYS) else _structure(item)) for key, item in value.items()}
+    if isinstance(value, dict):          return {key: _kept(key, item) for key, item in value.items()}
     if isinstance(value, (list, tuple)): return [("" if isinstance(item, str) else _structure(item)) for item in value]
     return value
+
+# What a translation must keep of one key's value
+def _kept(key: str, value: object) -> object:
+    if key in STUDY_TRANSLATED_KEYS: return bool(value)
+    if key in STUDY_ID_LIST_KEYS:    return list(value)
+    return _structure(value)
 
 
 # Every questionnaire and text page, by id and then by content language
@@ -332,25 +376,46 @@ def library_view() -> dict[str, object]:
 # Find what is wrong with a participant's answers to one questionnaire (nothing: an empty result)
 def answer_errors(questionnaire: Questionnaire, answers: dict[str, object]) -> dict[str, AnswerError]:
     """
-    Answers come by item id. An answer is a point's number (rating), an option's id
-    (choice), a list of option ids (multi_choice), the words typed (text), or the
-    number typed (number). An item left unanswered has no entry at all, so every
-    entry must hold a real answer, and a required item must have an entry.
-    """
-    asked  = {item.id: (item, section) for section in questionnaire.sections for item in section.items}
-    errors : dict[str, AnswerError] = {item_id: "unknown_item" for item_id in answers if item_id not in asked}
+    Answers come by item id. An answer is a point's number or the id of its scale's
+    answer apart from the points (rating), an option's id (choice), a list of option
+    ids (multi_choice), the words typed (text), or the number typed (number). An item
+    left unanswered has no entry at all, so every entry must hold a real answer, and a
+    required item must have an entry.
 
-    # An item with no entry is fine unless it is required; an entry must hold a real answer
-    for item_id, (item, section) in asked.items():
-        if item_id not in answers:
+    An item that waits on an earlier answer (`show_if`) is asked only when that answer
+    is one it names (`is_asked`). One that isn't asked takes no answer at all, so an
+    entry for it is refused, and `required` doesn't apply to it.
+    """
+    items  = {item.id: (item, section) for section in questionnaire.sections for item in section.items}
+    errors : dict[str, AnswerError] = {item_id: "unknown_item" for item_id in answers if item_id not in items}
+
+    for item_id, (item, section) in items.items():
+        # A question that wasn't asked takes no answer
+        if not is_asked(item, answers):
+            if item_id in answers: errors[item_id] = "invalid"
+
+        # One that was is fine with no entry unless it is required; an entry must hold a real answer
+        elif item_id not in answers:
             if item.required: errors[item_id] = "required"
         elif not _answers(item, section, answers[item_id]): errors[item_id] = "invalid"
     return errors
 
+# Whether an item is asked, given the answers (one that waits on an earlier answer may not be)
+def is_asked(item: Item, answers: dict[str, object]) -> bool:
+    if item.show_if is None: return True
+
+    # The earlier item's answer: one option's id, or a list of them (anything else names no option)
+    given  = answers.get(item.show_if.item)
+    picked = given if isinstance(given, list) else [given]
+    return any(option_id in item.show_if.any_of for option_id in picked)
+
 # Whether a value is a real answer to one item
 def _answers(item: Item, section: Section, value: object) -> bool:
-    # A point on the item's scale (`bool` is an `int` in Python, so the type is checked exactly)
-    if isinstance(item, RatingItem): return (type(value) is int) and (value in section.scale_of(item).numbers)
+    # A point on the item's scale (`bool` is an `int` in Python, so the type is checked exactly),
+    # or the one answer its scale has apart from the points
+    if isinstance(item, RatingItem):
+        scale = section.scale_of(item)
+        return ((type(value) is int) and (value in scale.numbers)) or ((scale.apart is not None) and (value == scale.apart.id))
 
     # One of the options, or one or more of them with none repeated
     if isinstance(item, ChoiceItem) and (item.type == "choice"): return isinstance(value, str) and (value in item.option_ids)

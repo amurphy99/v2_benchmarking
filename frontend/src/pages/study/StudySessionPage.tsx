@@ -134,7 +134,7 @@ export function StudySessionPage(): ReactElement {
     if (shown.state === "gated") return <StudyFrame layout="message" offline={offline} progress={progress} text={text}><StudyNotice body={text.gated.body} mark="waiting" title={text.gated.title} /></StudyFrame>;
 
     // A page of text, or a questionnaire (each step mounts fresh, so nothing carries over)
-    if (shown.kind === "text_page") return <StudyTextPageStep key={shown.id} offline={offline} page={shown.text_page} progress={progress} stepId={shown.id} text={text} />;
+    if (shown.kind === "text_page") return <StudyTextPageStep key={shown.id} offline={offline} page={shown.text_page} progress={progress} stepId={shown.id} text={text} untranslated={shown.untranslated} />;
     if (shown.kind === "questionnaire") {
         return (
             <StudyQuestionnaireStep
@@ -147,6 +147,7 @@ export function StudySessionPage(): ReactElement {
                 questionnaire = {shown.questionnaire}
                 stepId        = {shown.id}
                 text          = {text}
+                untranslated  = {shown.untranslated}
             />
         );
     }

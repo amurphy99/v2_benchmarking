@@ -11,6 +11,8 @@ the page's own words are in, and what each of the participant's moves needs.
 How a chat step follows its attempts is in `test_study_chat_steps.py`.
 
 """
+from unittest.mock import patch
+
 import json
 
 from django.contrib.auth import get_user_model
@@ -141,6 +143,28 @@ class ParticipantPageTests(StudySessionTestCase):
         # Its answers are saved with that language
         self.post_answers(session["steps"][1]["id"], real_answers("sample_mid_session"))
         self.assertEqual(QuestionnaireResponse.objects.get().language, "de-DE")
+
+    # A pilot's untranslated file comes in English and says so, and its answers record that language
+    def test_a_pilot_is_shown_an_untranslated_file_in_english(self) -> None:
+        Profile.objects.filter(id=self.account.id).update(language="de-DE")
+        with patch.dict(QUESTIONNAIRES["sample_mid_session"]):
+            del QUESTIONNAIRES["sample_mid_session"]["de"]
+            session = self.start([QUESTIONNAIRE, PAGE], is_pilot=True)
+
+            # The page's own words stay German, and the questionnaire is the English file
+            view  = self.page.get(reverse("study_participant")).data
+            shown = view["session"]["step"]
+            self.assertEqual((view["content_language"], shown["untranslated"]), ("de", True))
+            self.assertEqual(shown["questionnaire"]["title"], QUESTIONNAIRES["sample_mid_session"]["en"].title)
+
+            # Its answers say which language was read, and the translated page after it is German
+            shown = self.post_answers(session["steps"][0]["id"], real_answers("sample_mid_session")).data["session"]["step"]
+            self.assertEqual(QuestionnaireResponse.objects.get().language, "en-US")
+            self.assertEqual((shown["untranslated"], shown["text_page"]["title"]), (False, TEXT_PAGES["sample_instructions"]["de"].title))
+
+        # Answers read in English keep the session a pilot, even once the translation exists
+        url = reverse("study_session-detail", kwargs={"pk": session["id"]})
+        self.assertEqual(self.api.patch(url, {"is_pilot": False}, format="json").status_code, 400)
 
     # The page's own words follow the account until a session runs on it, and then that session
     def test_the_pages_own_words_follow_the_account_then_the_session(self) -> None:

@@ -7,7 +7,8 @@ or is still missing, what is wrong. The control follows the item's type:
 
 - `rating` (with a scale of its own): the scale's two end words on either side
   of its points, or under each point when the scale names them all. A rating
-  without text is a pair of opposite words, so the card is the scale alone.
+  without text is a pair of opposite words, so the card is the scale alone. A
+  scale's answer apart from its points ("Didn't notice") is a line under them.
 - `choice` and `multi_choice`: one row per option, to pick one or any number.
 - `text`: one line, or a box of several lines.
 - `number`: a number box, with the item's limits.
@@ -98,6 +99,7 @@ export default function QuestionField({item, answer, error, disabled, text, onAn
 function OwnScaleRating({item, answer, disabled, labelledBy, onAnswer}: ControlProps & {item: RatingItem}): ReactElement {
     const groupName = useId();
     const {scale}   = item;
+    const {apart}   = scale;
     const points    = scalePoints(scale);
     const named     = (scale.labels !== null);
 
@@ -117,16 +119,34 @@ function OwnScaleRating({item, answer, disabled, labelledBy, onAnswer}: ControlP
         />
     );
 
+    // The scale's answer apart from its points: a line of its own under them, behind a rule
+    const apartChoice = (apart === null) ? null : (
+        <label className="mt-2! flex! min-h-11 cursor-pointer items-center gap-3! border-t border-dashed border-chat-border pt-2!">
+            <input
+                checked   = {answer === apart.id}
+                className = "h-6 w-6 shrink-0 cursor-pointer accent-chat-accent"
+                disabled  = {disabled}
+                name      = {groupName}
+                onChange  = {() => onAnswer(item.id, apart.id)}
+                type      = "radio"
+            />
+            <span className="text-lg leading-tight text-chat-text">{apart.label}</span>
+        </label>
+    );
+
     // Every point named: a list on a narrow form, and a row with each name under its point on a wide one
     if (named) {
         return (
-            <div aria-label={groupLabel} aria-labelledby={labelledBy} aria-required={item.required} className="flex flex-col @3xl:flex-row" role="radiogroup">
-                {points.map((point: ScalePoint) => (
-                    <label className="flex! min-h-11 cursor-pointer items-center gap-3! @3xl:flex-1 @3xl:flex-col @3xl:gap-1 @3xl:px-1" key={point.number}>
-                        {radio(point)}
-                        <span aria-hidden="true" className="text-lg leading-tight text-chat-text @3xl:text-center @3xl:text-sm">{point.name}</span>
-                    </label>
-                ))}
+            <div aria-label={groupLabel} aria-labelledby={labelledBy} aria-required={item.required} className="flex flex-col" role="radiogroup">
+                <div className="flex flex-col @3xl:flex-row">
+                    {points.map((point: ScalePoint) => (
+                        <label className="flex! min-h-11 cursor-pointer items-center gap-3! @3xl:flex-1 @3xl:flex-col @3xl:gap-1 @3xl:px-1" key={point.number}>
+                            {radio(point)}
+                            <span aria-hidden="true" className="text-lg leading-tight text-chat-text @3xl:text-center @3xl:text-sm">{point.name}</span>
+                        </label>
+                    ))}
+                </div>
+                {apartChoice}
             </div>
         );
     }
@@ -135,21 +155,24 @@ function OwnScaleRating({item, answer, disabled, labelledBy, onAnswer}: ControlP
     // room (a scale of many points never does, and its points share the width so they fit a phone)
     const beside = (scale.points <= FIELD_SIDE_WORDS_MAX_POINTS);
     return (
-        <div className={beside ? "flex flex-col gap-1 @3xl:flex-row @3xl:items-center @3xl:gap-4!" : "flex flex-col gap-1"}>
-            <div aria-hidden="true" className={`flex justify-between gap-4! text-base font-medium text-chat-text ${beside ? "@3xl:hidden" : ""}`}>
-                <span>{scale.low}</span>
-                <span className="text-right">{scale.high}</span>
+        <div aria-label={groupLabel} aria-labelledby={labelledBy} aria-required={item.required} className="flex flex-col" role="radiogroup">
+            <div className={beside ? "flex flex-col gap-1 @3xl:flex-row @3xl:items-center @3xl:gap-4!" : "flex flex-col gap-1"}>
+                <div aria-hidden="true" className={`flex justify-between gap-4! text-base font-medium text-chat-text ${beside ? "@3xl:hidden" : ""}`}>
+                    <span>{scale.low}</span>
+                    <span className="text-right">{scale.high}</span>
+                </div>
+                {beside ? <span aria-hidden="true" className="hidden flex-1 text-right text-base font-medium text-chat-text @3xl:block">{scale.low}</span> : null}
+                <div className={beside ? "flex justify-between @3xl:w-96 @3xl:shrink-0" : "flex"}>
+                    {points.map((point: ScalePoint) => (
+                        <label className={`flex! min-h-11 cursor-pointer flex-col items-center justify-center ${beside ? "min-w-9" : "min-w-0 flex-1"}`} key={point.number}>
+                            {radio(point)}
+                            <span aria-hidden="true" className="text-sm text-chat-subtext">{point.number}</span>
+                        </label>
+                    ))}
+                </div>
+                {beside ? <span aria-hidden="true" className="hidden flex-1 text-base font-medium text-chat-text @3xl:block">{scale.high}</span> : null}
             </div>
-            {beside ? <span aria-hidden="true" className="hidden flex-1 text-right text-base font-medium text-chat-text @3xl:block">{scale.low}</span> : null}
-            <div aria-label={groupLabel} aria-labelledby={labelledBy} aria-required={item.required} className={beside ? "flex justify-between @3xl:w-96 @3xl:shrink-0" : "flex"} role="radiogroup">
-                {points.map((point: ScalePoint) => (
-                    <label className={`flex! min-h-11 cursor-pointer flex-col items-center justify-center ${beside ? "min-w-9" : "min-w-0 flex-1"}`} key={point.number}>
-                        {radio(point)}
-                        <span aria-hidden="true" className="text-sm text-chat-subtext">{point.number}</span>
-                    </label>
-                ))}
-            </div>
-            {beside ? <span aria-hidden="true" className="hidden flex-1 text-base font-medium text-chat-text @3xl:block">{scale.high}</span> : null}
+            {apartChoice}
         </div>
     );
 }

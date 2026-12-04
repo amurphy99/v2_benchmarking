@@ -28,9 +28,9 @@ from django.utils        import timezone
 
 # From this project
 from ...models                        import Profile, StudySession, StudyStep
-from ...websocket.harnesses.languages import CHAT_LANGUAGES, ChatLanguage, chat_language
-from   .library                       import QUESTIONNAIRES, TEXT_PAGES, questionnaire_view
-from   .sessions                      import attempts_by_step, current_step, step_state
+from ...websocket.harnesses.languages import CHAT_LANGUAGES, chat_language
+from   .library                       import questionnaire_view
+from   .sessions                      import attempts_by_step, current_step, shown_file, step_state
 
 User = get_user_model()
 
@@ -51,7 +51,9 @@ def participant_view(user: User) -> dict[str, object]:
     only its id, how it ended, and when, and it stays the answer until the next one starts.
     A running one carries its current step: only its id and state while it waits for a
     release, and otherwise what the page needs to show it, in the session's language. A
-    chat step never carries its condition, variant, or feature switches.
+    chat step never carries its condition, variant, or feature switches. A questionnaire
+    or a text page says whether it is `untranslated`: a pilot session's file that has no
+    copy in the session's language yet, sent in English (`sessions.shown_file`).
 
     `content_language` is the content language of the page's own words: the latest
     session's, or the account's before any session (English for an account set to a
@@ -70,7 +72,7 @@ def participant_view(user: User) -> dict[str, object]:
     shown : dict[str, object] = {"id": step.id, "state": state}
     if state != "gated":
         StudyStep.objects.filter(id=step.id, opened_at__isnull=True).update(opened_at=timezone.now())
-        shown.update(_step_content(step, CHAT_LANGUAGES[session.language]))
+        shown.update(_step_content(step, session))
 
     progress = {"part": step.position + 1, "of": session.steps.count()} if session.show_progress else None
     return {"session": {"id": session.id, "status": session.status, "language": session.language, "progress": progress, "step": shown}, "content_language": content}
@@ -81,13 +83,13 @@ def _account_content(user: User) -> str:
     return chat_language(account_language, tuple(CHAT_LANGUAGES)).content
 
 # What the participant's page needs to show one open step, in the session's language
-def _step_content(step: StudyStep, language: ChatLanguage) -> dict[str, object]:
+def _step_content(step: StudyStep, session: StudySession) -> dict[str, object]:
     config = step.config
     if step.kind == "chat":
         return {"kind": "chat", "chat": {key: config[key] for key in STUDY_CHAT_SHOWN_KEYS}}
 
     # A questionnaire as a client draws it, or a text page as its file is written
-    if step.kind == "questionnaire": content = questionnaire_view(QUESTIONNAIRES[config["questionnaire"]][language.content])
-    else:                            content = TEXT_PAGES[config["text_page"]][language.content].model_dump(mode="json")
+    file, shown_in = shown_file(session, config)
+    content        = questionnaire_view(file) if (step.kind == "questionnaire") else file.model_dump(mode="json")
     del content[STUDY_RESEARCHER_KEY]
-    return {"kind": step.kind, step.kind: content}
+    return {"kind": step.kind, step.kind: content, "untranslated": shown_in != session.language}

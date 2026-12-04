@@ -111,7 +111,7 @@ class QuestionnaireResponse(models.Model):
     step          = models.OneToOneField(StudyStep, on_delete=models.CASCADE, related_name="response")
     questionnaire = models.CharField(max_length=100)                                  # The questionnaire's id (its file's name)
     version       = models.PositiveIntegerField()                                     # The file's version when it was answered
-    language      = models.CharField(max_length=16, choices=Profile.LANGUAGE_CHOICES)  # The language it was shown in (the session's)
+    language      = models.CharField(max_length=16, choices=Profile.LANGUAGE_CHOICES)  # The language it was shown in (the session's, or English for a pilot's untranslated file)
     answers       = models.JSONField()                                                # Each answer by item id, choices by option id (`services/study/library.py`)
     submitted_at  = models.DateTimeField(auto_now_add=True)
 
