@@ -7,19 +7,21 @@ Shows the newest image the robot sent, as large as the panel's height allows
 (Buddy sends 640×480). The black space beside it holds two columns of white
 text (`videoReadouts`): what to watch while moving the head or wheels on the
 left, and how the stream is doing on the right. Before the first image, and
-after Video turns off, a message says what the camera is waiting for, so a
-problem during testing is visible without reading the backend logs.
+after Video turns off, a message says what the camera is waiting for, and why
+when Buddy reports that it is dropping its frames, so a problem during testing
+is visible without reading the backend logs.
 
 */
 import type { CSSProperties, ReactElement } from "react";
 
 // From this project
-import      { useNow                           } from "@/hooks/useNow";
-import type { PillVariant                      } from "@/pages/admin/components/ui/Pill";
-import      { Pill                             } from "@/pages/admin/components/ui/Pill";
-import type { MediaSession, MediaSessionStatus } from "../mediaFrames";
-import type { ShownImage                       } from "../useMediaViewer";
-import type { ReadoutRow                       } from "../videoReadouts";
+import      { useNow                                       } from "@/hooks/useNow";
+import type { PillVariant                                  } from "@/pages/admin/components/ui/Pill";
+import      { Pill                                         } from "@/pages/admin/components/ui/Pill";
+import type { MediaSession, MediaSessionStatus, RobotState } from "../mediaFrames";
+import      { formatValue                                  } from "../mediaFrames";
+import type { ShownImage                                   } from "../useMediaViewer";
+import type { ReadoutRow                                   } from "../videoReadouts";
 
 // How often the frame-age label refreshes
 const FRAME_AGE_TICK_MS = 1_000;
@@ -43,12 +45,13 @@ const STATUS_VARIANT: Record<MediaSessionStatus, PillVariant> = {none: "offline"
 // Video Feed
 // ================================================================================
 // Newest camera image between its two columns of readings, under a row of status pills
-export default function VideoFeed({connected, session, image, controls, drivingRows, streamRows}: {
+export default function VideoFeed({connected, session, image, robotState, controls, drivingRows, streamRows}: {
     // Camera
-    connected : boolean;             // Viewer socket is open
-    session   : MediaSession;        // Robot media socket's lifecycle
-    image     : ShownImage | null;   // Newest image (null before the first)
-    controls  : ReactElement;        // The frame-rate buttons, shown in the header
+    connected  : boolean;             // Viewer socket is open
+    session    : MediaSession;        // Robot media socket's lifecycle
+    image      : ShownImage | null;   // Newest image (null before the first)
+    robotState : RobotState | null;   // State from Buddy's newest ack (null until the first heartbeat)
+    controls   : ReactElement;        // The frame-rate buttons, shown in the header
 
     // The columns beside the image
     drivingRows : ReadoutRow[];   // Distances, ledge sensors, battery, head, wheels
@@ -68,6 +71,12 @@ export default function VideoFeed({connected, session, image, controls, drivingR
     // Message over the image area when there is no current image
     const live    = (image !== null) && (session.status === "ready");
     const message = connected ? EMPTY_MESSAGE[session.status] : "Viewer disconnected. Reconnecting…";
+
+    // Why no image has come since the camera started, when Buddy says it is dropping its frames
+    const waiting  = connected && (session.status === "ready") && (image === null);
+    const dropNote = (waiting && (robotState !== null) && (robotState.video.frames_dropped > 0))
+        ? `Buddy has dropped ${robotState.video.frames_dropped} camera frames: ${formatValue(robotState.last_error)}`
+        : null;
 
     // One column of white text on the black area (hidden where the panel is too narrow for it)
     const readout = (title: string, rows: ReadoutRow[]): ReactElement => (
@@ -111,7 +120,10 @@ export default function VideoFeed({connected, session, image, controls, drivingR
                 </div>
                 {readout("Stream", streamRows)}
                 {!live ? (
-                    <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-white/80 pointer-events-none">{message}</div>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-4 text-center text-sm text-white/80 pointer-events-none">
+                        <div>{message}</div>
+                        {(dropNote !== null) ? <div className="font-semibold text-red-400">{dropNote}</div> : null}
+                    </div>
                 ) : null}
             </div>
         </section>

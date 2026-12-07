@@ -53,6 +53,7 @@ export default function RobotConsole({sessionId, inputMode, children}: {
                             connected   = {media.connected}
                             session     = {media.session}
                             image       = {image}
+                            robotState  = {robotState}
                             controls    = {<CameraControls disabled={disabled} video={robotState?.video} command={media.commands.camera} onSetFps={(fps: number): void => sendCommand("camera", "set_video_config", {fps}, `${fps} fps`)} />}
                             drivingRows = {drivingRows(media.telemetry, robotState)}
                             streamRows  = {streamRows(robotState, media.arrivals, image)}
