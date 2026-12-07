@@ -148,9 +148,12 @@ class ChatListenerConsumer(AsyncJsonWebsocketConsumer):
     async def ws_broadcast(self, event):
         await self.send_json(event["payload"])
 
-    # Receives biomarker updates broadcast from the primary consumer.
-    async def ws_monitor(self, event):
-        await self.send_json(format_biomarker_broadcast(event))
+    # Receives the primary consumer's monitor-group frames: biomarker scores, reshaped into rows,
+    # and each reply's timing (`reply_timing`), which is already in its final form
+    async def ws_monitor(self, event: dict[str, object]) -> None:
+        payload = event["payload"]
+        if payload["type"] == "biomarker_scores": await self.send_json(format_biomarker_broadcast(event))
+        else:                                     await self.send_json(payload)
 
     # ChatConsumer sends acks to us, pass them along
     async def ws_command_acks(self, event):

@@ -166,29 +166,27 @@ export function BiomarkerPanel({
         [series.points, windowSeconds]
     );
 
-    // Grab "latest" and "previous" points for delta computations
-    const latestPoint = series.points.length     ? series.points[series.points.length - 1] : null;
-    const prevPoint   = series.points.length > 1 ? series.points[series.points.length - 2] : null;
+    // The newest point of all, for the footer's time
+    const latestPoint = series.points.length ? series.points[series.points.length - 1] : null;
 
     // Build card content (latest + delta + sparkline) for each biomarker
     const cards = useMemo(() => {
         // For the average calculation, the first line with 'small' makes it the 5 minute average
         // I have it set to be the average of the whole series now
         return BIOMARKERS.map(({ key, label }) => {
-            const latest = latestPoint?.scores[key];
-            const prev   = prevPoint  ?.scores[key];
+            const small = buildSeriesForKey(windowedPoints, key);
+            const whole = buildSeriesForKey(series.points,  key);
+            const avg   = calculateAverage(whole);
 
-            const delta = calculateDelta(
-                typeof latest === "number" ? latest : undefined,
-                typeof prev   === "number" ? prev   : undefined
-            );
-
-            const small = buildSeriesForKey(windowedPoints,                  key );
-            const avg   = calculateAverage (buildSeriesForKey(series.points, key));
+            // "now" and the change come from this biomarker's own last two scores
+            // (each saved score is its own point, so the last two points overall are usually other biomarkers')
+            const latest = (whole.length > 0) ? whole[whole.length - 1].v : undefined;
+            const prev   = (whole.length > 1) ? whole[whole.length - 2].v : undefined;
+            const delta  = calculateDelta(latest, prev);
 
             return { key, label, latest, delta, avg, small };
         });
-    }, [latestPoint, prevPoint, windowedPoints]);
+    }, [series.points, windowedPoints]);
 
 
     // Build the big chart series for the currently selected biomarker
@@ -272,12 +270,10 @@ export function BiomarkerPanel({
                         </div>
                     </div>
 
+                    {/* The selected biomarker's own newest score in the window */}
                     <div className="text-[11px] text-admin-subtext tabular-nums shrink-0">
                         Latest:{" "}
-                        {formatVal(
-                            typeof latestPoint?.scores[selected] === "number"
-                                  ? latestPoint.scores[selected] : null
-                        )}
+                        {formatVal((bigSeries.length > 0) ? bigSeries[bigSeries.length - 1].v : null)}
                     </div>
                 </div>
 

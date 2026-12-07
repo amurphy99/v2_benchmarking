@@ -98,13 +98,13 @@ async def leave_all_groups(consumer, log_util):
 
 # TODO: Somehow include the timestamp with these a more official way?
 # TODO: That would be in the `biomarkers/biomarker_scores.py` file (i think)
-def format_biomarker_broadcast(event):
+# Turn one utterance's score spans into rows shaped like `biomarker_history`'s (`utils/db_data.py`),
+# so the admin pages add live scores the same way they load saved ones
+def format_biomarker_broadcast(event: dict[str, object]) -> dict[str, object]:
+    now = time.time()
     return {
-        "type": "biomarker_scores", 
-        "data": {
-            "ts"     : time.time(),
-            "scores" : event["payload"].get("data") ,
-        } 
+        "type" : "biomarker_scores",
+        "data" : [{"ts": now, "scores": {span["score_type"]: span["score"]}} for span in event["payload"]["data"]],
     }
 
 

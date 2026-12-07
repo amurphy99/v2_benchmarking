@@ -54,6 +54,14 @@ export function useLocalBiomarkers() {
         setSeries((s) => ({ ...s, points: [...s.points, { id: crypto.randomUUID(), ts: toIsoTs(ts), scores }] }));
     };
 
+    // Add the rows of one live `biomarker_scores` frame: one row per score, shaped like the history's
+    // (`format_biomarker_broadcast` in the backend's `websocket/consumers/utils/groups.py`)
+    const pushScoreRows = (rows: BiomarkerInput[]): void => {
+        setSeries((s: LocalBiomarkerSeries): LocalBiomarkerSeries => ({
+            ...s, points: [...s.points, ...rows.map(({ts, scores}: BiomarkerInput): LocalBiomarkerPoint => ({id: crypto.randomUUID(), ts: toIsoTs(ts), scores}))],
+        }));
+    };
+
     // Replace all messages at once (for loading history)
     const setScores = (history: BiomarkerInput[]) => {
         setSeries((s) => ({
@@ -64,7 +72,7 @@ export function useLocalBiomarkers() {
     // Clear session
     const reset = () => setSeries(makeEmpty());
 
-    return { series, pushScores, pushScoreObj, setScores, reset };
+    return { series, pushScores, pushScoreObj, pushScoreRows, setScores, reset };
 }
 
 export function ChatBiomarkerToLocalSeries(data: ChatBiomarkerScore[]): LocalBiomarkerSeries {

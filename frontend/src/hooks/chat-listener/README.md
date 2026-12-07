@@ -39,9 +39,10 @@ that `id`; see `backend/chat_app/websocket/consumers/CLIENT_PROTOCOL.md` §3.8):
 { "type": "reply_cut_off", "data": { "response_id": 4471, "content": "That sounds lovely! What did—" } }
 ```
 
-Live Biomarker Scores:
+Live Biomarker Scores (one row per score from the user's last utterance; each row has the same
+shape as a row of `biomarker_history`, and `ts` is the backend's clock in seconds):
 ```JSON
-{ "type": "biomarker_scores", "data": { "prosody": 0.71, "grammar": 0.42 } }
+{ "type": "biomarker_scores", "data": [ { "ts": 1796655600.5, "scores": { "alteredgrammar": 0.61 } }, { "ts": 1796655600.5, "scores": { "prosody": 0.42 } } ] }
 ```
 
 Session Info (sent first; `run_biomarkers` off hides the Biomarkers tab; `debug_mode` marks a

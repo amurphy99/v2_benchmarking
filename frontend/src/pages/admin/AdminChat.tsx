@@ -87,7 +87,7 @@ export function AdminChat() {
 
     // Chat Messages & Biomarker Scores
     const { session, setMessages, pushMessageObj, cutOffMessage } = useLocalChatSession();
-    const { series,  setScores,   pushScoreObj   } = useLocalBiomarkers ();
+    const { series,  setScores,   pushScoreObj, pushScoreRows } = useLocalBiomarkers ();
 
     // The chat type's task view (the Map Task's maps), null until one arrives
     const [taskMonitor, setTaskMonitor] = useState<TaskMonitor | null>(null);
@@ -109,7 +109,7 @@ export function AdminChat() {
         setHistMessages   : (data) => { setMessages   (data) },
         setHistBiomarkers : (data) => { setScores     (data) },
         addNewMessage     : (data) => { pushMessageObj(data) },
-        addNewBiomarkers  : (data) => { pushScoreObj  (data) },
+        addNewBiomarkers  : (data) => { pushScoreRows (data) },
 
         // For admin commands
         onCommandAck      : (ack)  => { ackHandlerRef.current(ack); },
