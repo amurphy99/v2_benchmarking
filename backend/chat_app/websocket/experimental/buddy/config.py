@@ -1,5 +1,5 @@
 """
-Capability names, timing, close codes, and log tag for the Buddy media experiment.
+Names, timing, close codes, and log tag for the Buddy media experiment.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.experimental.buddy.config`
 
@@ -24,6 +24,13 @@ BUDDY_CAPABILITIES = ("buddy_input_mode_v1", "buddy_media_v1")
 # --------------------------------------------------------------------------------
 MEDIA_PROTOCOL_VERSION       = 1    # Reported in every media ack
 MEDIA_HEARTBEAT_INTERVAL_SEC = 1.0  # Buddy turns media off after 3 s without a backend command
+
+# Robot commands an admin viewer may send (each goes to Buddy, whose ack returns to that viewer alone)
+VIEWER_COMMANDS = ("move_head", "move_wheels", "stop_wheels", "set_video_config")
+
+# Link timing (how long Buddy takes to answer, and how far its clock is from the backend's)
+HEARTBEATS_AWAITED_KEEP = 16  # Unanswered heartbeats whose send time is kept (older ones are dropped untimed)
+CLOCK_OFFSET_SAMPLES    = 10  # Recent timed heartbeats the clock offset is picked from (the quickest one)
 
 # Close codes (the viewer's match the admin listener's, `CLIENT_PROTOCOL.md` §1)
 UNAUTHENTICATED_CLOSE_CODE    = 4001

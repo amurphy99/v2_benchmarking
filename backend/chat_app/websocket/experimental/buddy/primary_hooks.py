@@ -163,6 +163,11 @@ def connection_id_of(consumer: ChatConsumer) -> str:
 def media_channel_of(consumer: ChatConsumer) -> str | None:
     return _EXPERIMENTS[consumer].media_channel
 
+# Channel of the media socket now serving one chat session (None while Video is off)
+def session_media_channel(session_id: int) -> str | None:
+    primary = primary_for_session(session_id)
+    return media_channel_of(primary) if (primary is not None) else None
+
 # Make one media socket the primary's media socket (the newest one wins)
 def attach_media(consumer: ChatConsumer, channel_name: str) -> None:
     _EXPERIMENTS[consumer].media_channel = channel_name

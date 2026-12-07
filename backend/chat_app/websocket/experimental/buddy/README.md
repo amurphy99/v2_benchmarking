@@ -6,7 +6,9 @@ as of November 2, 2026). There are two parts:
 1. **Input mode on the primary chat socket.** Buddy can switch between its own SDK speech
    recognizer (`sdk`) and streaming its microphone to our Google STT (`backend`).
 2. **A second "media" socket.** It carries Buddy's camera images and sensor telemetry to
-   a new admin page, the **Robot view**, and that page's head moves back to Buddy.
+   a new admin page, the **Robot view**, and that page's commands back to Buddy: head
+   looks, wheel steps, the wheel stop, and the camera's frame rate. It also times the
+   link to Buddy, for the page's latency bar.
 
 This is **tentative code, kept apart from the rest of the system**. The shared chat code
 only calls into it from a few marked lines (see [Hooks in existing files](#hooks-in-existing-files)),
@@ -16,8 +18,10 @@ and a client that never uses it (the web app, QT) behaves exactly as before.
 messages field by field; it forwards them as sent. The one check it keeps is about
 access: who may see a participant's camera.
 
-Head control is five fixed look moves (`move_head`: up, down, left, right, center).
-Remote FPS changes are **not built**.
+The backend relays the page's commands without reading their bodies; Buddy decides what
+each one does and refuses what it will not do. In particular the wheels' safety is all
+on the robot: Buddy takes one short step per `move_wheels`, only while its wheels are
+unlocked on its own screen, and only when its distance and ledge sensors allow it.
 
 <br>
 
@@ -30,19 +34,28 @@ Remote FPS changes are **not built**.
 2. On the admin dashboard, open the live chat. A Buddy session's monitor page has a
    **Robot view** button in its header, which opens `/admin/chat/<id>/robot`.
 3. Turn on **Video** on Buddy. The camera area changes from "Camera not connected" to
-   images several times a second (Buddy aims for 5). The **Robot** tab shows connection,
-   camera, and error state, and the **Telemetry** tab shows the newest reading from each
-   sensor.
-4. In the Robot tab's **Head** card, press a look button. The card shows Buddy's answer
+   images several times a second (Buddy starts at 5). Driving readings sit to the left
+   of the image and stream numbers to its right. The latency bar under the header fills
+   in, and the **Telemetry** panel shows the key sensor readings, with every field of
+   each sensor source below them.
+4. In **Robot Controls**, press a **Head** look button. The panel shows Buddy's answer
    (`started`, or why it refused, such as `Head is busy`), and the pose updates with the
    next heartbeat. The angle signs are not yet checked on the robot.
-5. Turn on **Backend ASR** on Buddy. The Robot tab's input mode becomes `backend (revision 1)`,
-   and the user's speech now comes from our STT. Try this in manual response mode first
-   (**Pause Auto**, then **Reply Now**). Buddy keeps streaming while it speaks, so in
-   automatic mode it may hear and answer itself.
+5. Tap **Wheels** on Buddy's own screen to unlock them, then press **Forward** or
+   **Backward** in Robot Controls. Buddy takes one slow step of about 10 cm, or says why
+   it will not (`Center ToF sees an object at 240 mm`). **Stop** always goes out at once.
+   Wheel steps have not been run on the robot yet.
+6. In the camera panel's header, pick a frame rate (5, 10, 15, or 20). The stream numbers
+   show whether Buddy and the network keep up: frames asked for and arriving, Buddy's
+   capture time per frame, its send queue, and the image's age on arrival.
+7. Turn on **Backend ASR** on Buddy. Under "Connection details" in Robot Controls, the
+   input mode becomes `backend (revision 1)`, and the user's speech now comes from our
+   STT. Try this in manual response mode first (**Pause responses**, then
+   **Respond now**). Buddy keeps streaming while it speaks, so in automatic mode it may
+   hear and answer itself.
 
 Each step logs a `[BuddyMedia]` line in `docker logs backend` (connects, refusals with
-their close code, start, the first image, head moves, and the close).
+their close code, start, the first image, each relayed command's name, and the close).
 
 <br>
 
@@ -53,14 +66,16 @@ their close code, start, the first image, head moves, and the close).
 
 ```diff
 +experimental/buddy/
-+├── config.py            # Capability names, heartbeat interval, close codes, and the log tag
++├── config.py            # Capability names, the viewer's command list, heartbeat interval, close codes, and the log tag
 +├── primary_hooks.py     # Input mode and probe-ack fields on the primary socket; which socket is a chat's media socket
-+├── media_consumer.py    # BuddyMediaConsumer: Buddy's media socket, and head moves sent to it
-+└── viewer_consumer.py   # MediaViewerConsumer: the admin page's media socket, and its head moves
++├── media_consumer.py    # BuddyMediaConsumer: Buddy's media socket, commands sent to it, and the link timing
++└── viewer_consumer.py   # MediaViewerConsumer: the admin page's media socket, and its commands
 ```
 
 The frontend half is `frontend/src/pages/admin/robot_view/`, and the tests are
-`websocket/tests/test_buddy_media.py`.
+`websocket/tests/test_buddy_media.py`. On the page, `RobotConsole` owns the viewer socket
+(`useMediaViewer`) and everything it feeds, and `AdminRobotView` owns the listener socket
+and the chat column.
 
 <br>
 
@@ -122,21 +137,59 @@ Its body is not used. Buddy stops by closing the socket with `1000`; it sends no
 while media runs, the backend sends `get_media_state` every second (IDs `hb-1`, `hb-2`,
 …). The state in each answer goes to viewers.
 
-**Head moves.** A viewer's `move_head` goes to Buddy as
-`{"id": "head-<n>", "name": "move_head", "data": {"direction": "<up|down|left|right|center>"}}`.
-The backend picks the ID (pages' own IDs could repeat), remembers which viewer asked, and
-sends Buddy's ack back to that viewer alone under the viewer's ID. Buddy checks the
-direction and whether the head is busy.
+**Commands.** A viewer's command goes to Buddy as
+`{"id": "cmd-<n>", "name": "<name>", "data": <the page's body, unread>}`. The backend
+picks the ID (pages' own IDs could repeat), remembers which viewer asked, and sends
+Buddy's ack back to that viewer alone under the viewer's ID. Only the names in
+`VIEWER_COMMANDS` (`config.py`) are relayed:
+
+| `name` | `data` | Buddy |
+|---|---|---|
+| `move_head` | `{"direction": "up" \| "down" \| "left" \| "right" \| "center"}` | Turns the head to a fixed angle, unless it is busy |
+| `move_wheels` | `{"direction": "forward" \| "backward"}` | Takes one short step, unless its wheels are locked or busy, or a sensor blocks that direction |
+| `stop_wheels` | `null` | Stops the wheels at once |
+| `set_video_config` | `{"fps": 10}` (1 to 20) | Changes the frame rate until Video turns off |
+
+**Link timing.** The backend times each heartbeat and each relayed command from its send
+to Buddy's ack, and sends the results to viewers as `link` in every `media_status`:
+
+```json
+"link": {
+  "robot_rtt_ms": 80, "robot_rtt_avg_ms": 85,
+  "robot_clock_offset_ms": -1234,
+  "last_command": {"name": "move_head", "robot_ms": 120, "page_rtt_ms": 40, "total_ms": 160},
+  "command_total_avg_ms": 150
+}
+```
+
+- `robot_rtt_ms` is the newest heartbeat's round trip. It includes the time Buddy takes
+  to get to the command, which can be most of one camera capture.
+- `robot_clock_offset_ms` is Buddy's clock minus the backend's, from the quickest of the
+  last 10 heartbeats (Buddy's `robot_time_ms` taken as the middle of the round trip). The
+  page uses it to work out how old an image is.
+- `last_command` is the newest command any viewer sent. `robot_ms` is Buddy's part,
+  `page_rtt_ms` is the round trip the asking page last reported in its `ping`, and
+  `total_ms` is their sum (null until that page has reported one).
+- The averages cover this media socket's life, so they restart each time Video turns on.
+  Nothing is saved.
+
+**Optional fields.** `robot_time_ms` in Buddy's state, `captured_ms` in the image header,
+and the state's `wheels` and newer `video` fields (`capture_ms`, `frame_kb`,
+`queue_bytes`) are missing from a robot build older than December 7, 2026. With such a
+build the camera, telemetry, and head moves still work; `robot_clock_offset_ms` stays
+null, and the page shows a dash for what depends on the missing fields.
 
 **Forwarding.** Images go to viewers byte for byte, and `telemetry` as the text Buddy
-sent. Every ack Buddy sends (heartbeat or head move) carries its state, which becomes the
+sent. Every ack Buddy sends (heartbeat or command) carries its state, which becomes the
 newest state and goes to viewers as `media_status`. Other message types are logged and
 ignored.
 
 **Ending.** The media socket hears the chat connection's existing
 `stream_status: "ended"` broadcast on the monitor group. When it arrives, the socket
 closes with `4004`, so `ChatConsumer` needed no change. If a second media socket opens
-for the same chat connection, the newer one becomes that chat's media socket.
+for the same session, the newer one becomes its media socket, and the older one tells
+viewers nothing when it closes: an `ended` from it would hide the newer socket's images
+behind "Camera off".
 
 <br>
 
@@ -154,14 +207,15 @@ linked to the participant. Its close codes are `4001`,
 |---|---|
 | Binary `BMV1` | Every image Buddy sent |
 | `media_session` | `{status, media_session_id}`; `status` is `none` (no media socket), `connected`, `ready`, or `ended` |
-| `media_status` | `{state}`, from Buddy's newest ack |
+| `media_status` | `{state, link}`: Buddy's newest state, and the backend's timing of its link to Buddy |
 | `telemetry` | Every telemetry message, as Buddy sent it |
-| `command_ack` | Buddy's answer to this viewer's `move_head`, under the page's `id`. The backend itself refuses other names (`Unknown command: <name>`) and moves while Video is off (`Robot video is off`), with `state: null` |
-| `pong` | Reply to the page's `ping`, which also stops nginx from closing a quiet socket |
+| `command_ack` | Buddy's answer to this viewer's command, under the page's `id`, with that command's `timing` (the same object as `link.last_command`). The backend itself refuses a name outside `VIEWER_COMMANDS` (`Unknown command: <name>`) and any command while Video is off (`Robot video is off`), with `state: null` and `timing: null` |
+| `pong` | `{client_ts, server_ts}`: reply to the page's `ping`, which also stops nginx from closing a quiet socket. The page reads the backend's clock from `server_ts` |
 
-The page sends `ping` and
-`{"type": "command", "data": {"id": "<page id>", "name": "move_head", "data": {"direction": "left"}}}`.
-Anyone who may watch may move the head; there is no control lock.
+The page sends `{"type": "ping", "client_ts": <ms>, "rtt_ms": <its last round trip, or null>}`
+and `{"type": "command", "data": {"id": "<page id>", "name": "move_head", "data": {"direction": "left"}}}`.
+Anyone who may watch may send commands; the backend has no control lock. The wheels'
+lock is on the robot.
 
 On joining, a viewer gets the current media session and Buddy's newest state right away.
 
@@ -176,8 +230,8 @@ Buddy already does these four things, and the backend relies on them:
 
 1. Sends `get_control_state` on the chat socket before opening the media socket. That
    ack carries the `primary_connection_id`.
-2. Answers every backend command (`get_media_state`, `move_head`) with one ack that
-   carries its `state`.
+2. Answers every backend command (`get_media_state` and the four viewer commands) with
+   one ack that carries its `state`.
 3. Sends no `transcription` in `backend` mode and no audio in `sdk` mode. The backend does
    not filter either one.
 4. Puts an `id` on every command it sends.
@@ -192,7 +246,6 @@ Where the backend does less than the contract describes:
   check rather than replaying the first ack.
 - **Backend-mode `ok: true` means the backend is accepting audio.** A Google stream
   failure shows up in the backend logs, not in the ack.
-- **No FPS command.** `move_head` is the only control.
 
 <br>
 
@@ -231,3 +284,12 @@ Each line is marked `Experimental Buddy media`.
 - **An idle Google stream when listening is toggled in `sdk` mode.** If an admin toggles
   listening while Buddy is in `sdk` mode, the STT provider opens a Google stream that gets
   no audio and later logs a timeout error. Nothing else is affected.
+- **A slow viewer falls behind before it loses frames.** The in-memory channel layer keeps
+  up to 100 undelivered messages per viewer socket and drops what does not fit. At 20
+  frames a second that is about 4 seconds of images, telemetry, and state, so a page on a
+  slow link shows old pictures before it shows fewer of them. The page's video delay and
+  stream rating show when this is happening.
+- **No control lock on the backend.** Any viewer may send any command at any time. Buddy
+  takes one wheel step at a time, and its wheels are unlocked only on its own screen.
+- **Link timing is not saved.** The numbers live with the media socket and are gone when
+  it closes.

@@ -310,16 +310,71 @@ class MediaSocketTests(BuddyChatTestCase):
         self.assertEqual(heartbeat["name"], "get_media_state")
         self.assertEqual(status["state"], state)
 
+    # A media socket that a newer one replaced closes without telling viewers the camera is off
+    async def test_replaced_media_socket_closes_quietly(self) -> None:
+        primary, connection_id, session_id = await self.open_probed_primary()
+        older,  _, _ = await self.open_media (connection_id, self.robot_user)
+        viewer, _, _ = await self.open_viewer(session_id,    self.staff)
+        newer,  _, _ = await self.open_media (connection_id, self.robot_user)
+        connected = [(await self.next_frame(viewer, "media_session"))["status"] for _ in range(2)]
+
+        # The older socket closes late; the viewer's next lifecycle frame is the newer socket starting
+        await older.disconnect(timeout=SOCKET_TIMEOUT_SEC)
+        await self.start_media(newer)
+        after = (await self.next_frame(viewer, "media_session"))["status"]
+        await self.close_all(viewer, newer, primary)
+
+        self.assertEqual(connected, ["connected", "connected"])
+        self.assertEqual(after, "ready")
+
     # --------------------------------------------------------------------------------
-    # Head Moves
+    # Link Timing
     # --------------------------------------------------------------------------------
-    # A viewer's head move reaches Buddy, and Buddy's ack returns under the viewer's ID
+    # A heartbeat's ack times the link, and Buddy's clock reading gives the clock offset
+    async def test_heartbeat_times_the_link(self) -> None:
+        primary, connection_id, session_id = await self.open_probed_primary()
+        media,  _, _ = await self.open_media (connection_id, self.robot_user)
+        viewer, _, _ = await self.open_viewer(session_id,    self.staff)
+        media_session_id = await self.start_media(media)
+
+        heartbeat = await self.next_frame(media, "command")
+        await media.send_json_to({"type": "command_ack", "data": {"id": heartbeat["id"], "name": "get_media_state", "ok": True, "message": None, "state": {**robot_state(media_session_id), "robot_time_ms": 1_000}}})
+        link = (await self.next_frame(viewer, "media_status"))["link"]
+        await self.close_all(viewer, media, primary)
+
+        self.assertIsInstance(link["robot_rtt_ms"],          int)
+        self.assertIsInstance(link["robot_clock_offset_ms"], int)
+        self.assertEqual(link["robot_rtt_avg_ms"], link["robot_rtt_ms"])
+        self.assertIsNone(link["last_command"])
+
+    # A robot build from before `robot_time_ms` still times the link; only its clock offset stays unknown
+    async def test_older_robot_build_leaves_the_clock_offset_unknown(self) -> None:
+        primary, connection_id, session_id = await self.open_probed_primary()
+        media,  _, _ = await self.open_media (connection_id, self.robot_user)
+        viewer, _, _ = await self.open_viewer(session_id,    self.staff)
+        media_session_id = await self.start_media(media)
+
+        heartbeat = await self.next_frame(media, "command")
+        await media.send_json_to({"type": "command_ack", "data": {"id": heartbeat["id"], "name": "get_media_state", "ok": True, "message": None, "state": robot_state(media_session_id)}})
+        link = (await self.next_frame(viewer, "media_status"))["link"]
+        await self.close_all(viewer, media, primary)
+
+        self.assertIsInstance(link["robot_rtt_ms"], int)
+        self.assertIsNone(link["robot_clock_offset_ms"])
+
+    # --------------------------------------------------------------------------------
+    # Robot Commands
+    # --------------------------------------------------------------------------------
+    # A viewer's head move reaches Buddy, and Buddy's ack returns under the viewer's ID with its timing
     async def test_head_move_round_trip(self) -> None:
         primary, connection_id, session_id = await self.open_probed_primary()
         media,  _, _ = await self.open_media (connection_id, self.robot_user)
         viewer, _, _ = await self.open_viewer(session_id,    self.staff)
         media_session_id = await self.start_media(media)
 
+        # The page's ping reports the round trip it last measured, which the total adds to Buddy's part
+        await viewer.send_json_to({"type": "ping", "client_ts": 1, "rtt_ms": 40})
+        await self.next_frame(viewer, "pong")
         await viewer.send_json_to({"type": "command", "data": {"id": "move-1", "name": "move_head", "data": {"direction": "left"}}})
         move = await self.next_command(media, "move_head")
         await media.send_json_to({"type": "command_ack", "data": {"id": move["id"], "name": "move_head", "ok": False, "message": "Head is busy", "state": robot_state(media_session_id)}})
@@ -328,6 +383,41 @@ class MediaSocketTests(BuddyChatTestCase):
 
         self.assertEqual(move["data"], {"direction": "left"})
         self.assertEqual((ack["ok"], ack["message"]), (False, "Head is busy"))
+        self.assertEqual((ack["timing"]["name"], ack["timing"]["page_rtt_ms"]), ("move_head", 40))
+        self.assertEqual(ack["timing"]["total_ms"], ack["timing"]["robot_ms"] + 40)
+
+    # A wheel step, the wheel stop, and a frame rate change are relayed the same way, body and all
+    async def test_wheel_and_video_commands_are_relayed(self) -> None:
+        primary, connection_id, session_id = await self.open_probed_primary()
+        media,  _, _ = await self.open_media (connection_id, self.robot_user)
+        viewer, _, _ = await self.open_viewer(session_id,    self.staff)
+        media_session_id = await self.start_media(media)
+
+        # Buddy accepts each one; the viewer gets each ack under the ID it chose
+        sent    = {"move_wheels": {"direction": "forward"}, "stop_wheels": None, "set_video_config": {"fps": 10}}
+        relayed = {}
+        for name, body in sent.items():
+            await viewer.send_json_to({"type": "command", "data": {"id": name, "name": name, "data": body}})
+            command = await self.next_command(media, name)
+            await media.send_json_to({"type": "command_ack", "data": {"id": command["id"], "name": name, "ok": True, "message": None, "state": robot_state(media_session_id)}})
+            self.assertTrue((await self.next_ack(viewer, name))["ok"])
+            relayed[name] = command["data"]
+        await self.close_all(viewer, media, primary)
+
+        self.assertEqual(relayed, sent)
+
+    # A command name outside the viewer's list is refused without reaching Buddy
+    async def test_unlisted_command_is_refused(self) -> None:
+        primary, connection_id, session_id = await self.open_probed_primary()
+        media,  _, _ = await self.open_media (connection_id, self.robot_user)
+        viewer, _, _ = await self.open_viewer(session_id,    self.staff)
+        await self.start_media(media)
+
+        await viewer.send_json_to({"type": "command", "data": {"id": "odd-1", "name": "media_start", "data": None}})
+        ack = await self.next_ack(viewer, "odd-1")
+        await self.close_all(viewer, media, primary)
+
+        self.assertEqual((ack["ok"], ack["message"]), (False, "Unknown command: media_start"))
 
     # With Video off there is no media socket, so the viewer's head move is refused
     async def test_head_move_without_video_is_refused(self) -> None:
