@@ -63,7 +63,7 @@ export function LiveSidePanel({connected, capabilities, pendingEmotion, pendingA
             <div role="tablist" aria-label="Side panel" className="shrink-0 flex rounded-full border border-admin-border bg-admin-muted p-0.5">
                 {tabs.map(({id, label}) => (
                     <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setPicked(id)} className="flex-1 bg-transparent p-0">
-                        <span className={`block rounded-full px-3 py-1 text-sm font-medium transition-colors ${(tab === id) ? "bg-admin-panel text-admin-text shadow-sm" : "text-admin-subtext hover:text-admin-text"}`}>
+                        <span className={`block whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium transition-colors ${(tab === id) ? "bg-admin-panel text-admin-text shadow-sm" : "text-admin-subtext hover:text-admin-text"}`}>
                             {label}
                         </span>
                     </button>
