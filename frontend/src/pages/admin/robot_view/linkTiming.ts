@@ -1,4 +1,4 @@
-/* Latency math for the robot page: stats, clocks, and the stream rating.
+/* Latency math for the robot page: running stats, clocks, and video delay.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/linkTiming`
 
@@ -16,12 +16,6 @@ round trip is used, and the delay is shown as an estimate.
 */
 // Recent pongs the backend's clock offset is picked from (the quickest one)
 const CLOCK_SAMPLES_KEPT = 10;
-
-// Stream rating: the share of the frames asked for that arrive, and how old the image may be
-const STREAM_GOOD_SHARE        =   0.9;
-const STREAM_STRAINED_SHARE    =   0.6;
-const STREAM_GOOD_DELAY_MS     =   500;
-const STREAM_STRAINED_DELAY_MS = 1_500;
 
 
 // --------------------------------------------------------------------------------
@@ -75,26 +69,3 @@ export function videoDelayMs(
     return arrivedAt - (capturedMs - robotOffsetMs - quickest.offsetMs);
 }
 
-
-// --------------------------------------------------------------------------------
-// Stream Rating
-// --------------------------------------------------------------------------------
-// How well the camera stream is keeping up
-export type StreamRating = "good" | "strained" | "overloaded";
-
-// Rate the stream (null until frames are arriving and Buddy has reported the rate it was asked for)
-export function rateStream(
-    arrivingFps  : number | null,  // Images per second arriving on this page
-    requestedFps : number | null,  // Rate Buddy was asked for
-    delayMs      : number | null,  // The newest image's age on arrival (null when it cannot be worked out)
-): StreamRating | null {
-    if ((arrivingFps === null) || (requestedFps === null)) return null;
-
-    // An unknown delay rules nothing out, so the share of frames arriving decides alone
-    const share        = arrivingFps / requestedFps;
-    const goodDelay    = (delayMs === null) || (delayMs <= STREAM_GOOD_DELAY_MS);
-    const usableDelay  = (delayMs === null) || (delayMs <= STREAM_STRAINED_DELAY_MS);
-    if ((share >= STREAM_GOOD_SHARE)     && goodDelay  ) return "good";
-    if ((share >= STREAM_STRAINED_SHARE) && usableDelay) return "strained";
-    return "overloaded";
-}

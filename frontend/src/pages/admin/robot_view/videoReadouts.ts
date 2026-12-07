@@ -12,7 +12,6 @@ time. A value Buddy has not sent shows as a dash.
 
 */
 // From this project
-import type { StreamRating                                                                                 } from "./linkTiming";
 import type { RobotState                                                                                   } from "./mediaFrames";
 import      { formatValue                                                                                  } from "./mediaFrames";
 import type { DistanceReading, DistanceSensor, LedgeReading                                                } from "./telemetryFields";
@@ -26,7 +25,7 @@ const BYTES_PER_KB = 1_024;
 export type ReadoutRow = {
     label : string;
     value : string;
-    alert : boolean;   // Drawn in red: a blocked direction, a ledge alarm, a struggling stream
+    alert : boolean;   // Drawn in red: a blocked direction or a ledge alarm
 };
 
 
@@ -66,27 +65,21 @@ export function drivingRows(telemetry: Record<string, SourceTelemetry>, robotSta
 // --------------------------------------------------------------------------------
 // Stream Column
 // --------------------------------------------------------------------------------
-// Rating, frame rates, image age, and Buddy's capture time, frame size, send queue, and drops
-export function streamRows(
-    robotState : RobotState | null,     // Buddy's newest state (its camera counters)
-    arrivals   : ImageArrivals,         // Images arriving on this page
-    image      : ShownImage | null,     // Newest image (its size and age)
-    rating     : StreamRating | null,   // How well the stream is keeping up
-): ReadoutRow[] {
+// Frame rates, image age, and Buddy's capture time, frame size, send queue, and drops
+export function streamRows(robotState: RobotState | null, arrivals: ImageArrivals, image: ShownImage | null): ReadoutRow[] {
     const video = robotState?.video;
     const queue = video?.queue_bytes;
     return [
-        {label: "Stream",   value: formatValue(rating),                                                               alert: (rating === "overloaded")},
-        {label: "Asked",    value: `${formatValue(video?.requested_fps)} fps`,                                        alert: false                    },
-        {label: "Arriving", value: `${oneDecimal(arrivals.fps)} fps`,                                                 alert: false                    },
+        {label: "Asked",    value: `${formatValue(video?.requested_fps)} fps`,                                        alert: false},
+        {label: "Arriving", value: `${oneDecimal(arrivals.fps)} fps`,                                                 alert: false},
         {label: "Delay",    value: ((image !== null) && (image.delayMs !== null)) ? `≈ ${Math.round(image.delayMs)} ms` : "—", alert: false},
-        {label: "Capture",  value: `${oneDecimal(video?.capture_ms)} ms`,                                             alert: false                    },
-        {label: "Frame",    value: (image !== null) ? `${image.header.width}×${image.header.height}` : "—",           alert: false                    },
-        {label: "Size",     value: `${oneDecimal(video?.frame_kb)} KB`,                                               alert: false                    },
-        {label: "Data",     value: `${(arrivals.kbPerSec !== null) ? Math.round(arrivals.kbPerSec) : "—"} KB/s`,      alert: false                    },
-        {label: "Queue",    value: `${(queue !== undefined) ? Math.round(queue / BYTES_PER_KB) : "—"} KB`,            alert: false                    },
-        {label: "Dropped",  value: formatValue(video?.frames_dropped),                                                alert: false                    },
-        {label: "Sent",     value: formatValue(video?.frames_sent),                                                   alert: false                    },
+        {label: "Capture",  value: `${oneDecimal(video?.capture_ms)} ms`,                                             alert: false},
+        {label: "Frame",    value: (image !== null) ? `${image.header.width}×${image.header.height}` : "—",           alert: false},
+        {label: "Size",     value: `${oneDecimal(video?.frame_kb)} KB`,                                               alert: false},
+        {label: "Data",     value: `${(arrivals.kbPerSec !== null) ? Math.round(arrivals.kbPerSec) : "—"} KB/s`,      alert: false},
+        {label: "Queue",    value: `${(queue !== undefined) ? Math.round(queue / BYTES_PER_KB) : "—"} KB`,            alert: false},
+        {label: "Dropped",  value: formatValue(video?.frames_dropped),                                                alert: false},
+        {label: "Sent",     value: formatValue(video?.frames_sent),                                                   alert: false},
     ];
 }
 

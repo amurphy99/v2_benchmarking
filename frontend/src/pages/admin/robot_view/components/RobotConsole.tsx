@@ -16,7 +16,6 @@ the chat column is on the right.
 import type { ReactElement, ReactNode } from "react";
 
 // From this project
-import      { rateStream              } from "../linkTiming";
 import      { useMediaViewer          } from "../useMediaViewer";
 import      { drivingRows, streamRows } from "../videoReadouts";
 import        CameraControls            from "./CameraControls";
@@ -39,9 +38,6 @@ export default function RobotConsole({sessionId, inputMode, children}: {
     const media = useMediaViewer(sessionId);
     const {sendCommand, robotState, image} = media;
 
-    // How well the stream keeps up, from the rate Buddy was asked for and the newest image's age
-    const rating = rateStream(media.arrivals.fps, (robotState !== null) ? robotState.video.requested_fps : null, (image !== null) ? image.delayMs : null);
-
     // Commands go to Buddy's media socket, which exists only while Video is on
     const disabled = !media.connected || (media.session.status !== "ready");
 
@@ -57,10 +53,9 @@ export default function RobotConsole({sessionId, inputMode, children}: {
                             connected   = {media.connected}
                             session     = {media.session}
                             image       = {image}
-                            rating      = {rating}
                             controls    = {<CameraControls disabled={disabled} video={robotState?.video} command={media.commands.camera} onSetFps={(fps: number): void => sendCommand("camera", "set_video_config", {fps}, `${fps} fps`)} />}
                             drivingRows = {drivingRows(media.telemetry, robotState)}
-                            streamRows  = {streamRows(robotState, media.arrivals, image, rating)}
+                            streamRows  = {streamRows(robotState, media.arrivals, image)}
                         />
                     </div>
                     <div className="shrink-0 lg:h-[32vh] lg:min-h-[250px] grid grid-cols-1 md:grid-cols-2 gap-3">

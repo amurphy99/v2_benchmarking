@@ -17,7 +17,6 @@ import type { CSSProperties, ReactElement } from "react";
 import      { useNow                           } from "@/hooks/useNow";
 import type { PillVariant                      } from "@/pages/admin/components/ui/Pill";
 import      { Pill                             } from "@/pages/admin/components/ui/Pill";
-import type { StreamRating                     } from "../linkTiming";
 import type { MediaSession, MediaSessionStatus } from "../mediaFrames";
 import type { ShownImage                       } from "../useMediaViewer";
 import type { ReadoutRow                       } from "../videoReadouts";
@@ -36,22 +35,20 @@ const EMPTY_MESSAGE: Record<MediaSessionStatus, string> = {
     ended     : "Camera off. Video was turned off on the robot, or the chat ended.",
 };
 
-// Pill color for each camera status, and for each stream rating
+// Pill color for each camera status
 const STATUS_VARIANT: Record<MediaSessionStatus, PillVariant> = {none: "offline", connected: "accent", ready: "live", ended: "offline"};
-const RATING_VARIANT: Record<StreamRating,       PillVariant> = {good: "live", strained: "paused", overloaded: "severity-severe"};
 
 
 // ================================================================================
 // Video Feed
 // ================================================================================
 // Newest camera image between its two columns of readings, under a row of status pills
-export default function VideoFeed({connected, session, image, rating, controls, drivingRows, streamRows}: {
+export default function VideoFeed({connected, session, image, controls, drivingRows, streamRows}: {
     // Camera
-    connected : boolean;                // Viewer socket is open
-    session   : MediaSession;           // Robot media socket's lifecycle
-    image     : ShownImage   | null;    // Newest image (null before the first)
-    rating    : StreamRating | null;    // How well the stream is keeping up (null until it can be rated)
-    controls  : ReactElement;           // The frame-rate buttons, shown in the header
+    connected : boolean;             // Viewer socket is open
+    session   : MediaSession;        // Robot media socket's lifecycle
+    image     : ShownImage | null;   // Newest image (null before the first)
+    controls  : ReactElement;        // The frame-rate buttons, shown in the header
 
     // The columns beside the image
     drivingRows : ReadoutRow[];   // Distances, ledge sensors, battery, head, wheels
@@ -95,7 +92,6 @@ export default function VideoFeed({connected, session, image, rating, controls, 
                 </div>
                 <div className="flex items-center gap-2 flex-wrap justify-end">
                     <Pill dot variant={STATUS_VARIANT[session.status]} label="Camera" value={session.status} />
-                    <Pill dot variant={(rating !== null) ? RATING_VARIANT[rating] : "info"} label="Stream" value={rating ?? "—"} />
                     <Pill variant={stale ? "paused" : "info"} label="Last image" value={(ageMs !== null) ? `${(ageMs / 1_000).toFixed(1)} s ago` : "—"} />
                 </div>
             </header>

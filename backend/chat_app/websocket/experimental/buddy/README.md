@@ -287,8 +287,8 @@ Each line is marked `Experimental Buddy media`.
 - **A slow viewer falls behind before it loses frames.** The in-memory channel layer keeps
   up to 100 undelivered messages per viewer socket and drops what does not fit. At 20
   frames a second that is about 4 seconds of images, telemetry, and state, so a page on a
-  slow link shows old pictures before it shows fewer of them. The page's video delay and
-  stream rating show when this is happening.
+  slow link shows old pictures before it shows fewer of them. The page's video delay
+  shows when this is happening.
 - **No control lock on the backend.** Any viewer may send any command at any time. Buddy
   takes one wheel step at a time, and its wheels are unlocked only on its own screen.
 - **Link timing is not saved.** The numbers live with the media socket and are gone when
