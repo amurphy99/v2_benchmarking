@@ -1,12 +1,17 @@
-/* Robot view: live chat monitor plus the robot's camera, telemetry, and head.
+/* Robot view: a robot's camera, controls, and telemetry beside its live chat.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/AdminRobotView`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-Opened from the Robot view link on a Buddy session's monitor page. It has the
-monitor page's transcript, chat controls, avatar actions, and biomarkers over the
-same listener socket, and opens a second socket for the robot's media: the camera
-image, telemetry, robot state, and the head's look buttons.
+Opened from the Robot view link on a Buddy session's monitor page. The page has
+two halves. The robot half (`RobotConsole`) runs on a second socket for the
+robot's media: the latency bar, the camera, the head and wheel controls, and the
+telemetry. The chat half runs on the usual listener socket: a short chat
+history, and tabs for the chat controls, the avatar actions, and the biomarkers.
+
+The page has its own look, white with neutral grays, so panels and warnings
+stand out during testing. Tailwind's admin colors are CSS variables, so setting
+them on the page's root restyles every admin component it reuses.
 
 NOTE: The listener wiring is copied from `AdminChat.tsx` on purpose, so the
       experiment leaves that page untouched. If this graduates, both pages
@@ -25,10 +30,8 @@ import      { useLocalBiomarkers       } from "@/hooks/chat-listener/data_utils/
 import        useChatListener            from "@/hooks/chat-listener/useChatListener";
 import      { useLocalChatSession      } from "@/hooks/live-chat";
 import      { getCapabilityProfile     } from "@/pages/admin/capabilities/profiles";
-import      { makeSampleBiomarkerEvent, makeSampleMessage } from "@/hooks/chat-listener/data_utils/adminChatSamples";
 
 // Admin components (reused unchanged)
-import      { AdminControlsPanel } from "@/pages/admin/components/AdminControlsPanel";
 import      { SessionHeader      } from "@/pages/admin/components/admin_header/SessionHeader";
 import type { StreamStatus       } from "@/pages/admin/components/admin_header/StatusComponents";
 import      { BiomarkerPanel     } from "@/pages/admin/components/common/BiomarkerPanel";
@@ -36,25 +39,37 @@ import      { ChatMessages       } from "@/pages/admin/components/common/ChatMes
 import        AvatarActionsGroup   from "@/pages/admin/components/controlGroups/AvatarActionsGroup";
 
 // Robot view
-import        HeadControls       from "./components/HeadControls";
-import type { InputModeState } from "./components/RobotStatePanel";
-import        RobotStatePanel    from "./components/RobotStatePanel";
-import type { SideTab        } from "./components/SideTabs";
-import        SideTabs           from "./components/SideTabs";
-import        TelemetryPanel     from "./components/TelemetryPanel";
-import        VideoFeed          from "./components/VideoFeed";
-import      { useMediaViewer } from "./useMediaViewer";
+import        ChatControlsTab   from "./components/ChatControlsTab";
+import        RobotConsole      from "./components/RobotConsole";
+import type { InputModeState  } from "./components/RobotStatePanel";
+import type { SideTab         } from "./components/SideTabs";
+import        SideTabs          from "./components/SideTabs";
+
+// The page's own colors: white and neutral grays, with blue for what is selected
+const ROBOT_VIEW_THEME = [
+    "[--color-admin-surface:#ffffff]",
+    "[--color-admin-panel:#ffffff]",
+    "[--color-admin-muted:#f4f4f5]",
+    "[--color-admin-muted2:#fafafa]",
+    "[--color-admin-border:#e4e4e7]",
+    "[--color-admin-borderStrong:#d4d4d8]",
+    "[--color-admin-text:#18181b]",
+    "[--color-admin-subtext:#52525b]",
+    "[--color-admin-accent:#2563eb]",
+    "[--color-admin-accent2:#1d4ed8]",
+    "[--color-admin-accentSoft:#dbeafe]",
+].join(" ");
 
 
 // ================================================================================
 // Admin Robot View
 // ================================================================================
-// Monitor a robot's live chat, watch its camera and telemetry, and turn its head
+// Watch a robot's camera and telemetry, move its head and wheels, and monitor its live chat
 export function AdminRobotView(): ReactElement {
     // Session info, messages, and biomarker scores from the listener socket
     const [sessionInfo, setSessionInfo] = useState<SessionInfo | null>(null);
     const { session, setMessages, pushMessageObj } = useLocalChatSession();
-    const { series,  setScores,   pushScoreObj   } = useLocalBiomarkers ();
+    const { series,  setScores,   pushScoreRows  } = useLocalBiomarkers ();
 
     // Chat control state, and the input mode the robot's chat socket reports
     const [streamStatus, setStreamStatus] = useState<StreamStatus>("active");
@@ -76,7 +91,7 @@ export function AdminRobotView(): ReactElement {
         setHistMessages   : (data) => { setMessages   (data); },
         setHistBiomarkers : (data) => { setScores     (data); },
         addNewMessage     : (data) => { pushMessageObj(data); },
-        addNewBiomarkers  : (data) => { pushScoreObj  (data); },
+        addNewBiomarkers  : (data) => { pushScoreRows (data); },
 
         // Commands and the state they confirm
         onCommandAck      : (ack) => { ackHandlerRef.current(ack); },
@@ -94,31 +109,15 @@ export function AdminRobotView(): ReactElement {
     const { pending, actions } = useCommandAcks({connected, send, controlState, setControlState, registerAckHandler});
     const capabilities         = getCapabilityProfile(sessionInfo?.source, sessionInfo?.avatarModel);
 
-    // Development sample buttons in the controls row (same as AdminChat)
-    const [isUserRole, setIsUserRole] = useState<boolean>(true);
-    const addSampleMessage        = (): void => { pushMessageObj(makeSampleMessage(isUserRole)); setIsUserRole((prev: boolean): boolean => !prev); };
-    const addSampleBiomarkerScore = (): void => { pushScoreObj(makeSampleBiomarkerEvent()); };
-
     // --------------------------------------------------------------------------------
-    // Media Socket and Side Tabs
+    // Chat Tabs
     // --------------------------------------------------------------------------------
-    const media  = useMediaViewer(id);
-    const scored = series.points.length;
+    // Chat controls, avatar actions, and biomarkers (its tab counts the scores so far)
     const tabs: SideTab[] = [
         {
-            id      : "robot",
-            label   : "Robot",
-            content : (
-                <div className="flex flex-col gap-3">
-                    <HeadControls    connected={media.connected} session={media.session} robotState={media.robotState} headMove={media.headMove} onMove={media.moveHead} />
-                    <RobotStatePanel connected={media.connected} session={media.session} robotState={media.robotState} latencyMs={media.latencyMs} inputMode={inputMode} />
-                </div>
-            ),
-        },
-        {
-            id      : "telemetry",
-            label   : "Telemetry",
-            content : <TelemetryPanel telemetry={media.telemetry} />,
+            id      : "chat",
+            label   : "Chat",
+            content : <ChatControlsTab connected={connected} controlState={controlState} pending={pending} actions={actions} featuresLocked={(sessionInfo !== null) && (typeof sessionInfo.study_step === "number")} />,
         },
         {
             id      : "avatar",
@@ -127,7 +126,8 @@ export function AdminRobotView(): ReactElement {
         },
         {
             id      : "biomarkers",
-            label   : (scored > 0) ? `Biomarkers (${scored})` : "Biomarkers",
+            label   : "Biomarkers",
+            count   : series.points.length,
             content : <div className="rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden"><BiomarkerPanel series={series} windowSeconds="all" /></div>,
         },
     ];
@@ -136,7 +136,7 @@ export function AdminRobotView(): ReactElement {
     // Render
     // --------------------------------------------------------------------------------
     return (
-        <div className="min-h-screen lg:h-screen flex flex-col bg-admin-surface text-admin-text lg:overflow-hidden">
+        <div className={`min-h-screen lg:h-screen flex flex-col bg-admin-surface text-admin-text lg:overflow-hidden ${ROBOT_VIEW_THEME}`}>
             <SessionHeader
                 title         = "Robot View"
                 sessionId     = {id}
@@ -153,31 +153,19 @@ export function AdminRobotView(): ReactElement {
             />
 
             {/* -------------------------------------------------------------------------------- */}
-            {/* Page Body */}
+            {/* Robot Half, Around the Chat Column */}
             {/* -------------------------------------------------------------------------------- */}
-            <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[minmax(0,1fr)] gap-4 px-4 md:px-6 pt-3 pb-4">
-                {/* Camera, transcript, and chat controls (the column scrolls on its own on a wide screen) */}
-                <div className="min-h-0 flex flex-col gap-3 lg:overflow-y-auto">
-                    <VideoFeed connected={media.connected} session={media.session} image={media.image} measuredFps={media.measuredFps} />
-                    <div className="shrink-0 h-[40vh] min-h-[240px] rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden flex flex-col">
+            <RobotConsole sessionId={id} inputMode={inputMode}>
+                <div className="min-h-0 flex flex-col gap-3">
+                    {/* A few messages at a time (the history scrolls inside its panel) */}
+                    <div className="shrink-0 h-[300px] rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden flex flex-col">
                         <ChatMessages messages={session.messages} />
                     </div>
-                    <div className="shrink-0">
-                        <AdminControlsPanel
-                            connected            = {connected}
-                            controlState         = {controlState}
-                            pending              = {pending}
-                            actions              = {actions}
-                            featuresLocked       = {(sessionInfo !== null) && (typeof sessionInfo.study_step === "number")}
-                            onAddSampleMessage   = {addSampleMessage}
-                            onAddSampleBiomarker = {addSampleBiomarkerScore}
-                        />
-                    </div>
-                </div>
 
-                {/* Side column: head and robot state, telemetry, avatar actions, biomarkers */}
-                <SideTabs tabs={tabs} />
-            </main>
+                    {/* Chat controls, avatar actions, biomarkers */}
+                    <div className="flex-1 min-h-0"><SideTabs tabs={tabs} /></div>
+                </div>
+            </RobotConsole>
         </div>
     );
 }

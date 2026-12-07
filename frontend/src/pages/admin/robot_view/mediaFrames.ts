@@ -9,6 +9,9 @@ names keep their wire spelling. Buddy sends what its protocol says, so frames
 are read without field checks. Telemetry values are every field of Buddy's SDK
 sensor classes, kept as plain records and shown as sent.
 
+A field marked optional here is one a robot build from before the wheel and
+frame-rate commands leaves out; the page shows a dash for what depends on it.
+
 Images arrive as binary messages: the four bytes `BMV1`, a four-byte big-endian
 header length, that many bytes of UTF-8 JSON, then the JPEG.
 
@@ -29,11 +32,14 @@ export type MediaSession = {
     media_session_id : string | null;
 };
 
-// Buddy's camera counters
+// Buddy's camera counters and measurements
 export type RobotVideo = {
-    requested_fps  : number;
-    effective_fps  : number;
+    requested_fps  : number;          // Rate the page last asked for
+    effective_fps  : number;          // Rate Buddy's stream loop aims for
     measured_fps   : number | null;   // Frames sent over the last second (null for the first second)
+    capture_ms?    : number | null;   // Average time to grab and encode one frame over the last second
+    frame_kb?      : number | null;   // Average JPEG size over the last second
+    queue_bytes?   : number;          // Bytes Buddy has not finished sending
     width          : number | null;   // Null until the first frame
     height         : number | null;
     frames_sent    : number;
@@ -48,21 +54,71 @@ export type RobotHead = {
     yaw_deg   : number;
 };
 
+// Buddy's wheels
+export type RobotWheels = {
+    unlocked  : boolean;         // Unlocked on Buddy's own screen (the page cannot unlock them)
+    moving    : boolean;         // A step is running
+    last_stop : string | null;   // Why the last step was cut short (null when it finished)
+};
+
 // State Buddy reports in every ack
 export type RobotState = {
     media_session_id : string;
+    robot_time_ms?   : number;          // Buddy's clock when it acked
     video            : RobotVideo;
     head             : RobotHead;
+    wheels?          : RobotWheels;
     last_error       : string | null;   // Most recent reason a frame was dropped
+};
+
+
+// --------------------------------------------------------------------------------
+// Link Timing
+// --------------------------------------------------------------------------------
+// How long one relayed command took: Buddy's part, the asking page's round trip, and their sum
+export type CommandTiming = {
+    name        : string;
+    robot_ms    : number;          // The backend's send to Buddy's ack
+    page_rtt_ms : number | null;   // The asking page's own round trip (null before its first ping)
+    total_ms    : number | null;
+};
+
+// What the backend measures about its link to Buddy (averages cover this media socket's life)
+export type LinkState = {
+    robot_rtt_ms          : number | null;          // Newest heartbeat round trip
+    robot_rtt_avg_ms      : number | null;
+    robot_clock_offset_ms : number | null;          // Buddy's clock minus the backend's (null from an older robot build)
+    last_command          : CommandTiming | null;   // The newest command any page sent
+    command_total_avg_ms  : number | null;
+};
+
+
+// --------------------------------------------------------------------------------
+// Commands
+// --------------------------------------------------------------------------------
+// One look move Buddy can make
+export type HeadDirection = "up" | "down" | "left" | "right" | "center";
+
+// One wheel step Buddy can take
+export type WheelDirection = "forward" | "backward";
+
+// Commands the viewer socket relays to Buddy (`VIEWER_COMMANDS` in the backend's `config.py`)
+export type RobotCommandName = "move_head" | "move_wheels" | "stop_wheels" | "set_video_config";
+
+// Buddy's answer to a command (`state` and `timing` are null when the backend refused it without asking Buddy)
+export type RobotCommandAck = {
+    id      : string;
+    name    : string;
+    ok      : boolean;
+    message : string | null;
+    state   : RobotState    | null;
+    timing  : CommandTiming | null;
 };
 
 
 // --------------------------------------------------------------------------------
 // Viewer Frames
 // --------------------------------------------------------------------------------
-// One look move Buddy can make
-export type HeadDirection = "up" | "down" | "left" | "right" | "center";
-
 // One sensor reading in a telemetry message
 export type TelemetrySample = {
     source : string;                    // "body", "head", "motor_head", "motor_motion", "vocal"
@@ -76,26 +132,18 @@ export type TelemetryMessage = {
     samples          : TelemetrySample[];
 };
 
-// Buddy's answer to a head move (`state` is null when the backend refused it without asking Buddy)
-export type HeadMoveAck = {
-    id      : string;
-    name    : string;
-    ok      : boolean;
-    message : string | null;
-    state   : RobotState | null;
-};
-
 // Every frame the viewer socket sends as JSON
 export type ViewerFrame =
-    | {type: "media_session"; data: MediaSession         }
-    | {type: "media_status";  data: {state: RobotState}  }
-    | {type: "telemetry";     data: TelemetryMessage     }
-    | {type: "command_ack";   data: HeadMoveAck          }
-    | {type: "pong";          client_ts: number          };
+    | {type: "media_session"; data: MediaSession                          }
+    | {type: "media_status";  data: {state: RobotState; link: LinkState}  }
+    | {type: "telemetry";     data: TelemetryMessage                      }
+    | {type: "command_ack";   data: RobotCommandAck                       }
+    | {type: "pong";          client_ts: number; server_ts: number        };
 
 // Header fields of one image message that the page reads
 export type ImageHeader = {
     seq          : number;
+    captured_ms? : number;           // Buddy's clock when it grabbed the frame
     width        : number;
     height       : number;
     rotation_deg : number  | null;   // Display rotation still needed (null when unknown)

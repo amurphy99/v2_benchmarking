@@ -1,22 +1,30 @@
-/* Admin viewer socket: one session's robot camera, telemetry, state, and head.
+/* Admin viewer socket: one session's robot media, state, and commands.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/useMediaViewer`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
 Opens `ws/chat/<id>/media/` beside the page's listener socket. It keeps only the
 newest image (as an object URL, revoking the one it replaces so a long session
-does not hold every frame), Buddy's newest state, and the newest reading per
-sensor source. Head moves go out on the same socket, one at a time: the next
-button press waits for Buddy's ack of the last one.
+does not hold every frame), Buddy's newest state, the backend's link timing, and
+the newest reading per sensor source.
+
+Commands go out on the same socket in three groups (head, wheels, camera), one
+at a time per group: the next press waits for Buddy's ack of the last one. The
+wheel stop is the exception. It is sent whenever it is pressed, whatever else
+is waiting.
+
+The hook pings the backend itself, since each ping also reports the last round
+trip, which the backend adds to a command's own time for its total.
 
 */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 // From this project
-import      { getAccess                                                                        } from "@/context/AuthProvider";
-import      { useWsLatencyPing                                                                 } from "@/hooks/chat-listener/ws/useWsLatencyPing";
-import type { HeadDirection, HeadMoveAck, ImageHeader, MediaSession, RobotState, TelemetrySample } from "./mediaFrames";
-import      { parseImageMessage, parseViewerFrame                                              } from "./mediaFrames";
+import      { getAccess                                                         } from "@/context/AuthProvider";
+import type { ClockSample, RunningStat                                          } from "./linkTiming";
+import      { EMPTY_STAT, addSample, clockSample, keepClockSample, videoDelayMs } from "./linkTiming";
+import      { parseImageMessage, parseViewerFrame                               } from "./mediaFrames";
+import type { ImageHeader, LinkState, MediaSession, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample } from "./mediaFrames";
 
 // Delay before reconnecting an interrupted viewer socket
 const MEDIA_RECONNECT_DELAY_MS = 1_000;
@@ -25,10 +33,13 @@ const MEDIA_RECONNECT_DELAY_MS = 1_000;
 const MEDIA_FINAL_CLOSE_CODES = [1_000, 4_001, 4_003, 4_404];
 
 // Latency ping interval (pings also keep the proxy from closing a quiet socket)
-const MEDIA_PING_INTERVAL_MS = 3_000;
+const MEDIA_PING_INTERVAL_MS = 2_000;
 
-// Image arrival times kept for the measured frame rate
-const MEDIA_FPS_WINDOW = 10;
+// Image arrivals kept for the arriving frame rate and data rate
+const MEDIA_ARRIVALS_KEPT = 20;
+
+// Prefix of a wheel stop's command ID (its ack is matched by it, since a stop never waits its turn)
+const STOP_ID_PREFIX = "stop-";
 
 
 // --------------------------------------------------------------------------------
@@ -36,9 +47,16 @@ const MEDIA_FPS_WINDOW = 10;
 // --------------------------------------------------------------------------------
 // The newest image, ready for an <img>
 export type ShownImage = {
-    url        : string;        // Object URL (revoked when the next image replaces it)
-    header     : ImageHeader;   // Sequence, size, and display transform
-    receivedAt : number;        // Browser time it arrived (ms)
+    url        : string;          // Object URL (revoked when the next image replaces it)
+    header     : ImageHeader;     // Sequence, size, and display transform
+    receivedAt : number;          // Browser time it arrived (ms)
+    delayMs    : number | null;   // How old it was on arrival (null when that cannot be worked out)
+};
+
+// Images arriving on this page
+export type ImageArrivals = {
+    fps      : number | null;   // Images per second
+    kbPerSec : number | null;   // Kilobytes per second
 };
 
 // Newest reading from one sensor source
@@ -47,10 +65,28 @@ export type SourceTelemetry = {
     changedAt : number;   // Browser time its `seq` last changed (Buddy resends a reading until the sensor reports again)
 };
 
-// The head move waiting for Buddy's ack, and Buddy's answer to the last one
-export type HeadMoveState = {
-    pending : HeadDirection | null;
-    last    : {direction: HeadDirection; ok: boolean; message: string | null} | null;
+// A group of commands that take turns: one waits for its ack before the next goes out
+export type CommandGroup = "head" | "wheels" | "camera";
+
+// Every group, for finding the one an ack answers
+const COMMAND_GROUPS: CommandGroup[] = ["head", "wheels", "camera"];
+
+// One group's command waiting for Buddy's ack, and Buddy's answer to the last one
+export type CommandState = {
+    pending : string | null;                                               // What was asked for ("left", "forward", "10 fps")
+    last    : {label: string; ok: boolean; message: string | null} | null;
+};
+
+// Each group's state
+export type CommandStates = Record<CommandGroup, CommandState>;
+
+// Send one command in its group (a press that lands while the group waits is ignored)
+export type SendCommand = (group: CommandGroup, name: RobotCommandName, data: Record<string, unknown>, label: string) => void;
+
+// Latency this page measures itself (the backend measures the rest, in `link`)
+export type PageLatency = {
+    page  : RunningStat;   // This page's round trip to the backend
+    video : RunningStat;   // How old each image was on arrival
 };
 
 // Everything the robot page reads from the viewer socket
@@ -58,13 +94,18 @@ export type MediaViewer = {
     connected   : boolean;
     session     : MediaSession;
     robotState  : RobotState | null;
+    link        : LinkState  | null;
     image       : ShownImage | null;
-    measuredFps : number     | null;   // Images per second arriving here
+    arrivals    : ImageArrivals;
     telemetry   : Record<string, SourceTelemetry>;
-    headMove    : HeadMoveState;
-    moveHead    : (direction: HeadDirection) => void;
-    latencyMs   : number     | null;
+    latency     : PageLatency;
+    commands    : CommandStates;
+    sendCommand : SendCommand;
+    stopWheels  : () => void;
 };
+
+// No command waiting or answered in any group
+const IDLE_COMMANDS: CommandStates = {head: {pending: null, last: null}, wheels: {pending: null, last: null}, camera: {pending: null, last: null}};
 
 
 // Viewer socket URL for one session (it carries the access token, so it is never logged)
@@ -80,24 +121,30 @@ function buildMediaViewerWsUrl(sessionId: string | undefined): string | null {
 // ================================================================================
 // Media Viewer
 // ================================================================================
-// Watch one chat session's robot media, and move the robot's head
+// Watch one chat session's robot media, and send the robot commands
 export function useMediaViewer(sessionId: string | undefined): MediaViewer {
-    const [connected,   setConnected  ] = useState<boolean>(false);
-    const [session,     setSession    ] = useState<MediaSession>({status: "none", media_session_id: null});
-    const [robotState,  setRobotState ] = useState<RobotState | null>(null);
-    const [image,       setImage      ] = useState<ShownImage | null>(null);
-    const [measuredFps, setMeasuredFps] = useState<number     | null>(null);
-    const [telemetry,   setTelemetry  ] = useState<Record<string, SourceTelemetry>>({});
-    const [headMove,    setHeadMove   ] = useState<HeadMoveState>({pending: null, last: null});
-    const [latencyMs,   setLatencyMs  ] = useState<number     | null>(null);
+    const [connected,  setConnected ] = useState<boolean>(false);
+    const [session,    setSession   ] = useState<MediaSession>({status: "none", media_session_id: null});
+    const [robotState, setRobotState] = useState<RobotState | null>(null);
+    const [link,       setLink      ] = useState<LinkState  | null>(null);
+    const [image,      setImage     ] = useState<ShownImage | null>(null);
+    const [arrivals,   setArrivals  ] = useState<ImageArrivals>({fps: null, kbPerSec: null});
+    const [telemetry,  setTelemetry ] = useState<Record<string, SourceTelemetry>>({});
+    const [latency,    setLatency   ] = useState<PageLatency>({page: EMPTY_STAT, video: EMPTY_STAT});
+    const [commands,   setCommands  ] = useState<CommandStates>(IDLE_COMMANDS);
 
     // Read inside socket callbacks without reopening the socket
     const wsRef           = useRef<WebSocket | null>(null);
-    const imageUrlRef     = useRef<string    | null>(null);   // Object URL now shown
-    const arrivalsRef     = useRef<number[]       >([]  );   // Recent image arrival times
-    const mediaSessionRef = useRef<string    | null>(null);   // Media session the cached data belongs to
-    const moveCountRef    = useRef<number         >(0   );   // Head moves sent (for command IDs)
-    const pendingMoveRef  = useRef<{id: string; direction: HeadDirection} | null>(null);
+    const imageUrlRef     = useRef<string    | null>(null);     // Object URL now shown
+    const arrivalsRef     = useRef<{at: number; bytes: number}[]>([]);  // Recent image arrivals
+    const mediaSessionRef = useRef<string    | null>(null);     // Media session the cached data belongs to
+    const commandCountRef = useRef<number         >(0   );     // Commands sent (for command IDs)
+    const pendingRef      = useRef<Record<CommandGroup, {id: string; label: string} | null>>({head: null, wheels: null, camera: null});
+
+    // Clocks: the backend's offset from recent pongs, Buddy's offset from the backend, and the last round trip
+    const serverClockRef = useRef<ClockSample[]>([]);
+    const robotOffsetRef = useRef<number | null>(null);
+    const lastRttRef     = useRef<number | null>(null);
 
     const wsUrl = buildMediaViewerWsUrl(sessionId);
 
@@ -114,31 +161,36 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             if (mediaSessionId === mediaSessionRef.current) return;
             mediaSessionRef.current = mediaSessionId;
             arrivalsRef.current     = [];
+            robotOffsetRef.current  = null;
             if (imageUrlRef.current !== null) URL.revokeObjectURL(imageUrlRef.current);
             imageUrlRef.current = null;
-            setRobotState(null); setImage(null); setTelemetry({}); setMeasuredFps(null);
+            setRobotState(null); setLink(null); setImage(null); setTelemetry({}); setArrivals({fps: null, kbPerSec: null});
         };
 
-        // Stop waiting for a head move's ack (the media socket it went to changed or closed)
-        const dropPendingMove = (): void => {
-            pendingMoveRef.current = null;
-            setHeadMove((prev: HeadMoveState): HeadMoveState => ({...prev, pending: null}));
+        // Stop waiting for every command's ack (the media socket they went to changed or closed)
+        const dropPending = (): void => {
+            pendingRef.current = {head: null, wheels: null, camera: null};
+            setCommands((prev: CommandStates): CommandStates => ({head: {...prev.head, pending: null}, wheels: {...prev.wheels, pending: null}, camera: {...prev.camera, pending: null}}));
         };
 
         // Show one image, freeing the memory of the one it replaces
         const showImage = (buffer: ArrayBuffer): void => {
-            const parsed = parseImageMessage(buffer);
-            const now    = Date.now();
-            const url    = URL.createObjectURL(parsed.blob);
+            const parsed  = parseImageMessage(buffer);
+            const now     = Date.now();
+            const delayMs = videoDelayMs(parsed.header.captured_ms, robotOffsetRef.current, serverClockRef.current, now);
+            const url     = URL.createObjectURL(parsed.blob);
             if (imageUrlRef.current !== null) URL.revokeObjectURL(imageUrlRef.current);
             imageUrlRef.current = url;
-            setImage({url, header: parsed.header, receivedAt: now});
+            setImage({url, header: parsed.header, receivedAt: now, delayMs});
+            if (delayMs !== null) setLatency((prev: PageLatency): PageLatency => ({...prev, video: addSample(prev.video, delayMs)}));
 
-            // Frame rate over the last few arrivals
-            const arrivals = [...arrivalsRef.current, now].slice(-MEDIA_FPS_WINDOW);
-            const spanMs   = arrivals[arrivals.length - 1] - arrivals[0];
-            arrivalsRef.current = arrivals;
-            setMeasuredFps(((arrivals.length > 1) && (spanMs > 0)) ? ((arrivals.length - 1) * 1_000 / spanMs) : null);
+            // Frame rate and data rate over the last few arrivals (the first one only starts the clock)
+            const recent = [...arrivalsRef.current, {at: now, bytes: buffer.byteLength}].slice(-MEDIA_ARRIVALS_KEPT);
+            const spanMs = recent[recent.length - 1].at - recent[0].at;
+            arrivalsRef.current = recent;
+            if ((recent.length < 2) || (spanMs <= 0)) return;
+            const bytes = recent.slice(1).reduce((sum: number, arrival: {at: number; bytes: number}): number => sum + arrival.bytes, 0);
+            setArrivals({fps: (recent.length - 1) * 1_000 / spanMs, kbPerSec: bytes / 1_024 * 1_000 / spanMs});
         };
 
         // Keep the newest reading per source, noting when each source's `seq` last moved
@@ -155,12 +207,38 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             });
         };
 
-        // Buddy's answer to this page's head move (other pages' acks never reach this socket)
-        const takeHeadMoveAck = (ack: HeadMoveAck): void => {
-            const move = pendingMoveRef.current;
-            if ((move === null) || (move.id !== ack.id)) return;
-            pendingMoveRef.current = null;
-            setHeadMove({pending: null, last: {direction: move.direction, ok: ack.ok, message: ack.message}});
+        // Buddy's answer to one of this page's commands (other pages' acks never reach this socket)
+        const takeAck = (ack: RobotCommandAck): void => {
+            const answer = {ok: ack.ok, message: ack.message};
+
+            // A wheel stop waited for nothing, so its answer just replaces the wheels' last one
+            if (ack.id.startsWith(STOP_ID_PREFIX)) {
+                setCommands((prev: CommandStates): CommandStates => ({...prev, wheels: {...prev.wheels, last: {label: "stop", ...answer}}}));
+                return;
+            }
+
+            // Any other ack frees the group whose command it answers
+            for (const group of COMMAND_GROUPS) {
+                const sent = pendingRef.current[group];
+                if ((sent === null) || (sent.id !== ack.id)) continue;
+                pendingRef.current[group] = null;
+                setCommands((prev: CommandStates): CommandStates => ({...prev, [group]: {pending: null, last: {label: sent.label, ...answer}}}));
+            }
+        };
+
+        // A pong times this page's round trip and reads the backend's clock
+        const takePong = (clientTs: number, serverTsSec: number): void => {
+            const sample = clockSample(clientTs, serverTsSec, Date.now());
+            lastRttRef.current     = sample.rttMs;
+            serverClockRef.current = keepClockSample(serverClockRef.current, sample);
+            setLatency((prev: PageLatency): PageLatency => ({...prev, page: addSample(prev.page, sample.rttMs)}));
+        };
+
+        // Buddy's newest state, and the backend's timing of its link to Buddy
+        const takeStatus = (state: RobotState, newLink: LinkState): void => {
+            robotOffsetRef.current = newLink.robot_clock_offset_ms;
+            setRobotState(state);
+            setLink(newLink);
         };
 
         // Binary messages are images; text messages are JSON frames
@@ -169,11 +247,11 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
 
             const frame = parseViewerFrame(event.data);
             switch (frame.type) {
-                case "media_session" : resetForSession(frame.data.media_session_id); dropPendingMove(); setSession(frame.data); break;
-                case "media_status"  : setRobotState(frame.data.state);                                                       break;
-                case "telemetry"     : takeSamples(frame.data.samples);                                                       break;
-                case "command_ack"   : takeHeadMoveAck(frame.data);                                                          break;
-                case "pong"          : setLatencyMs(Date.now() - frame.client_ts);                                            break;
+                case "media_session" : resetForSession(frame.data.media_session_id); dropPending(); setSession(frame.data); break;
+                case "media_status"  : takeStatus (frame.data.state, frame.data.link);                                       break;
+                case "telemetry"     : takeSamples(frame.data.samples);                                                     break;
+                case "command_ack"   : takeAck    (frame.data);                                                             break;
+                case "pong"          : takePong   (frame.client_ts, frame.server_ts);                                       break;
             }
         };
 
@@ -191,7 +269,7 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             ws.onclose = (event: CloseEvent): void => {
                 if (wsRef.current === ws) wsRef.current = null;
                 setConnected(false);
-                dropPendingMove();
+                dropPending();
                 if (!disposed && !MEDIA_FINAL_CLOSE_CODES.includes(event.code)) reconnectTimer = window.setTimeout(connect, MEDIA_RECONNECT_DELAY_MS);
             };
         };
@@ -208,24 +286,40 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
     // Free the last image when the page closes
     useEffect(() => (): void => { if (imageUrlRef.current !== null) URL.revokeObjectURL(imageUrlRef.current); }, []);
 
-    // Latency pings (the replies arrive as `pong` frames above)
-    useWsLatencyPing({connected, wsRef, pingIntervalMs: MEDIA_PING_INTERVAL_MS});
+    // Latency pings, each reporting the last round trip (the replies arrive as `pong` frames above)
+    useEffect(() => {
+        if (!connected) return;
+        const id = window.setInterval((): void => {
+            const ws = wsRef.current;
+            if ((ws === null) || (ws.readyState !== WebSocket.OPEN)) return;
+            ws.send(JSON.stringify({type: "ping", client_ts: Date.now(), rtt_ms: lastRttRef.current}));
+        }, MEDIA_PING_INTERVAL_MS);
+        return (): void => window.clearInterval(id);
+    }, [connected]);
 
     // --------------------------------------------------------------------------------
-    // Head Moves
+    // Commands
     // --------------------------------------------------------------------------------
-    // Ask Buddy to look one way (a click that lands before the buttons re-render is ignored)
-    const moveHead = (direction: HeadDirection): void => {
+    // Send one command in its group (a click that lands before the buttons re-render is ignored)
+    const sendCommand = useCallback<SendCommand>((group: CommandGroup, name: RobotCommandName, data: Record<string, unknown>, label: string): void => {
         const ws = wsRef.current;
-        if ((ws === null) || (pendingMoveRef.current !== null)) return;
+        if ((ws === null) || (pendingRef.current[group] !== null)) return;
 
-        // Wait for this move's ack before the next one
-        moveCountRef.current += 1;
-        const id = `move-${moveCountRef.current}`;
-        pendingMoveRef.current = {id, direction};
-        setHeadMove((prev: HeadMoveState): HeadMoveState => ({...prev, pending: direction}));
-        ws.send(JSON.stringify({type: "command", data: {id, name: "move_head", data: {direction}}}));
-    };
+        // Wait for this command's ack before the group's next one
+        commandCountRef.current += 1;
+        const id = `${group}-${commandCountRef.current}`;
+        pendingRef.current[group] = {id, label};
+        setCommands((prev: CommandStates): CommandStates => ({...prev, [group]: {...prev[group], pending: label}}));
+        ws.send(JSON.stringify({type: "command", data: {id, name, data}}));
+    }, []);
 
-    return {connected, session, robotState, image, measuredFps, telemetry, headMove, moveHead, latencyMs};
+    // Stop the wheels now (never held back by a command that is still waiting)
+    const stopWheels = useCallback((): void => {
+        const ws = wsRef.current;
+        if (ws === null) return;
+        commandCountRef.current += 1;
+        ws.send(JSON.stringify({type: "command", data: {id: `${STOP_ID_PREFIX}${commandCountRef.current}`, name: "stop_wheels", data: null}}));
+    }, []);
+
+    return {connected, session, robotState, link, image, arrivals, telemetry, latency, commands, sendCommand, stopWheels};
 }

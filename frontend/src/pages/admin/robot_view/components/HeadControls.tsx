@@ -13,10 +13,10 @@ signs are not yet checked on the robot.
 import type { ReactElement } from "react";
 
 // From this project
-import      { btnClass                                } from "@/hooks/chat-listener/chat-controls/styles";
-import type { HeadDirection, MediaSession, RobotState } from "../mediaFrames";
-import      { formatValue                             } from "../mediaFrames";
-import type { HeadMoveState                           } from "../useMediaViewer";
+import      { btnClass                 } from "@/hooks/chat-listener/chat-controls/styles";
+import type { HeadDirection, RobotHead } from "../mediaFrames";
+import      { formatValue              } from "../mediaFrames";
+import type { CommandState             } from "../useMediaViewer";
 
 // Look pad, row by row (null cells stay empty)
 const HEAD_PAD: (HeadDirection | null)[] = [
@@ -39,24 +39,17 @@ const HEAD_LABEL: Record<HeadDirection, string> = {
 // Head Controls
 // ================================================================================
 // Five look buttons, the pose Buddy last reported, and its answer to the last move
-export default function HeadControls({connected, session, robotState, headMove, onMove}: {
-    // Whether a move can go out
-    connected : boolean;        // Viewer socket is open
-    session   : MediaSession;   // Moves go to Buddy's media socket, so Video must be on
-
-    // What Buddy reported
-    robotState : RobotState | null;   // Newest state (pose and busy flag)
-    headMove   : HeadMoveState;       // Move waiting for its ack, and the last answer
-
-    // Sending
-    onMove : (direction: HeadDirection) => void;
+export default function HeadControls({disabled, head, command, onMove}: {
+    disabled : boolean;                 // No command can go out (the viewer socket or Video is off)
+    head     : RobotHead | undefined;   // Pose and busy flag from Buddy's newest state (undefined before the first)
+    command  : CommandState;            // The move waiting for its ack, and Buddy's answer to the last one
+    onMove   : (direction: HeadDirection) => void;
 }): ReactElement {
-    const disabled = !connected || (session.status !== "ready") || (headMove.pending !== null);
-    const head     = robotState?.head;
+    const waiting = disabled || (command.pending !== null);
 
     // Buddy's answer to the last move (an accepted move has only started; a refusal says why)
-    const last     = headMove.last;
-    const lastMove = (last === null) ? "—" : `${last.direction}: ${last.ok ? "started" : last.message}`;
+    const last     = command.last;
+    const lastMove = (last === null) ? "—" : `${last.label}: ${last.ok ? "started" : last.message}`;
 
     // Pose rows, read from Buddy's newest state
     const rows: [string, string][] = [
@@ -66,33 +59,33 @@ export default function HeadControls({connected, session, robotState, headMove, 
     ];
 
     return (
-        <section className="rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden">
-            <header className="px-3 py-2 border-b border-admin-border text-sm font-semibold text-admin-text">Head</header>
+        <div className="min-w-0">
+            <div className="text-xs font-semibold uppercase tracking-wide text-admin-subtext">Head</div>
 
             {/* Look pad: up on top, then left / center / right, then down */}
-            <div className="px-3 pt-3 mx-auto max-w-[300px] grid grid-cols-3 gap-2">
+            <div className="mt-2 mx-auto max-w-[270px] grid grid-cols-3 gap-1.5">
                 {HEAD_PAD.map((direction: HeadDirection | null, index: number): ReactElement => (direction === null) ? <div key={index} /> : (
                     <button
                         key       = {direction}
                         type      = "button"
-                        className = {btnClass(disabled, "secondary")}
-                        disabled  = {disabled}
+                        className = {`${btnClass(waiting, "secondary")} px-1! whitespace-nowrap`}
+                        disabled  = {waiting}
                         onClick   = {(): void => onMove(direction)}
                     >
-                        {(headMove.pending === direction) ? "Sending…" : HEAD_LABEL[direction]}
+                        {(command.pending === direction) ? "Sending…" : HEAD_LABEL[direction]}
                     </button>
                 ))}
             </div>
 
             {/* Pose and the last answer */}
-            <div className="px-3 py-2">
+            <div className="mt-2">
                 {rows.map(([label, value]: [string, string]): ReactElement => (
                     <div key={label} className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
-                        <span className="text-admin-subtext">{label}</span>
-                        <span className="text-admin-text font-mono text-right break-all">{value}</span>
+                        <span className="shrink-0 text-admin-subtext">{label}</span>
+                        <span className="text-admin-text font-mono text-right">{value}</span>
                     </div>
                 ))}
             </div>
-        </section>
+        </div>
     );
 }
