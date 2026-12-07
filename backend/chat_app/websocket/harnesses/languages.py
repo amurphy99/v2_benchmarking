@@ -11,9 +11,9 @@ to every LLM call, and whether the biomarker models can score it.
 
 Every language speaks with the same named voice (`TTS_PERSONA`), so the avatar
 sounds like one speaker in all of them. English and German are recognized by one
-model. That model never ends a Greek utterance on its own, so Greek uses the
-older API's Greek model, which writes no punctuation
-(`services/speech/README.md`).
+model, which both of Google's speech APIs serve (`STT_LONG_API` picks which).
+That model never ends a Greek utterance on its own, so Greek uses the older
+API's Greek model, which writes no punctuation (`services/speech/README.md`).
 
 What the avatar says, and the words code listens for, are kept per content
 language (`ChatLanguage.content`): a chat type's fixed lines and word lists are
@@ -34,6 +34,11 @@ import re, unicodedata
 
 # The named Chirp 3: HD voice every language speaks with (a placeholder until the study picks one)
 TTS_PERSONA = "Algenib"
+
+# The API that recognizes English and German, and what each API calls their model (the same one)
+# TODO: Back to "v2" once the deployed key has `roles/speech.client` (`services/speech/README.md`)
+STT_LONG_API   = "v1"
+STT_LONG_MODEL = {"v1": "latest_long", "v2": "long"}
 
 # The language a chat runs in when its chat type doesn't support the profile's
 DEFAULT_CHAT_LANGUAGE = "en-US"
@@ -91,10 +96,10 @@ def _voice(code: str) -> str:
 
 # Every language a chat can run in, by its BCP-47 tag
 CHAT_LANGUAGES = {language.code: language for language in (
-    ChatLanguage(code="en-US", name="English", content="en", stt_api="v2", stt_model="long",    stt_punctuation=True,  tts_voice=_voice("en-US"), sentence_ends=SENTENCE_ENDS, biomarkers=True,  llm_rules=None),
-    ChatLanguage(code="en-GB", name="English", content="en", stt_api="v2", stt_model="long",    stt_punctuation=True,  tts_voice=_voice("en-GB"), sentence_ends=SENTENCE_ENDS, biomarkers=True,  llm_rules=None),
-    ChatLanguage(code="de-DE", name="German",  content="de", stt_api="v2", stt_model="long",    stt_punctuation=True,  tts_voice=_voice("de-DE"), sentence_ends=SENTENCE_ENDS, biomarkers=False, llm_rules=LLM_LANGUAGE_RULES.format(name="German", formal="Sie, never du")),
-    ChatLanguage(code="el-GR", name="Greek",   content="el", stt_api="v1", stt_model="default", stt_punctuation=False, tts_voice=_voice("el-GR"), sentence_ends=SENTENCE_ENDS + "".join(GREEK_QUESTION_ENDS), biomarkers=False, llm_rules=LLM_LANGUAGE_RULES.format(name="Greek", formal="εσείς, never εσύ") + "\n" + LLM_GREEK_RULES),
+    ChatLanguage(code="en-US", name="English", content="en", stt_api=STT_LONG_API, stt_model=STT_LONG_MODEL[STT_LONG_API], stt_punctuation=True,  tts_voice=_voice("en-US"), sentence_ends=SENTENCE_ENDS, biomarkers=True,  llm_rules=None),
+    ChatLanguage(code="en-GB", name="English", content="en", stt_api=STT_LONG_API, stt_model=STT_LONG_MODEL[STT_LONG_API], stt_punctuation=True,  tts_voice=_voice("en-GB"), sentence_ends=SENTENCE_ENDS, biomarkers=True,  llm_rules=None),
+    ChatLanguage(code="de-DE", name="German",  content="de", stt_api=STT_LONG_API, stt_model=STT_LONG_MODEL[STT_LONG_API], stt_punctuation=True,  tts_voice=_voice("de-DE"), sentence_ends=SENTENCE_ENDS, biomarkers=False, llm_rules=LLM_LANGUAGE_RULES.format(name="German", formal="Sie, never du")),
+    ChatLanguage(code="el-GR", name="Greek",   content="el", stt_api="v1",         stt_model="default",                      stt_punctuation=False, tts_voice=_voice("el-GR"), sentence_ends=SENTENCE_ENDS + "".join(GREEK_QUESTION_ENDS), biomarkers=False, llm_rules=LLM_LANGUAGE_RULES.format(name="Greek", formal="εσείς, never εσύ") + "\n" + LLM_GREEK_RULES),
 )}
 
 # The language a chat runs in: the profile's when its chat type has it, and US English otherwise

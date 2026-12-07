@@ -9,11 +9,14 @@ its API for the three things that differ between the two: the client and its
 settings, the requests one stream sends, and where a result keeps its end time
 and its word times.
 
-* `RecognitionV2` runs the `long` model for English and German. A v2 stream
-  names its recognizer and settings in its first request, and the audio follows.
-* `RecognitionV1` recognizes Greek with the `default` model, which writes no
-  punctuation. The v2 `long` model streams Greek too, but in tests it never
-  ended an utterance on its own, and a chat's reply waits for that.
+* `RecognitionV2` runs the `long` model for English and German when
+  `STT_LONG_API` picks v2 (`harnesses/languages.py`). A v2 stream names its
+  recognizer and settings in its first request, and the audio follows.
+* `RecognitionV1` runs that model as `latest_long` when the switch picks v1 (v2
+  needs a role on the key that v1 doesn't). It always recognizes Greek, with
+  the `default` model, which writes no punctuation. The v2 `long` model streams
+  Greek too, but in tests it never ended an utterance on its own, and a chat's
+  reply waits for that.
 
 Either API ends a stream after about five minutes, so the provider's own stream
 rotation applies to both.

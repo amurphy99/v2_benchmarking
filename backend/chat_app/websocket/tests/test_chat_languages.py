@@ -12,6 +12,7 @@ type runs in. Google's clients are stand-ins throughout, so nothing here reaches
 a speech service.
 
 """
+from dataclasses   import replace
 from datetime      import datetime, timedelta, timezone
 from types         import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -36,7 +37,7 @@ from chat_app.websocket.harnesses.cooperative_planning.response_models import Cl
 from chat_app.websocket.harnesses.features.intro                       import prompts as intro_prompts
 from chat_app.websocket.harnesses.features.overlap.config              import OVERLAP_LISTENING_PHRASES
 from chat_app.websocket.harnesses.features.reply_gate.response_models  import Clarify
-from chat_app.websocket.harnesses.languages                            import CHAT_LANGUAGES, TTS_PERSONA, asks_question, chat_language, content_languages, matching_text
+from chat_app.websocket.harnesses.languages                            import CHAT_LANGUAGES, ChatLanguage, STT_LONG_API, STT_LONG_MODEL, TTS_PERSONA, asks_question, chat_language, content_languages, matching_text
 from chat_app.websocket.harnesses.map_task                             import behaviors as map_behaviors, cues as map_cues, finish as map_finish, harness as map_harness
 from chat_app.websocket.harnesses.map_task                             import maps as map_files, pipelines as map_pipelines, prompts as map_prompts, understanding as map_reading
 from chat_app.websocket.harnesses.registry                             import CHAT_TYPES, build_harness
@@ -77,13 +78,14 @@ class Answer(BaseModel):
 # The Language Table
 # ================================================================================
 class LanguageTableTests(unittest.TestCase):
-    # English and German are recognized by one v2 model, and Greek by the v1 model
+    # English and German share one model on the API the switch picks, and Greek has the v1 model
     def test_each_language_sets_its_recognizer(self) -> None:
         recognizers = {code: (language.stt_api, language.stt_model, language.stt_punctuation) for code, language in CHAT_LANGUAGES.items()}
+        long_model  = (STT_LONG_API, STT_LONG_MODEL[STT_LONG_API], True)
         self.assertEqual(recognizers, {
-            "en-US" : ("v2", "long",    True ),
-            "en-GB" : ("v2", "long",    True ),
-            "de-DE" : ("v2", "long",    True ),
+            "en-US" : long_model,
+            "en-GB" : long_model,
+            "de-DE" : long_model,
             "el-GR" : ("v1", "default", False),
         })
 
@@ -314,6 +316,11 @@ class QuestionCheckTests(unittest.TestCase):
 # ================================================================================
 # Speech Recognition
 # ================================================================================
+# A row with English and German's model on one API, as `STT_LONG_API` would build it
+def on_api(language: ChatLanguage, api: str) -> ChatLanguage:
+    return replace(language, stt_api=api, stt_model=STT_LONG_MODEL[api])
+
+
 # Builds either recognition API around stand-in Google clients
 class RecognitionTestCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
@@ -324,11 +331,11 @@ class RecognitionTestCase(unittest.IsolatedAsyncioTestCase):
 
 
 class RecognitionApiTests(RecognitionTestCase):
-    # English and German streams go to the v2 model, with punctuation, word times, and interims on
+    # On v2, English and German streams go to `long`, with punctuation, word times, and interims on
     def test_english_and_german_stream_to_the_v2_model(self) -> None:
         for language in (ENGLISH, BRITISH, GERMAN):
             with self.subTest(language.code):
-                api      = recognition_api(language)
+                api      = recognition_api(on_api(language, "v2"))
                 settings = api._config.config
                 self.assertIsInstance(api, RecognitionV2)
                 self.assertEqual((settings.model, list(settings.language_codes)), ("long", [language.code]))
@@ -336,6 +343,17 @@ class RecognitionApiTests(RecognitionTestCase):
                 self.assertEqual((settings.explicit_decoding_config.sample_rate_hertz, settings.explicit_decoding_config.audio_channel_count), (16_000, 1))
                 self.assertTrue(api._config.streaming_features.interim_results)
                 self.assertEqual(api._recognizer, "projects/test-project/locations/us/recognizers/_")
+
+    # On v1, English and German streams go to `latest_long`, with both punctuation settings on
+    def test_english_and_german_stream_to_the_v1_model(self) -> None:
+        for language in (ENGLISH, BRITISH, GERMAN):
+            with self.subTest(language.code):
+                api      = recognition_api(on_api(language, "v1"))
+                settings = api._config.config
+                self.assertIsInstance(api, RecognitionV1)
+                self.assertEqual((settings.language_code, settings.model, settings.sample_rate_hertz), (language.code, "latest_long", 16_000))
+                self.assertEqual((settings.enable_automatic_punctuation, settings.enable_spoken_punctuation, settings.enable_word_time_offsets), (True, True, True))
+                self.assertTrue(api._config.interim_results)
 
     # Greek streams go to the v1 model that has it, which writes no punctuation
     def test_greek_streams_to_the_v1_model(self) -> None:
@@ -348,7 +366,7 @@ class RecognitionApiTests(RecognitionTestCase):
 
     # A v2 stream names its recognizer and settings first, then sends its audio in pieces Google accepts
     def test_a_v2_stream_sends_its_settings_first_and_splits_large_audio(self) -> None:
-        api      = recognition_api(GERMAN)
+        api      = recognition_api(on_api(GERMAN, "v2"))
         requests = list(api._requests([bytes(60_000), b"\x01\x02"]))
 
         self.assertEqual((requests[0].recognizer, requests[0].streaming_config, requests[0].audio), (api._recognizer, api._config, b""))
@@ -365,14 +383,14 @@ class RecognitionApiTests(RecognitionTestCase):
     # Each API reads a result's end time and a word's times from its own fields
     def test_each_api_reads_its_own_result_fields(self) -> None:
         end, start, stop = timedelta(seconds=1.5), timedelta(seconds=0.2), timedelta(seconds=0.6)
-        v2, v1           = recognition_api(ENGLISH), recognition_api(GREEK)
+        v2, v1           = recognition_api(on_api(ENGLISH, "v2")), recognition_api(GREEK)
         self.assertEqual((v2.result_end(SimpleNamespace(result_end_offset=end)), v2.word_times(SimpleNamespace(start_offset=start, end_offset=stop))), (end, (start, stop)))
         self.assertEqual((v1.result_end(SimpleNamespace(result_end_time=end)),   v1.word_times(SimpleNamespace(start_time=start,   end_time=stop))),   (end, (start, stop)))
 
     # Credentials that name no project can't address a v2 recognizer: refused before any stream opens
     def test_credentials_without_a_project_are_refused(self) -> None:
         with patch(f"{RECOGNITION_API}.google_auth.default", Mock(return_value=(Mock(), None))):
-            with self.assertRaisesRegex(RuntimeError, "name no project"): recognition_api(ENGLISH)
+            with self.assertRaisesRegex(RuntimeError, "name no project"): recognition_api(on_api(ENGLISH, "v2"))
 
 
 class RecognizedSpeechTests(RecognitionTestCase):
@@ -408,7 +426,7 @@ class RecognizedSpeechTests(RecognitionTestCase):
 
     # The v2 and v1 results give the chat the same interim and the same word times
     async def test_both_apis_give_the_chat_the_same_speech(self) -> None:
-        for language in (GERMAN, GREEK):
+        for language in (on_api(GERMAN, "v2"), GREEK):
             with self.subTest(language.stt_api):
                 interim, words = await self.recognized(language)
                 self.assertEqual((interim.text, interim.new_speech, interim.stability), ("Guten", True, 0.9))

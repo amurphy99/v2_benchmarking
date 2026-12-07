@@ -9,6 +9,7 @@ acknowledgements, and interim STT comparison.
 """
 import asyncio, json, threading, time, unittest
 
+from dataclasses   import replace
 from datetime      import timedelta
 from types         import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -21,7 +22,7 @@ from chat_app.websocket.consumers.processing.commands        import dispatch_com
 from chat_app.websocket.consumers.processing.messages        import _publish_chat_message
 from chat_app.websocket.consumers.processing.stream          import set_streaming_active
 from chat_app.websocket.consumers.utils.groups               import claim_primary_connection, format_send_actions_command
-from chat_app.websocket.harnesses.languages                  import CHAT_LANGUAGES
+from chat_app.websocket.harnesses.languages                  import CHAT_LANGUAGES, STT_LONG_MODEL
 from chat_app.websocket.services.chatHelpers                import ChatHandler
 from chat_app.websocket.services.chat_state                 import StagedUtteranceBuffer
 from chat_app.websocket.services.speech.stt.audio_queue     import AudioBarrier, AudioChunk, AudioInputQueue
@@ -34,6 +35,9 @@ NO_FEATURES = SimpleNamespace(features={}, route_speech=lambda text: "reply")
 # Where the STT provider and its recognition API look up what these tests replace
 STT_PROVIDER    = "chat_app.websocket.services.speech.stt.speechProvider"
 RECOGNITION_API = "chat_app.websocket.services.speech.stt.recognition_api"
+
+# US English on v2, whichever API `STT_LONG_API` picks (the stand-in client streams like v2)
+FLUSH_LANGUAGE = replace(CHAT_LANGUAGES["en-US"], stt_api="v2", stt_model=STT_LONG_MODEL["v2"])
 
 
 # ================================================================================
@@ -164,7 +168,7 @@ class SpeechFlushTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(patcher.stop)
 
         self.consumer = type("WeakConsumer", (), {})()  # The provider only keeps a weakref to it
-        self.provider = SpeechToTextProvider(consumer=self.consumer, loop=asyncio.get_running_loop(), language=CHAT_LANGUAGES["en-US"])
+        self.provider = SpeechToTextProvider(consumer=self.consumer, loop=asyncio.get_running_loop(), language=FLUSH_LANGUAGE)
         self.addCleanup(self.provider.shutdown)
 
     # The waiter wakes with the last utterance staged; audio after the request starts a new stream
