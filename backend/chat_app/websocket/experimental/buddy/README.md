@@ -36,8 +36,12 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
 3. Turn on **Video** on Buddy. The camera area changes from "Camera not connected" to
    images several times a second (Buddy starts at 5). Driving readings sit to the left
    of the image and stream numbers to its right. The latency bar under the header fills
-   in, and the **Telemetry** panel shows the key sensor readings, with every field of
-   each sensor source below them.
+   in: each tile shows its recent average large and its average over the session beside
+   it. The first tile, **Input latency**, fills in once a head, wheel, or frame rate
+   button has been pressed: it times that press to the first picture Buddy took after
+   answering it. The tabs under Chat History open on **None**, which leaves that space empty;
+   **Telemetry** shows the key sensor readings, with every field of each sensor source
+   below them.
 4. In **Robot Controls**, press a **Head** look button. The panel shows Buddy's answer
    (`started`, or why it refused, such as `Head is busy`), and the pose updates with the
    next heartbeat. The angle signs are not yet checked on the robot.
@@ -46,9 +50,10 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
    step, about 10 cm or a turn of about 15° in place, or says why it will not
    (`Center ToF sees an object at 240 mm`). **Stop** always goes out at once. Wheel steps
    have not been run on the robot yet, and which way each button moves Buddy is unchecked.
-6. In the camera panel's header, pick a frame rate (5, 10, 15, or 20). The stream numbers
-   show whether Buddy and the network keep up: frames asked for and arriving, Buddy's
-   capture time per frame, its send queue, and the image's age on arrival.
+6. In the footer row of Robot Controls, pick a camera frame rate (5, 10, 15, or 20). The
+   stream numbers beside the image show whether Buddy and the network keep up: frames
+   asked for and arriving, Buddy's capture time per frame, its send queue, and the
+   image's age on arrival.
 7. Turn on **Backend ASR** on Buddy. Under "Connection details" in Robot Controls, the
    input mode becomes `backend (revision 1)`, and the user's speech now comes from our
    STT. Try this in manual response mode first (**Pause responses**, then
@@ -156,10 +161,10 @@ to Buddy's ack, and sends the results to viewers as `link` in every `media_statu
 
 ```json
 "link": {
-  "robot_rtt_ms": 80, "robot_rtt_avg_ms": 85,
+  "robot_rtt_ms": 80, "robot_rtt_recent_ms": 83, "robot_rtt_avg_ms": 85,
   "robot_clock_offset_ms": -1234,
   "last_command": {"name": "move_head", "robot_ms": 120, "page_rtt_ms": 40, "total_ms": 160},
-  "command_total_avg_ms": 150
+  "command_total_recent_ms": 155, "command_total_avg_ms": 150
 }
 ```
 
@@ -171,14 +176,27 @@ to Buddy's ack, and sends the results to viewers as `link` in every `media_statu
 - `last_command` is the newest command any viewer sent. `robot_ms` is Buddy's part,
   `page_rtt_ms` is the round trip the asking page last reported in its `ping`, and
   `total_ms` is their sum (null until that page has reported one).
-- The averages cover this media socket's life, so they restart each time Video turns on.
-  Nothing is saved.
+- Each `avg` covers this media socket's life, so it restarts each time Video turns on.
+  Each `recent` is an average that leans on the newest readings: it starts as the first
+  reading, and every later one moves it an eighth of the way (the smoothing TCP uses for
+  its round trip). The page shows the recent average large and the whole-life one beside
+  it. Nothing is saved.
 
 **Optional fields.** `robot_time_ms` in Buddy's state, `captured_ms` in the image header,
-and the state's `wheels` and newer `video` fields (`capture_ms`, `frame_kb`,
-`queue_bytes`) are missing from a robot build older than December 7, 2026. With such a
-build the camera, telemetry, and head moves still work; `robot_clock_offset_ms` stays
-null, and the page shows a dash for what depends on the missing fields.
+`commands_handled` in both, and the state's `wheels` and newer `video` fields
+(`capture_ms`, `frame_kb`, `queue_bytes`) are missing from a robot build older than
+December 7, 2026. With such a build the camera, telemetry, and head moves still work;
+`robot_clock_offset_ms` stays null, and the page shows a dash for what depends on the
+missing fields.
+
+**Input latency.** The backend measures nothing for it; it only relays what the page
+needs. Buddy counts the commands it has answered (`commands_handled`), and puts the count
+in every ack's state and in every image header as of that image's capture. The page notes
+when it sent a command, reads the count from that command's ack, and stops its clock at
+the first image whose count has reached it: the first picture taken after Buddy acted.
+That is one stopwatch on the page's own clock, so it needs no clock comparison, and it
+covers the way out, Buddy's handling, the wait for the next capture, and the way back.
+Each page times only its own commands.
 
 **Forwarding.** Images go to viewers byte for byte, and `telemetry` as the text Buddy
 sent. Every ack Buddy sends (heartbeat or command) carries its state, which becomes the
@@ -263,6 +281,8 @@ Each line is marked `Experimental Buddy media`.
 | `websocket/consumers/handlers/ws_events.py` | `handle_primary_command` before `dispatch_command`; `add_primary_ack_fields` on every primary ack |
 | `frontend/src/App.jsx`, `frontend/src/pages/index.ts` | The `/admin/chat/:id/robot` route and its export |
 | `frontend/src/pages/admin/AdminChat.tsx` | The **Robot view** button, shown for `buddyrobot` sessions |
+| `frontend/src/pages/admin/components/admin_header/SessionHeader.tsx` | The optional `pills` prop, which the robot view uses to show fewer status pills |
+| `frontend/src/pages/admin/components/common/ChatMessages.tsx` | The optional `compact` prop, which drops the space under each message's time stamp |
 
 **To remove the experiment:**
 1. Delete this folder, `websocket/tests/test_buddy_media.py`, and
