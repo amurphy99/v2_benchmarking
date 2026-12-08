@@ -60,31 +60,34 @@ export default function HeadControls({disabled, head, command, onMove}: {
 
     return (
         <div className="min-w-0">
-            <div className="text-xs font-semibold uppercase tracking-wide text-admin-subtext">Head</div>
+            <div className="flex items-center min-h-[26px] text-xs font-semibold uppercase tracking-wide text-admin-subtext">Head</div>
 
-            {/* Look pad: up on top, then left / center / right, then down */}
-            <div className="mt-2 mx-auto max-w-[270px] grid grid-cols-3 gap-1.5">
-                {HEAD_PAD.map((direction: HeadDirection | null, index: number): ReactElement => (direction === null) ? <div key={index} /> : (
-                    <button
-                        key       = {direction}
-                        type      = "button"
-                        className = {`${btnClass(waiting, "secondary")} px-1! whitespace-nowrap`}
-                        disabled  = {waiting}
-                        onClick   = {(): void => onMove(direction)}
-                    >
-                        {(command.pending === direction) ? "Sending…" : HEAD_LABEL[direction]}
-                    </button>
-                ))}
-            </div>
+            {/* The pad, with the rows beside it (under it where the panel is narrow) */}
+            <div className="mt-2 flex flex-wrap items-start gap-x-4 gap-y-2">
+                {/* Look pad: up on top, then left / center / right, then down */}
+                <div className="shrink-0 w-[220px] max-w-full grid grid-cols-3 gap-1.5">
+                    {HEAD_PAD.map((direction: HeadDirection | null, index: number): ReactElement => (direction === null) ? <div key={index} /> : (
+                        <button
+                            key       = {direction}
+                            type      = "button"
+                            className = {`${btnClass(waiting, "secondary")} px-1! whitespace-nowrap`}
+                            disabled  = {waiting}
+                            onClick   = {(): void => onMove(direction)}
+                        >
+                            {(command.pending === direction) ? "Sending…" : HEAD_LABEL[direction]}
+                        </button>
+                    ))}
+                </div>
 
-            {/* Pose and the last answer */}
-            <div className="mt-2">
-                {rows.map(([label, value]: [string, string]): ReactElement => (
-                    <div key={label} className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
-                        <span className="shrink-0 text-admin-subtext">{label}</span>
-                        <span className="text-admin-text font-mono text-right">{value}</span>
-                    </div>
-                ))}
+                {/* Pose and the last answer */}
+                <div className="flex-1 min-w-[140px] max-w-[300px]">
+                    {rows.map(([label, value]: [string, string]): ReactElement => (
+                        <div key={label} className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
+                            <span className="shrink-0 text-admin-subtext">{label}</span>
+                            <span className="text-admin-text font-mono text-right">{value}</span>
+                        </div>
+                    ))}
+                </div>
             </div>
         </div>
     );

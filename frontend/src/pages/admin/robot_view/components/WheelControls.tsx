@@ -70,31 +70,36 @@ export default function WheelControls({disabled, robotState, command, onStep, on
 
     return (
         <div className="min-w-0">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 min-h-[26px]">
                 <div className="text-xs font-semibold uppercase tracking-wide text-admin-subtext">Wheels</div>
                 <Pill dot variant={status.variant} value={status.text} />
             </div>
 
-            {/* Step pad: forward on top, the two turns beside Stop, backward below */}
-            <div className="mt-2 mx-auto max-w-[230px] grid grid-cols-3 gap-1.5">
-                {stepButton("forward",    "↑ Forward",  true )}
-                {stepButton("turn_left",  "↺ Left",     false)}
-                <button type="button" className={`btn btn-sm btn-danger font-semibold px-1! whitespace-nowrap ${disabled ? "opacity-50 cursor-not-allowed" : ""}`} disabled={disabled} onClick={onStop}>
-                    ■ Stop
-                </button>
-                {stepButton("turn_right", "Right ↻",    false)}
-                {stepButton("backward",   "↓ Backward", true )}
-            </div>
+            {/* The pad, with the hint and rows beside it (under it where the panel is narrow) */}
+            <div className="mt-2 flex flex-wrap items-start gap-x-4 gap-y-2">
+                {/* Step pad: forward on top, the two turns beside Stop, backward below */}
+                <div className="shrink-0 w-[220px] max-w-full grid grid-cols-3 gap-1.5">
+                    {stepButton("forward",    "↑ Forward",  true )}
+                    {stepButton("turn_left",  "↺ Left",     false)}
+                    <button type="button" className={`btn btn-sm btn-danger font-semibold px-1! whitespace-nowrap ${disabled ? "opacity-50 cursor-not-allowed" : ""}`} disabled={disabled} onClick={onStop}>
+                        ■ Stop
+                    </button>
+                    {stepButton("turn_right", "Right ↻",    false)}
+                    {stepButton("backward",   "↓ Backward", true )}
+                </div>
 
-            {/* What to do next, the last answer, and why the last step ended early */}
-            <p className="m-0 mt-2 text-[11px] leading-snug text-admin-subtext">{status.hint}</p>
-            <div className="mt-1">
-                {rows.map(([label, value]: [string, string]): ReactElement => (
-                    <div key={label} className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
-                        <span className="shrink-0 text-admin-subtext">{label}</span>
-                        <span className="text-admin-text font-mono text-right">{value}</span>
+                {/* What to do next, the last answer, and why the last step ended early */}
+                <div className="flex-1 min-w-[140px] max-w-[300px]">
+                    <p className="m-0 text-[11px] leading-snug text-admin-subtext">{status.hint}</p>
+                    <div className="mt-1">
+                        {rows.map(([label, value]: [string, string]): ReactElement => (
+                            <div key={label} className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
+                                <span className="shrink-0 text-admin-subtext">{label}</span>
+                                <span className="text-admin-text font-mono text-right">{value}</span>
+                            </div>
+                        ))}
                     </div>
-                ))}
+                </div>
             </div>
         </div>
     );

@@ -1,4 +1,4 @@
-/* The robot side of the robot page: latency bar, camera, controls, telemetry.
+/* The robot side of the robot page: latency bar, camera, and controls.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/RobotConsole`
 
@@ -9,21 +9,20 @@ second, and each one redraws this component, so the chat column is handed in as
 here leaves it alone.
 
 The latency bar runs across the page. Under it, the camera takes the height
-that is left above Robot Controls and Telemetry, which sit side by side, and
-the chat column is on the right.
+that is left above Robot Controls, and the chat column is on the right. The
+chat column's Telemetry tab gets its readings through `TelemetryContext`, since
+no props can be passed into `children`.
 
 */
 import type { ReactElement, ReactNode } from "react";
 
 // From this project
-import      { useMediaViewer          } from "../useMediaViewer";
-import      { drivingRows, streamRows } from "../videoReadouts";
-import        CameraControls            from "./CameraControls";
-import        LatencyBar                from "./LatencyBar";
-import        RobotControls             from "./RobotControls";
-import type { InputModeState          } from "./RobotStatePanel";
-import        TelemetryPanel            from "./TelemetryPanel";
-import        VideoFeed                 from "./VideoFeed";
+import      { TelemetryContext, useMediaViewer } from "../useMediaViewer";
+import      { drivingRows, streamRows          } from "../videoReadouts";
+import        LatencyBar                         from "./LatencyBar";
+import        RobotControls                      from "./RobotControls";
+import type { InputModeState                   } from "./RobotStatePanel";
+import        VideoFeed                          from "./VideoFeed";
 
 
 // ================================================================================
@@ -36,45 +35,40 @@ export default function RobotConsole({sessionId, inputMode, children}: {
     children  : ReactNode;               // The chat column: chat history and tabs
 }): ReactElement {
     const media = useMediaViewer(sessionId);
-    const {sendCommand, robotState, image} = media;
-
-    // Commands go to Buddy's media socket, which exists only while Video is on
-    const disabled = !media.connected || (media.session.status !== "ready");
+    const {robotState, image} = media;
 
     return (
         <>
             <LatencyBar link={media.link} latency={media.latency} />
 
             <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] gap-3 px-4 md:px-6 pt-3 pb-4">
-                {/* Camera, over the robot controls and telemetry */}
+                {/* Camera, over the robot controls (which scroll inside their panel past half the height) */}
                 <div className="min-h-0 flex flex-col gap-3">
-                    <div className="flex-1 min-h-[300px]">
+                    <div className="flex-1 min-h-[240px]">
                         <VideoFeed
                             connected   = {media.connected}
                             session     = {media.session}
                             image       = {image}
                             robotState  = {robotState}
-                            controls    = {<CameraControls disabled={disabled} video={robotState?.video} command={media.commands.camera} onSetFps={(fps: number): void => sendCommand("camera", "set_video_config", {fps}, `${fps} fps`)} />}
                             drivingRows = {drivingRows(media.telemetry, robotState)}
                             streamRows  = {streamRows(robotState, media.arrivals, image)}
                         />
                     </div>
-                    <div className="shrink-0 lg:h-[32vh] lg:min-h-[250px] grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="shrink-0 flex flex-col lg:max-h-[50%]">
                         <RobotControls
                             connected   = {media.connected}
                             session     = {media.session}
                             robotState  = {robotState}
                             inputMode   = {inputMode}
                             commands    = {media.commands}
-                            sendCommand = {sendCommand}
+                            sendCommand = {media.sendCommand}
                             stopWheels  = {media.stopWheels}
                         />
-                        <TelemetryPanel telemetry={media.telemetry} />
                     </div>
                 </div>
 
                 {/* Chat history and tabs, from the page */}
-                {children}
+                <TelemetryContext.Provider value={media.telemetry}>{children}</TelemetryContext.Provider>
             </main>
         </>
     );

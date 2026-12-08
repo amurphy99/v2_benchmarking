@@ -5,9 +5,11 @@
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
 Opened from the Robot view link on a Buddy session's monitor page. The page has
 two halves. The robot half (`RobotConsole`) runs on a second socket for the
-robot's media: the latency bar, the camera, the head and wheel controls, and the
-telemetry. The chat half runs on the usual listener socket: a short chat
-history, and tabs for the chat controls, the avatar actions, and the biomarkers.
+robot's media: the latency bar, the camera, and the robot's controls. The chat
+half runs on the usual listener socket: a short chat history, and tabs under it
+that start on an empty one, so that area stays clear until it is wanted. The
+tabs hold the telemetry (the one tab fed by the robot half), the chat controls,
+the avatar actions, and the biomarkers.
 
 The page has its own look, white with neutral grays, so panels and warnings
 stand out during testing. Tailwind's admin colors are CSS variables, so setting
@@ -31,19 +33,21 @@ import        useChatListener            from "@/hooks/chat-listener/useChatList
 import      { useLocalChatSession      } from "@/hooks/live-chat";
 import      { getCapabilityProfile     } from "@/pages/admin/capabilities/profiles";
 
-// Admin components (reused unchanged)
+// Admin components (reused)
 import      { SessionHeader      } from "@/pages/admin/components/admin_header/SessionHeader";
 import type { StreamStatus       } from "@/pages/admin/components/admin_header/StatusComponents";
 import      { BiomarkerPanel     } from "@/pages/admin/components/common/BiomarkerPanel";
-import      { ChatMessages       } from "@/pages/admin/components/common/ChatMessages";
 import        AvatarActionsGroup   from "@/pages/admin/components/controlGroups/AvatarActionsGroup";
 
 // Robot view
-import        ChatControlsTab   from "./components/ChatControlsTab";
-import        RobotConsole      from "./components/RobotConsole";
-import type { InputModeState  } from "./components/RobotStatePanel";
-import type { SideTab         } from "./components/SideTabs";
-import        SideTabs          from "./components/SideTabs";
+import        ChatControlsTab    from "./components/ChatControlsTab";
+import        ChatHistoryPanel   from "./components/ChatHistoryPanel";
+import        RobotConsole       from "./components/RobotConsole";
+import        RobotHeaderPills   from "./components/RobotHeaderPills";
+import type { InputModeState   } from "./components/RobotStatePanel";
+import type { SideTab          } from "./components/SideTabs";
+import        SideTabs           from "./components/SideTabs";
+import        TelemetryPanel     from "./components/TelemetryPanel";
 
 // The page's own colors: white and neutral grays, with blue for what is selected
 const ROBOT_VIEW_THEME = [
@@ -84,7 +88,7 @@ export function AdminRobotView(): ReactElement {
     // Listener Socket (wired as in AdminChat)
     // --------------------------------------------------------------------------------
     const { id } = useParams();
-    const { send, connected, lastEventAt, latencyMs } = useChatListener({
+    const { send, connected, lastEventAt } = useChatListener({
         session_id        : id,
         enabled           : true,
         setSessionInfo    : setSessionInfo,
@@ -112,8 +116,18 @@ export function AdminRobotView(): ReactElement {
     // --------------------------------------------------------------------------------
     // Chat Tabs
     // --------------------------------------------------------------------------------
-    // Chat controls, avatar actions, and biomarkers (its tab counts the scores so far)
+    // Nothing (selected when the page opens), telemetry, chat controls, avatar actions, and biomarkers (its tab counts the scores so far)
     const tabs: SideTab[] = [
+        {
+            id      : "none",
+            label   : "None",
+            content : null,
+        },
+        {
+            id      : "telemetry",
+            label   : "Telemetry",
+            content : <TelemetryPanel />,
+        },
         {
             id      : "chat",
             label   : "Chat",
@@ -144,12 +158,8 @@ export function AdminRobotView(): ReactElement {
                 source        = {sessionInfo?.source   ?? "unknown"}
                 mode          = "listener"
                 wsState       = {connected ? "connected" : "disconnected"}
-                lastEventAt   = {lastEventAt}
-                latencyMs     = {latencyMs}
-                startTsUnix   = {sessionInfo?.startTs ?? null}
-                messageCount  = {session.messages.length}
-                streamStatus  = {streamStatus}
                 inactive_chat = {false}
+                pills         = {<RobotHeaderPills streamStatus={streamStatus} lastEventAt={lastEventAt} connected={connected} />}
             />
 
             {/* -------------------------------------------------------------------------------- */}
@@ -157,12 +167,10 @@ export function AdminRobotView(): ReactElement {
             {/* -------------------------------------------------------------------------------- */}
             <RobotConsole sessionId={id} inputMode={inputMode}>
                 <div className="min-h-0 flex flex-col gap-3">
-                    {/* A few messages at a time (the history scrolls inside its panel) */}
-                    <div className="shrink-0 h-[300px] rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden flex flex-col">
-                        <ChatMessages messages={session.messages} />
-                    </div>
+                    {/* The chat's length, a few messages at a time, and the message count */}
+                    <ChatHistoryPanel messages={session.messages} startTsUnix={sessionInfo?.startTs ?? null} streamStatus={streamStatus} />
 
-                    {/* Chat controls, avatar actions, biomarkers */}
+                    {/* Nothing, telemetry, chat controls, avatar actions, or biomarkers */}
                     <div className="flex-1 min-h-0"><SideTabs tabs={tabs} /></div>
                 </div>
             </RobotConsole>

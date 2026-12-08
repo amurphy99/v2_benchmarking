@@ -45,13 +45,12 @@ const STATUS_VARIANT: Record<MediaSessionStatus, PillVariant> = {none: "offline"
 // Video Feed
 // ================================================================================
 // Newest camera image between its two columns of readings, under a row of status pills
-export default function VideoFeed({connected, session, image, robotState, controls, drivingRows, streamRows}: {
+export default function VideoFeed({connected, session, image, robotState, drivingRows, streamRows}: {
     // Camera
     connected  : boolean;             // Viewer socket is open
     session    : MediaSession;        // Robot media socket's lifecycle
     image      : ShownImage | null;   // Newest image (null before the first)
     robotState : RobotState | null;   // State from Buddy's newest ack (null until the first heartbeat)
-    controls   : ReactElement;        // The frame-rate buttons, shown in the header
 
     // The columns beside the image
     drivingRows : ReadoutRow[];   // Distances, ledge sensors, battery, head, wheels
@@ -93,12 +92,9 @@ export default function VideoFeed({connected, session, image, robotState, contro
 
     return (
         <section className="h-full min-h-0 flex flex-col rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden">
-            {/* Title, the frame-rate buttons, and the status pills */}
+            {/* Title and the status pills */}
             <header className="shrink-0 flex items-center justify-between gap-3 px-3 py-1.5 border-b border-admin-border bg-admin-muted flex-wrap">
-                <div className="flex items-center gap-4 flex-wrap">
-                    <div className="text-sm font-semibold text-admin-text">Robot Camera</div>
-                    {controls}
-                </div>
+                <div className="text-sm font-semibold text-admin-text">Robot Camera</div>
                 <div className="flex items-center gap-2 flex-wrap justify-end">
                     <Pill dot variant={STATUS_VARIANT[session.status]} label="Camera" value={session.status} />
                     <Pill variant={stale ? "paused" : "info"} label="Last image" value={(ageMs !== null) ? `${(ageMs / 1_000).toFixed(1)} s ago` : "—"} />

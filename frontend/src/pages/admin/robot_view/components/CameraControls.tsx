@@ -1,4 +1,4 @@
-/* Frame-rate buttons for the robot's camera, in the camera panel's header.
+/* Frame-rate buttons for the robot's camera, in Robot Controls' footer row.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/CameraControls`
 
@@ -36,7 +36,7 @@ export default function CameraControls({disabled, video, command, onSetFps}: {
 
     return (
         <div className="flex items-center gap-1.5">
-            <span className="text-xs text-admin-subtext">FPS</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-admin-subtext">Camera FPS</span>
             {CAMERA_FPS_CHOICES.map((fps: number): ReactElement => (
                 <button
                     key       = {fps}

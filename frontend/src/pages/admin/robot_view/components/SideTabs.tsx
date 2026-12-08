@@ -1,13 +1,15 @@
-/* Tabs under the robot page's chat history: chat controls, avatar, biomarkers.
+/* Tabs under the robot page's chat history, the first of which shows nothing.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/SideTabs`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
 Same look as the monitor page's `LiveSidePanel`, but it takes its tabs from the
-page, so that panel stays untouched. Every tab stays mounted while hidden, so
-the biomarker chart keeps its selected score when you switch back. A tab's
-count sits in a badge beside its label, and a label never wraps, so the
-switcher keeps one height whatever the count is.
+page, so that panel stays untouched. The first tab starts selected, and the
+page makes that one empty, so the space under the chat history stays clear
+until a tab is asked for. Every tab stays mounted while hidden, so the
+biomarker chart keeps its selected score when you switch back. A tab's count
+sits in a badge beside its label, and a label never wraps, so the switcher
+keeps one height whatever the count is.
 
 */
 import type { ReactElement, ReactNode } from "react";
@@ -18,7 +20,7 @@ export type SideTab = {
     id      : string;
     label   : string;
     count?  : number;      // Shown in a badge when above zero (the Biomarkers tab's scores so far)
-    content : ReactNode;
+    content : ReactNode;   // Null for a tab that shows nothing
 };
 
 
@@ -36,10 +38,10 @@ export default function SideTabs({tabs}: {
             {/* Tab switcher (the highlight is a span: the Bootstrap reset squares off button corners) */}
             <div role="tablist" aria-label="Side panel" className="shrink-0 flex rounded-full border border-admin-border bg-admin-muted p-0.5">
                 {tabs.map(({id, label, count}: SideTab): ReactElement => (
-                    <button key={id} type="button" role="tab" aria-selected={selected === id} onClick={(): void => setSelected(id)} className="flex-1 min-w-0 bg-transparent p-0">
-                        <span className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium transition-colors ${(selected === id) ? "bg-admin-panel text-admin-text shadow-sm" : "text-admin-subtext hover:text-admin-text"}`}>
+                    <button key={id} type="button" role="tab" aria-selected={selected === id} onClick={(): void => setSelected(id)} className="flex-auto min-w-0 bg-transparent p-0">
+                        <span className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-sm font-medium transition-colors ${(selected === id) ? "bg-admin-panel text-admin-text shadow-sm" : "text-admin-subtext hover:text-admin-text"}`}>
                             {label}
-                            {((count !== undefined) && (count > 0)) ? <span className="rounded-full bg-admin-accent px-1.5 text-[11px] font-semibold leading-4 text-white">{count}</span> : null}
+                            {((count !== undefined) && (count > 0)) ? <span className="rounded-full bg-admin-borderStrong px-1.5 text-[11px] font-semibold leading-4 text-admin-subtext">{count}</span> : null}
                         </span>
                     </button>
                 ))}

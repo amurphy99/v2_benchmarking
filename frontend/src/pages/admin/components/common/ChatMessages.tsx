@@ -17,7 +17,7 @@ import { ChatMessage, MESSAGE_SOURCE_BACKCHANNEL } from "@/api";
 // --------------------------------------------------------------------------------
 // Render a single chat message from the user or the robot
 // --------------------------------------------------------------------------------
-function MessageBubble({ msg, elapsed }: { msg: LocalChatMessage | ChatMessage, elapsed: string }) {
+function MessageBubble({ msg, elapsed, compact }: { msg: LocalChatMessage | ChatMessage, elapsed: string, compact: boolean }) {
     // Style differentiation between the user and the system
     const messageStyle = {
         user:    { sender: "User",     marginFar: "ml-auto", marginClose: "mr-[0em]", bubbleColor: "bg-purple-200 text-purple-900" },
@@ -29,7 +29,7 @@ function MessageBubble({ msg, elapsed }: { msg: LocalChatMessage | ChatMessage, 
     // Styles
     const messageBubbleStyle = `flex flex-col my-1 ${marginFar} ${marginClose} max-w-[85%]`;
     const messageTextStyle   = `${bubbleColor} px-2.5 py-1.5 rounded-md leading-snug m-0 text-sm`;
-    const messageTimeStyle   = `${marginFar} text-admin-subtext text-[11px] leading-none mt-1 mb-1.5 font-mono tabular-nums`;
+    const messageTimeStyle   = `${marginFar} text-admin-subtext text-[11px] leading-none mt-1 ${compact ? "mb-0" : "mb-1.5"} font-mono tabular-nums`;  // Experimental Buddy media: `compact`
 
     // What a turn that wasn't an ordinary one adds: a sign of listening (it got no reply), or the rest
     // of a reply whose audio was cut off (only a completed chat's messages carry it)
@@ -51,11 +51,12 @@ function MessageBubble({ msg, elapsed }: { msg: LocalChatMessage | ChatMessage, 
 // ================================================================================
 // ChatMessages (scroll view)
 // ================================================================================
-export function ChatMessages({ messages, chatStartTsIso, do_auto_scroll=true, heading="Chat History" } : {
+export function ChatMessages({ messages, chatStartTsIso, do_auto_scroll=true, heading="Chat History", compact=false } : {
     heading?        : string | null;  // Null when the containing panel supplies its heading
     messages        : LocalChatMessage[] | ChatMessage[];
     chatStartTsIso? : string  | null;
     do_auto_scroll? : boolean | null; // False for inactive chat sessions
+    compact?        : boolean;        // Experimental Buddy media: no extra space under each time stamp (the robot view's short history)
 }) {
     // Automatically scroll to bottom when messages change
     const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -114,7 +115,7 @@ export function ChatMessages({ messages, chatStartTsIso, do_auto_scroll=true, he
                 className = "flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col gap-0 px-4 py-3"
             >
                 {renderMessages.map((msg) => (
-                    <MessageBubble msg={msg} key={msg.id} elapsed={formatElapsedMessage(chatStartMs, msg.ts)} />
+                    <MessageBubble msg={msg} key={msg.id} elapsed={formatElapsedMessage(chatStartMs, msg.ts)} compact={compact} />
                 ))}
             </div>
 

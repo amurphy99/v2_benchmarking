@@ -32,6 +32,7 @@ type ChatSetup = Pick<ChatSession, "avatar" | "subtitles" | "language">;
 interface ExtendedProps extends SessionHeaderProps {
     rightActions? : React.ReactNode;
     chatSetup?    : ChatSetup;         // Shown as pills under the meta line (the completed chat pages pass it)
+    pills?        : React.ReactNode;   // Experimental Buddy media: shown in place of the status pills (the robot view passes fewer)
 }
 
 // An avatar's name as the pickers show it (its recorded ID when this page no longer has it)
@@ -54,7 +55,7 @@ export const SessionHeader: React.FC<ExtendedProps> = (props) => {
     };
 
     // ChatSession information
-    const { title, sessionId, username, source, mode, chatRun, rightActions, chatSetup } = props;
+    const { title, sessionId, username, source, mode, chatRun, rightActions, chatSetup, pills } = props;
     const show_session_id = sessionId ? `#${sessionId}` : "#--";
 
     // What the chat ran, in one line (null until known, or when nothing was recorded), and whether it was a debug session
@@ -113,7 +114,7 @@ export const SessionHeader: React.FC<ExtendedProps> = (props) => {
                 {/* -------------------------------------------------------------------------------- */}
                 <div className="flex items-center gap-3 flex-wrap justify-end">
                     {rightActions}
-                    <HeaderPills {...props} />
+                    {(pills !== undefined) ? pills : <HeaderPills {...props} />}
                 </div>
 
             </div>
