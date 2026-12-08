@@ -40,7 +40,8 @@ from ....services            import logging_utils as lu
 from  ...services.bg_helpers import fire_and_log
 from    .config              import (
     BM_H, BM_R, BUDDY_TAG, CLOCK_OFFSET_SAMPLES, HEARTBEATS_AWAITED_KEEP, MEDIA_HEARTBEAT_INTERVAL_SEC,
-    MEDIA_PARENT_ENDED_CLOSE_CODE, MEDIA_PROTOCOL_VERSION, MEDIA_VIEWER_GROUP, UNAUTHENTICATED_CLOSE_CODE,
+    MEDIA_PARENT_ENDED_CLOSE_CODE, MEDIA_PROTOCOL_VERSION, MEDIA_VIEWER_GROUP, RECENT_READING_SHARE,
+    UNAUTHENTICATED_CLOSE_CODE,
 )
 from    .primary_hooks       import attach_media, connection_id_of, detach_media, live_primary, session_media_channel
 
@@ -53,6 +54,12 @@ class RelayedCommand:
     reply_channel     : str         # Channel of the viewer that asked
     sent              : float       # When it went to Buddy (monotonic seconds)
     page_rtt_ms       : int | None  # The asking page's own round trip to the backend (None before its first ping)
+
+
+# Fold one reading into a recent average, which starts as the first reading
+def recent_average(previous: float | None, reading: float) -> float:
+    if previous is None: return reading
+    return previous + ((reading - previous) * RECENT_READING_SHARE)
 
 
 # ================================================================================
@@ -86,16 +93,20 @@ class BuddyMediaConsumer(AsyncWebsocketConsumer):
         self.clock_samples   = deque(maxlen=CLOCK_OFFSET_SAMPLES)  # (round trip ms, clock offset ms) of recent heartbeats
         self.rtt_sum_ms      = 0                                   # Every timed heartbeat's round trip, added up
         self.rtt_count       = 0
+        self.rtt_recent_ms   = None                                # Recent average of those round trips, unrounded
         self.total_sum_ms    = 0                                   # Every relayed command's total, added up (those that had one)
         self.total_count     = 0
+        self.total_recent_ms = None                                # Recent average of those totals, unrounded
 
-        # The timing every viewer sees (averages cover this media socket's life)
+        # The timing every viewer sees (each `avg` covers this media socket's life; each `recent` leans on the newest readings)
         self.link = {
-            "robot_rtt_ms"          : None,  # Newest heartbeat round trip
-            "robot_rtt_avg_ms"      : None,
-            "robot_clock_offset_ms" : None,  # Buddy's clock minus the backend's
-            "last_command"          : None,  # The newest relayed command: its name, Buddy's part, the page's part, and the total
-            "command_total_avg_ms"  : None,
+            "robot_rtt_ms"            : None,  # Newest heartbeat round trip
+            "robot_rtt_recent_ms"     : None,
+            "robot_rtt_avg_ms"        : None,
+            "robot_clock_offset_ms"   : None,  # Buddy's clock minus the backend's
+            "last_command"            : None,  # The newest relayed command: its name, Buddy's part, the page's part, and the total
+            "command_total_recent_ms" : None,
+            "command_total_avg_ms"    : None,
         }
 
         # Refuse an unknown account, or a chat connection that is not this user's open one
@@ -203,11 +214,13 @@ class BuddyMediaConsumer(AsyncWebsocketConsumer):
         sent_mono, sent_wall_ms = sent
         rtt_ms = round((received - sent_mono) * 1_000)
 
-        # The newest round trip, and the average of every one so far
-        self.rtt_sum_ms += rtt_ms
-        self.rtt_count  += 1
-        self.link["robot_rtt_ms"    ] = rtt_ms
-        self.link["robot_rtt_avg_ms"] = round(self.rtt_sum_ms / self.rtt_count)
+        # The newest round trip, the recent average, and the average of every one so far
+        self.rtt_sum_ms   += rtt_ms
+        self.rtt_count    += 1
+        self.rtt_recent_ms = recent_average(self.rtt_recent_ms, rtt_ms)
+        self.link["robot_rtt_ms"       ] = rtt_ms
+        self.link["robot_rtt_recent_ms"] = round(self.rtt_recent_ms)
+        self.link["robot_rtt_avg_ms"   ] = round(self.rtt_sum_ms / self.rtt_count)
 
         # `robot_time_ms` is optional on the wire: a robot build from before it leaves the offset unknown
         robot_time_ms = state.get("robot_time_ms")
@@ -221,11 +234,13 @@ class BuddyMediaConsumer(AsyncWebsocketConsumer):
         total_ms = None if (command.page_rtt_ms is None) else (robot_ms + command.page_rtt_ms)
         self.link["last_command"] = {"name": command.name, "robot_ms": robot_ms, "page_rtt_ms": command.page_rtt_ms, "total_ms": total_ms}
 
-        # Only a command with a total counts toward the average (a page that has not pinged yet has none)
+        # Only a command with a total counts toward the averages (a page that has not pinged yet has none)
         if total_ms is None: return
-        self.total_sum_ms += total_ms
-        self.total_count  += 1
-        self.link["command_total_avg_ms"] = round(self.total_sum_ms / self.total_count)
+        self.total_sum_ms   += total_ms
+        self.total_count    += 1
+        self.total_recent_ms = recent_average(self.total_recent_ms, total_ms)
+        self.link["command_total_recent_ms"] = round(self.total_recent_ms)
+        self.link["command_total_avg_ms"   ] = round(self.total_sum_ms / self.total_count)
 
     # --------------------------------------------------------------------------------
     # Media Start and the Heartbeat

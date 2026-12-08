@@ -21,10 +21,11 @@ from django.contrib.auth.models import AnonymousUser
 from django.test                import TransactionTestCase
 
 # From this project
-from chat_app.models                         import Account, Profile, UserSettings
-from chat_app.services.db_services           import ChatService
-from chat_app.websocket.routing              import websocket_urlpatterns
-from chat_app.websocket.services.chatHelpers import ChatHandler
+from chat_app.models                                      import Account, Profile, UserSettings
+from chat_app.services.db_services                        import ChatService
+from chat_app.websocket.experimental.buddy.media_consumer import recent_average
+from chat_app.websocket.routing                           import websocket_urlpatterns
+from chat_app.websocket.services.chatHelpers              import ChatHandler
 
 # Long enough for a socket to answer or report its close code
 SOCKET_TIMEOUT_SEC = 5
@@ -344,8 +345,15 @@ class MediaSocketTests(BuddyChatTestCase):
 
         self.assertIsInstance(link["robot_rtt_ms"],          int)
         self.assertIsInstance(link["robot_clock_offset_ms"], int)
-        self.assertEqual(link["robot_rtt_avg_ms"], link["robot_rtt_ms"])
+        self.assertEqual(link["robot_rtt_avg_ms"],    link["robot_rtt_ms"])
+        self.assertEqual(link["robot_rtt_recent_ms"], link["robot_rtt_ms"])
         self.assertIsNone(link["last_command"])
+
+    # A recent average starts as the first reading, then moves an eighth of the way to each new one
+    def test_recent_average_leans_on_the_newest_reading(self) -> None:
+        self.assertEqual(recent_average(None, 80),  80)
+        self.assertEqual(recent_average(80,   160), 90)
+        self.assertEqual(recent_average(90,   10),  80)
 
     # A robot build from before `robot_time_ms` still times the link; only its clock offset stays unknown
     async def test_older_robot_build_leaves_the_clock_offset_unknown(self) -> None:
