@@ -99,8 +99,8 @@ export type LinkState = {
 // One look move Buddy can make
 export type HeadDirection = "up" | "down" | "left" | "right" | "center";
 
-// One wheel step Buddy can take
-export type WheelDirection = "forward" | "backward";
+// One wheel step Buddy can take (a turn is in place)
+export type WheelDirection = "forward" | "backward" | "turn_left" | "turn_right";
 
 // Commands the viewer socket relays to Buddy (`VIEWER_COMMANDS` in the backend's `config.py`)
 export type RobotCommandName = "move_head" | "move_wheels" | "stop_wheels" | "set_video_config";

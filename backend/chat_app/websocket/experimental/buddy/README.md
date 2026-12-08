@@ -41,10 +41,11 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
 4. In **Robot Controls**, press a **Head** look button. The panel shows Buddy's answer
    (`started`, or why it refused, such as `Head is busy`), and the pose updates with the
    next heartbeat. The angle signs are not yet checked on the robot.
-5. Tap **Wheels** on Buddy's own screen to unlock them, then press **Forward** or
-   **Backward** in Robot Controls. Buddy takes one slow step of about 10 cm, or says why
-   it will not (`Center ToF sees an object at 240 mm`). **Stop** always goes out at once.
-   Wheel steps have not been run on the robot yet.
+5. Tap **Wheels** on Buddy's own screen to unlock them, then press **Forward**,
+   **Backward**, or one of the two turn buttons in Robot Controls. Buddy takes one slow
+   step, about 10 cm or a turn of about 15° in place, or says why it will not
+   (`Center ToF sees an object at 240 mm`). **Stop** always goes out at once. Wheel steps
+   have not been run on the robot yet, and which way each button moves Buddy is unchecked.
 6. In the camera panel's header, pick a frame rate (5, 10, 15, or 20). The stream numbers
    show whether Buddy and the network keep up: frames asked for and arriving, Buddy's
    capture time per frame, its send queue, and the image's age on arrival.
@@ -146,7 +147,7 @@ Buddy's ack back to that viewer alone under the viewer's ID. Only the names in
 | `name` | `data` | Buddy |
 |---|---|---|
 | `move_head` | `{"direction": "up" \| "down" \| "left" \| "right" \| "center"}` | Turns the head to a fixed angle, unless it is busy |
-| `move_wheels` | `{"direction": "forward" \| "backward"}` | Takes one short step, unless its wheels are locked or busy, or a sensor blocks that direction |
+| `move_wheels` | `{"direction": "forward" \| "backward" \| "turn_left" \| "turn_right"}` | Takes one short step, straight or turning in place, unless its wheels are locked or busy, or a sensor blocks it |
 | `stop_wheels` | `null` | Stops the wheels at once |
 | `set_video_config` | `{"fps": 10}` (1 to 20) | Changes the frame rate until Video turns off |
 

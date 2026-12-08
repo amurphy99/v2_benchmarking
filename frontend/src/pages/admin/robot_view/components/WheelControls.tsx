@@ -3,12 +3,13 @@
 `@frontend/src/pages/admin/robot_view/components/WheelControls`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-Forward and Backward each send one `move_wheels`, and Buddy takes one short,
-slow step, then stops by itself. Buddy refuses a step while its wheels are
-locked, while one is running, or when a distance or ledge sensor blocks that
-direction, and its answer says which. The wheels can only be unlocked on
-Buddy's own screen, by whoever is standing beside it; this page cannot unlock
-them. Stop sends `stop_wheels` at once, whatever else is waiting.
+Forward, Backward, and the two turn buttons each send one `move_wheels`, and
+Buddy takes one short, slow step, straight or turning in place, then stops by
+itself. Buddy refuses a step while its wheels are locked, while one is running,
+or when a distance or ledge sensor blocks it, and its answer says which. The
+wheels can only be unlocked on Buddy's own screen, by whoever is standing
+beside it; this page cannot unlock them. Stop sends `stop_wheels` at once,
+whatever else is waiting.
 
 */
 import type { ReactElement } from "react";
@@ -20,8 +21,9 @@ import      { Pill                       } from "@/pages/admin/components/ui/Pil
 import type { RobotState, WheelDirection } from "../mediaFrames";
 import type { CommandState               } from "../useMediaViewer";
 
-// Distance of one step (`WheelMotors.STEP_DISTANCE_M` in the robot app)
-const WHEEL_STEP_CM = 10;
+// Size of one step (`STEP_DISTANCE_M` and `TURN_ANGLE_DEG` in the robot app's `WheelMotors`)
+const WHEEL_STEP_CM  = 10;
+const WHEEL_TURN_DEG = 15;
 
 // The wheels' state in a word, its pill color, and what to do next
 type WheelStatus = {variant: PillVariant; text: string; hint: string};
@@ -30,7 +32,7 @@ type WheelStatus = {variant: PillVariant; text: string; hint: string};
 // ================================================================================
 // Wheel Controls
 // ================================================================================
-// Forward, Stop, and Backward, the wheels' lock, and Buddy's answer to the last step
+// Forward, Backward, the two turns, and Stop, with the wheels' lock and Buddy's answer to the last step
 export default function WheelControls({disabled, robotState, command, onStep, onStop}: {
     disabled   : boolean;             // No command can go out (the viewer socket or Video is off)
     robotState : RobotState | null;   // Buddy's newest state (null before the first; an older robot build reports no wheels)
@@ -46,18 +48,25 @@ export default function WheelControls({disabled, robotState, command, onStep, on
     else if (wheels === undefined) status = {variant: "offline", text: "not supported", hint: "This robot build has no wheel control."                            };
     else if (wheels.moving)        status = {variant: "accent",  text: "moving",        hint: "Buddy is taking a step."                                           };
     else if (!wheels.unlocked)     status = {variant: "paused",  text: "locked",        hint: "Locked. Tap the Wheels button on Buddy's screen to unlock them."   };
-    else                           status = {variant: "live",    text: "unlocked",      hint: `Each press moves Buddy one slow step of about ${WHEEL_STEP_CM} cm.`};
+    else                           status = {variant: "live",    text: "unlocked",      hint: `Each press is one slow step: about ${WHEEL_STEP_CM} cm, or a turn of about ${WHEEL_TURN_DEG}°.`};
 
     // A step can go out only while the wheels are unlocked and still
     const cannotStep = disabled || (command.pending !== null) || (wheels === undefined) || !wheels.unlocked || wheels.moving;
 
     // Buddy's answer to the last step or stop, and why the last step ended early
     const last     = command.last;
-    const lastMove = (last === null) ? "—" : `${last.label}: ${last.ok ? ((last.label === "stop") ? "stopped" : "started") : last.message}`;
+    const lastMove = (last === null) ? "—" : `${last.label.replace("_", " ")}: ${last.ok ? ((last.label === "stop") ? "stopped" : "started") : last.message}`;
     const rows: [string, string][] = [
         ["Last move",    lastMove                                                                        ],
         ["Cut short by", ((wheels !== undefined) && (wheels.last_stop !== null)) ? wheels.last_stop : "—"],
     ];
+
+    // One step button, full width for a straight step and a third for a turn
+    const stepButton = (direction: WheelDirection, label: string, wide: boolean): ReactElement => (
+        <button type="button" className={`${btnClass(cannotStep, "secondary")} px-1! whitespace-nowrap ${wide ? "col-span-3" : ""}`} disabled={cannotStep} onClick={(): void => onStep(direction)}>
+            {(command.pending === direction) ? "Sending…" : label}
+        </button>
+    );
 
     return (
         <div className="min-w-0">
@@ -66,17 +75,15 @@ export default function WheelControls({disabled, robotState, command, onStep, on
                 <Pill dot variant={status.variant} value={status.text} />
             </div>
 
-            {/* Step pad: forward on top, stop in the middle, backward below */}
-            <div className="mt-2 mx-auto max-w-[170px] flex flex-col gap-1.5">
-                <button type="button" className={btnClass(cannotStep, "secondary")} disabled={cannotStep} onClick={(): void => onStep("forward")}>
-                    {(command.pending === "forward") ? "Sending…" : "↑ Forward"}
-                </button>
-                <button type="button" className={`btn btn-sm btn-danger font-semibold ${disabled ? "opacity-50 cursor-not-allowed" : ""}`} disabled={disabled} onClick={onStop}>
+            {/* Step pad: forward on top, the two turns beside Stop, backward below */}
+            <div className="mt-2 mx-auto max-w-[230px] grid grid-cols-3 gap-1.5">
+                {stepButton("forward",    "↑ Forward",  true )}
+                {stepButton("turn_left",  "↺ Left",     false)}
+                <button type="button" className={`btn btn-sm btn-danger font-semibold px-1! whitespace-nowrap ${disabled ? "opacity-50 cursor-not-allowed" : ""}`} disabled={disabled} onClick={onStop}>
                     ■ Stop
                 </button>
-                <button type="button" className={btnClass(cannotStep, "secondary")} disabled={cannotStep} onClick={(): void => onStep("backward")}>
-                    {(command.pending === "backward") ? "Sending…" : "↓ Backward"}
-                </button>
+                {stepButton("turn_right", "Right ↻",    false)}
+                {stepButton("backward",   "↓ Backward", true )}
             </div>
 
             {/* What to do next, the last answer, and why the last step ended early */}
