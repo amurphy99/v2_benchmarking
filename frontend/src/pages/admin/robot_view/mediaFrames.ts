@@ -63,12 +63,13 @@ export type RobotWheels = {
 
 // State Buddy reports in every ack
 export type RobotState = {
-    media_session_id : string;
-    robot_time_ms?   : number;          // Buddy's clock when it acked
-    video            : RobotVideo;
-    head             : RobotHead;
-    wheels?          : RobotWheels;
-    last_error       : string | null;   // Most recent reason a frame was dropped
+    media_session_id  : string;
+    robot_time_ms?    : number;          // Buddy's clock when it acked
+    commands_handled? : number;          // Commands Buddy had answered by then, this ack's own included (an older robot build sends none)
+    video             : RobotVideo;
+    head              : RobotHead;
+    wheels?           : RobotWheels;
+    last_error        : string | null;   // Most recent reason a frame was dropped
 };
 
 
@@ -83,13 +84,15 @@ export type CommandTiming = {
     total_ms    : number | null;
 };
 
-// What the backend measures about its link to Buddy (averages cover this media socket's life)
+// What the backend measures about its link to Buddy (each `avg` covers this media socket's life; each `recent` leans on the newest readings)
 export type LinkState = {
-    robot_rtt_ms          : number | null;          // Newest heartbeat round trip
-    robot_rtt_avg_ms      : number | null;
-    robot_clock_offset_ms : number | null;          // Buddy's clock minus the backend's (null from an older robot build)
-    last_command          : CommandTiming | null;   // The newest command any page sent
-    command_total_avg_ms  : number | null;
+    robot_rtt_ms            : number | null;          // Newest heartbeat round trip
+    robot_rtt_recent_ms     : number | null;
+    robot_rtt_avg_ms        : number | null;
+    robot_clock_offset_ms   : number | null;          // Buddy's clock minus the backend's (null from an older robot build)
+    last_command            : CommandTiming | null;   // The newest command any page sent
+    command_total_recent_ms : number | null;
+    command_total_avg_ms    : number | null;
 };
 
 
@@ -142,12 +145,13 @@ export type ViewerFrame =
 
 // Header fields of one image message that the page reads
 export type ImageHeader = {
-    seq          : number;
-    captured_ms? : number;           // Buddy's clock when it grabbed the frame
-    width        : number;
-    height       : number;
-    rotation_deg : number  | null;   // Display rotation still needed (null when unknown)
-    mirrored     : boolean | null;   // Display mirroring still needed (null when unknown)
+    seq               : number;
+    captured_ms?      : number;           // Buddy's clock when it grabbed the frame
+    commands_handled? : number;           // Commands Buddy had answered before it grabbed the frame
+    width             : number;
+    height            : number;
+    rotation_deg      : number  | null;   // Display rotation still needed (null when unknown)
+    mirrored          : boolean | null;   // Display mirroring still needed (null when unknown)
 };
 
 // One image, ready to show

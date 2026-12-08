@@ -1,26 +1,37 @@
-/* Latency tiles under the robot page's header: each stage's last and average.
+/* Latency tiles under the robot page's header: each stage's two averages.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/LatencyBar`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-Four numbers, each with its latest value over its average, in the look of the
-chat page's debug timing pills:
+Five numbers, in the look of the chat page's debug timing pills. Each shows its
+recent average large (it leans on the newest readings, so it follows a change
+within a few of them) and its average over the whole session beside it. The
+first is what a pilot feels, the next three are the parts it is made of, and
+the last is one command's round trip, close to the two links before it added up:
 
+- Input latency: from a click on this page to the first image Buddy grabbed
+  after answering that command arriving here. This is the wait before a pilot
+  can see a command begin to take effect, timed on this page's clock alone. It
+  has a reading only for this page's own commands, and only from a robot build
+  that stamps its images with `commands_handled`.
+- Video delay: how old the camera image is when it arrives here, one way,
+  worked out from the three clocks (`linkTiming`), so it is an estimate.
 - Robot ↔ Server: the backend's heartbeat to Buddy and back, once a second. It
   includes the time Buddy takes to get to the command.
 - Server ↔ Page: this page's ping to the backend and back.
-- Command total: the newest command any page sent, from that page's click to
-  Buddy's answer reaching it (Buddy's part plus that page's round trip).
-- Video delay: how old the camera image is when it arrives here, worked out
-  from the three clocks (`linkTiming`), so it is an estimate.
+- Command total: from a page's click to Buddy's answer (a short text, not a
+  picture) reaching that page. It is the command's round trip, the nearest
+  thing here to a game's ping: Buddy's part plus that page's round trip.
 
-The first and third come from the backend (`link`), so every open page shows
-the same values and averages. The other two are this page's own.
+Command total and Robot ↔ Server come from the backend (`link`), so every open
+page shows the same values. The other three are this page's own. Hovering a
+tile says what it measures, and the command tile's hover adds the newest
+command's two parts.
 
 */
 import type { ReactElement } from "react";
 import type { IconType     } from "react-icons";
-import      { BsCameraVideo, BsJoystick, BsRobot, BsWifi } from "react-icons/bs";
+import      { BsArrowLeftRight, BsCameraVideo, BsJoystick, BsRobot, BsWifi } from "react-icons/bs";
 
 // From this project
 import      { formatMs    } from "@/pages/common/debug/useChatTimings";
@@ -28,85 +39,88 @@ import      { averageOf   } from "../linkTiming";
 import type { LinkState   } from "../mediaFrames";
 import type { PageLatency } from "../useMediaViewer";
 
-// One tile: what it measures, its two numbers, and its look
+// One tile: what it measures, its two averages, and its look
 type LatencyTile = {
     label   : string;
     help    : string;          // Shown on hover
     icon    : IconType;
     colors  : string;          // Border, fill, and label color
-    last    : number | null;
-    average : number | null;
-    note    : string;          // One line under the numbers: where the number comes from, or the command's two parts
+    recent  : number | null;   // The average that leans on the newest readings
+    session : number | null;   // The average of every reading since the stream started
 };
 
 
 // ================================================================================
 // Latency Bar
 // ================================================================================
-// One row of tiles across the page, with room on the right for more
+// One row of tiles at the right of the page, with room on the left for more
 export default function LatencyBar({link, latency}: {
     link    : LinkState | null;   // The backend's timing of its link to Buddy (null until Buddy's first ack)
-    latency : PageLatency;        // This page's own round trip, and each image's age
+    latency : PageLatency;        // This page's own round trip, each image's age, and each command's input latency
 }): ReactElement {
-    // The newest command's name and parts, once one has been sent
+    // The newest command's name and two parts, for its tile's hover text
     const command = (link !== null) ? link.last_command : null;
-    const parts   = (command === null) ? "no command sent yet" : `${command.name}: robot ${formatMs(command.robot_ms)} + page ${formatMs(command.page_rtt_ms)}`;
+    const parts   = (command === null) ? "No command sent yet." : `Newest: ${command.name}, robot ${formatMs(command.robot_ms)} + page ${formatMs(command.page_rtt_ms)}.`;
 
+    // What a pilot feels first, then its parts, then one command's round trip
     const tiles: LatencyTile[] = [
         {
-            label   : "Robot ↔ Server",
-            help    : "The backend's heartbeat to Buddy and back, once a second. It includes the time Buddy takes to get to the command.",
-            icon    : BsRobot,
-            colors  : "border-violet-200 bg-violet-50 text-violet-700",
-            last    : (link !== null) ? link.robot_rtt_ms     : null,
-            average : (link !== null) ? link.robot_rtt_avg_ms : null,
-            note    : "heartbeat, once a second",
-        },
-        {
-            label   : "Server ↔ Page",
-            help    : "This page's ping to the backend and back.",
-            icon    : BsWifi,
-            colors  : "border-sky-200 bg-sky-50 text-sky-700",
-            last    : latency.page.last,
-            average : averageOf(latency.page),
-            note    : "this page's ping",
-        },
-        {
-            label   : "Command total",
-            help    : "The newest command any page sent: from that page's click to Buddy's answer reaching it.",
+            label   : "Input latency",
+            help    : "From a click on this page to the first picture Buddy took after answering that command, arriving here: the wait before you can see a command take effect. Only this page's own commands are timed.",
             icon    : BsJoystick,
-            colors  : "border-amber-200 bg-amber-50 text-amber-700",
-            last    : (command !== null) ? command.total_ms          : null,
-            average : (link    !== null) ? link.command_total_avg_ms : null,
-            note    : parts,
+            colors  : "border-rose-200 bg-rose-50 text-rose-700",
+            recent  : latency.input.recent,
+            session : averageOf(latency.input),
         },
         {
             label   : "Video delay ≈",
-            help    : "How old the camera image is when it arrives on this page. An estimate: it depends on comparing three clocks.",
+            help    : "One way: how old the camera image is when it arrives on this page. An estimate: it depends on comparing three clocks.",
             icon    : BsCameraVideo,
             colors  : "border-emerald-200 bg-emerald-50 text-emerald-700",
-            last    : latency.video.last,
-            average : averageOf(latency.video),
-            note    : "capture to this page",
+            recent  : latency.video.recent,
+            session : averageOf(latency.video),
+        },
+        {
+            label   : "Robot ↔ Server",
+            help    : "Round trip: the backend's heartbeat to Buddy and back, once a second. It includes the time Buddy takes to get to the command.",
+            icon    : BsRobot,
+            colors  : "border-violet-200 bg-violet-50 text-violet-700",
+            recent  : (link !== null) ? link.robot_rtt_recent_ms : null,
+            session : (link !== null) ? link.robot_rtt_avg_ms    : null,
+        },
+        {
+            label   : "Server ↔ Page",
+            help    : "Round trip: this page's ping to the backend and back.",
+            icon    : BsWifi,
+            colors  : "border-sky-200 bg-sky-50 text-sky-700",
+            recent  : latency.page.recent,
+            session : averageOf(latency.page),
+        },
+        {
+            label   : "Command total",
+            help    : `Round trip: from a page's click to Buddy's answer reaching that page. It stops at the answer, a short text, where Input latency waits for the picture. ${parts}`,
+            icon    : BsArrowLeftRight,
+            colors  : "border-amber-200 bg-amber-50 text-amber-700",
+            recent  : (link !== null) ? link.command_total_recent_ms : null,
+            session : (link !== null) ? link.command_total_avg_ms    : null,
         },
     ];
 
     return (
         <div className="shrink-0 flex items-stretch gap-2 overflow-x-auto border-b border-admin-border bg-admin-panel px-4 md:px-6 py-2">
-            {tiles.map(({label, help, icon: Icon, colors, last, average, note}: LatencyTile): ReactElement => (
-                <div key={label} title={help} className={`shrink-0 min-w-[176px] rounded-xl border px-3 py-1.5 ${colors}`}>
+            {tiles.map(({label, help, icon: Icon, colors, recent, session}: LatencyTile): ReactElement => (
+                <div key={label} title={help} className={`shrink-0 min-w-[176px] rounded-xl border px-3 py-1.5 first:ml-auto ${colors}`}>
                     {/* What it measures */}
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase leading-4 tracking-wider">
                         <Icon aria-hidden="true" className="shrink-0" />
                         {label}
                     </div>
 
-                    {/* The latest value, then the average */}
-                    <div className="flex items-baseline gap-2">
-                        <span className="min-w-[6.5ch] text-base font-semibold leading-5 tabular-nums text-admin-text">{formatMs(last)}</span>
-                        <span className="text-xs tabular-nums">avg {formatMs(average)}</span>
+                    {/* The recent average, then the whole session's */}
+                    <div className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-[6.5ch] text-base font-semibold leading-5 tabular-nums text-admin-text">{formatMs(recent)}</span>
+                        <span className="whitespace-nowrap text-xs tabular-nums">session {formatMs(session)}</span>
                     </div>
-                    <div className="whitespace-nowrap text-[10px] leading-4 opacity-80">{note}</div>
                 </div>
             ))}
         </div>
