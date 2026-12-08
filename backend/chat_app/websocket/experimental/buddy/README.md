@@ -34,31 +34,41 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
 2. On the admin dashboard, open the live chat. A Buddy session's monitor page has a
    **Robot view** button in its header, which opens `/admin/chat/<id>/robot`.
 3. Turn on **Video** on Buddy. The camera area changes from "Camera not connected" to
-   images several times a second (Buddy starts at 5). Driving readings sit to the left
-   of the image and stream numbers to its right. The latency bar under the header fills
-   in: each tile shows its recent average large and its average over the session beside
-   it. The first tile, **Input latency**, fills in once a head, wheel, or frame rate
-   button has been pressed: it times that press to the first picture Buddy took after
-   answering it. The tabs under Chat History open on **None**, which leaves that space empty;
-   **Telemetry** shows the key sensor readings, with every field of each sensor source
-   below them.
-4. In **Robot Controls**, press a **Head** look button. The panel shows Buddy's answer
-   (`started`, or why it refused, such as `Head is busy`), and the pose updates with the
-   next heartbeat. The angle signs are not yet checked on the robot.
-5. Tap **Wheels** on Buddy's own screen to unlock them, then press **Forward**,
-   **Backward**, or one of the two turn buttons in Robot Controls. Buddy takes one slow
-   step, about 10 cm or a turn of about 15° in place, or says why it will not
-   (`Center ToF sees an object at 240 mm`). **Stop** always goes out at once. Wheel steps
-   have not been run on the robot yet, and which way each button moves Buddy is unchecked.
-6. In the footer row of Robot Controls, pick a camera frame rate (5, 10, 15, or 20). The
-   stream numbers beside the image show whether Buddy and the network keep up: frames
-   asked for and arriving, Buddy's capture time per frame, its send queue, and the
-   image's age on arrival.
-7. Turn on **Backend ASR** on Buddy. Under "Connection details" in Robot Controls, the
-   input mode becomes `backend (revision 1)`, and the user's speech now comes from our
-   STT. Try this in manual response mode first (**Pause responses**, then
-   **Respond now**). Buddy keeps streaming while it speaks, so in automatic mode it may
-   hear and answer itself.
+   images several times a second (Buddy starts at 5). Two short columns sit against the
+   picture. **Around Buddy**, on the left, has the nearest object in front (the closest
+   of the five front sensors) and behind, in centimeters, the ledge sensors, and the
+   head's two angles. **Stream**, on the right, has the frame rate arriving, the video
+   delay, the input latency, and the battery. A reading that would make Buddy refuse a
+   wheel step turns red, in a box that says why (`blocked: closer than 30 cm`). The
+   latency bar under the header fills in: each tile shows its recent average large and
+   its average over the session beside it. The first tile, **Input latency**, fills in
+   once a head, wheel, or frame rate button has been pressed: it times that press to the
+   first picture Buddy took after answering it. The tabs under Chat History open on
+   **None**, which leaves that space empty. **Telemetry** has everything else: each
+   distance sensor, the ledge sensors, the video stream's numbers, every field of each
+   sensor source, and the folded connection details.
+4. In **Robot Controls**, press a button on the **Head** pad. The line under the pad
+   shows Buddy's answer (`started`, or why it refused, such as `Head is busy`), a dot
+   marks the button that was pressed (green for accepted, red for refused), and the
+   head's angles beside the picture update with the next heartbeat. The angle signs are
+   not yet checked on the robot.
+5. Tap **Wheels** on Buddy's own screen to unlock them: the pill in the Robot Controls
+   header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad
+   is no longer grayed out. Press **Forward**, **Backward**, or one of the two turn
+   buttons. Buddy takes one slow step, about 10 cm or a turn of about 15° in place, or
+   the line under the pad says why it will not (`Center ToF sees an object at 240 mm`).
+   **Stop** always goes out at once, and stays red while the other buttons are grayed
+   out. Wheel steps have not been run on the robot yet, and which way each button moves
+   Buddy is unchecked.
+6. In the Robot Controls header, pick a **Camera FPS** (5, 10, 15, or 20). **FPS** beside
+   the picture shows the rate arriving. **Video stream** in the Telemetry tab shows
+   whether Buddy and the network keep up: frames asked for and arriving, Buddy's capture
+   time per frame, the image size, its send queue, and the frames dropped and sent.
+7. Turn on **Backend ASR** on Buddy. Under "Connection details and raw state", at the
+   bottom of the Telemetry tab, the input mode becomes `backend (revision 1)`, and the
+   user's speech now comes from our STT. Try this in manual response mode first
+   (**Pause responses**, then **Respond now**). Buddy keeps streaming while it speaks,
+   so in automatic mode it may hear and answer itself.
 
 Each step logs a `[BuddyMedia]` line in `docker logs backend` (connects, refusals with
 their close code, start, the first image, each relayed command's name, and the close).
