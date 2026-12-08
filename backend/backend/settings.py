@@ -265,9 +265,9 @@ DEMO_PASSWORD_0 = config("DEMO_PASSWORD_0", default="")
 BUDDY_USERNAME = config("BUDDY_USERNAME", default="")
 BUDDY_PASSWORD = config("BUDDY_PASSWORD", default="")
 
-# Study caregiver and its three participants (usernames are fixed in `seed_demo.py`)
+# Study researcher and its six participant logins (usernames are fixed in `seed_demo.py`)
 STUDY_CAREGIVER_PASSWORD   = config("STUDY_CAREGIVER_PASSWORD",   default="")
-STUDY_PARTICIPANT_PASSWORD = config("STUDY_PARTICIPANT_PASSWORD", default="")  # Shared by all three participants
+STUDY_PARTICIPANT_PASSWORD = config("STUDY_PARTICIPANT_PASSWORD", default="")  # Shared by all six participant logins
 
 
 # --------------------------------------------------------------------------------

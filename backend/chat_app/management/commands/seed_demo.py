@@ -43,6 +43,14 @@ STUDY_PARTICIPANTS = (
     ("p3_greek",   "Leonidas", "Greece"  ),
 )
 
+# Study accounts for full study sessions, as (username, first name, last name, language)
+# (they share the participants' password; the number leaves room for a second login per language)
+STUDY_PROTOCOL_ACCOUNTS = (
+    ("us-study-001", "English", "Study 001", "en-US"),
+    ("de-study-001", "German",  "Study 001", "de-DE"),
+    ("gr-study-001", "Greek",   "Study 001", "el-GR"),
+)
+
 
 # ================================================================================
 # Make sure that all "default" accounts and optional demo data exist
@@ -110,14 +118,14 @@ class Command(BaseCommand):
         if changed_fields: user.save(update_fields=changed_fields)
         return user
 
-    # Ensure a patient account has its persistent profile-level support records
-    def ensure_patient_profile(self, user: AbstractBaseUser, days_ago: date) -> Profile:
+    # Give a patient account its profile and support records (`profile_fields` only at creation)
+    def ensure_patient_profile(self, user: AbstractBaseUser, days_ago: date, **profile_fields: object) -> Profile:
         account, _ = Account.objects.get_or_create(user=user, defaults={"role": "patient"})
         if account.role != "patient": account.role = "patient"; account.save(update_fields=["role"])
 
         profile, _ = Profile.objects.get_or_create(
             account  = account,
-            defaults = {"zipcode": "9999", "birthDate": timezone.localdate(), "locationStatus": "alone"},
+            defaults = {"zipcode": "9999", "birthDate": timezone.localdate(), "locationStatus": "alone", **profile_fields},
         )
         UserSettings.objects.get_or_create(profile=profile)
         Goal        .objects.get_or_create(profile=profile, defaults={"target": 5, "start_date": days_ago})
@@ -208,12 +216,16 @@ class Command(BaseCommand):
     # ================================================================================
     def setup_study_accounts(self, days_ago: date) -> None:
         """
-        Ensure one researcher linked to three participants. Usernames are fixed above;
-        both passwords come from the environment, and the group is skipped while either
-        is blank. The environment passwords are set only when an account is created, so
-        a password staff change on the Accounts page survives restarts. New participants
-        start on the model defaults (Smiley avatar, recording off, English, and not yet
-        a study account: staff or the researcher switch that on the Accounts page).
+        Create the study's researcher and participant logins when missing, and link every
+        participant to the researcher. Usernames are fixed above; both passwords come from
+        the environment, and the group is skipped while either is blank. The environment
+        passwords are set only when an account is created, so a password staff change on
+        the Accounts page survives restarts.
+
+        `STUDY_PARTICIPANTS` start on the model defaults (Smiley avatar, recording off,
+        English, and not a study account), for trying single chats. `STUDY_PROTOCOL_ACCOUNTS`
+        start as study accounts in their own language, with post-chat analysis off. Like the
+        passwords, these settings apply only when a profile is created.
 
         The researcher's role is set on every run, so a login created as a caregiver
         before the researcher role existed becomes a researcher at the next startup.
@@ -230,6 +242,12 @@ class Command(BaseCommand):
         for username, first_name, last_name in STUDY_PARTICIPANTS:
             participant = self.ensure_study_user(username, participant_password, first_name, last_name)
             profile     = self.ensure_patient_profile(participant, days_ago)
+            self.ensure_monitor_access(researcher, profile, role="researcher")
+
+        # So does each study protocol account, created as a study account in its own language
+        for username, first_name, last_name, language in STUDY_PROTOCOL_ACCOUNTS:
+            participant = self.ensure_study_user(username, participant_password, first_name, last_name)
+            profile     = self.ensure_patient_profile(participant, days_ago, study_account=True, language=language, run_post_chat_analysis=False)
             self.ensure_monitor_access(researcher, profile, role="researcher")
 
     # Ensure one study login, using the environment password only when the login is first created

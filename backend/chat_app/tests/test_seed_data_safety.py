@@ -13,7 +13,7 @@ from datetime            import date
 from unittest            import mock
 
 # From this project
-from chat_app.management.commands.seed_demo             import Command, STUDY_PARTICIPANTS, STUDY_RESEARCHER
+from chat_app.management.commands.seed_demo             import Command, STUDY_PARTICIPANTS, STUDY_PROTOCOL_ACCOUNTS, STUDY_RESEARCHER
 from chat_app.management.seed_data.analyzed             import ANALYZED_SOURCE, seed_analyzed_chats
 from chat_app.management.seed_data.sample               import seed_chats, seed_images, seed_reminders
 from chat_app.management.seed_data.transcript           import seed_transcript_chat
@@ -81,7 +81,7 @@ class SeedAccountSafetyTests(TestCase):
 @override_settings(STUDY_CAREGIVER_PASSWORD="caregiver-password", STUDY_PARTICIPANT_PASSWORD="participant-password")
 class StudyAccountSeedTests(TestCase):
 
-    # Create one researcher linked to three participants, once, on the participant defaults
+    # Create one researcher and its free-testing participants, once, on the participant defaults
     def test_study_accounts_are_created_once_with_defaults(self) -> None:
         command = Command()
         command.setup_study_accounts(date(2026, 1, 1))
@@ -97,7 +97,7 @@ class StudyAccountSeedTests(TestCase):
         usernames = [username for username, _, _ in STUDY_PARTICIPANTS]
         profiles  = Profile.objects.filter(account__user__username__in=usernames)
         self.assertEqual(profiles.count(), 3)
-        self.assertEqual(Access.objects.filter(account=researcher).count(), 3)
+        self.assertEqual(Access.objects.filter(account=researcher).count(), len(STUDY_PARTICIPANTS) + len(STUDY_PROTOCOL_ACCOUNTS))
         for profile in profiles:
             self.assertTrue (profile.account.user.check_password("participant-password"))
             self.assertTrue (Access.objects.filter(account=researcher, profile=profile).exists())
@@ -129,7 +129,7 @@ class StudyAccountSeedTests(TestCase):
 
         account.refresh_from_db()
         self.assertEqual(account.role, "researcher")
-        self.assertEqual(Access.objects.filter(account=account).count(), 3)
+        self.assertEqual(Access.objects.filter(account=account).count(), len(STUDY_PARTICIPANTS) + len(STUDY_PROTOCOL_ACCOUNTS))
         self.assertTrue(get_user_model().objects.get(id=user.id).check_password("changed-by-staff"))
 
     # A participant made a study account on the admin pages stays one when startup seeding runs again
@@ -141,6 +141,38 @@ class StudyAccountSeedTests(TestCase):
         Profile.objects.filter(account__user__username=username).update(study_account=True)
         command.setup_study_accounts(date(2026, 1, 1))
         self.assertTrue(Profile.objects.get(account__user__username=username).study_account)
+
+    # Create each study protocol account once, as a study account in its language, analysis off
+    def test_protocol_accounts_are_created_once_as_study_accounts(self) -> None:
+        command = Command()
+        command.setup_study_accounts(date(2026, 1, 1))
+        command.setup_study_accounts(date(2026, 1, 1))
+
+        # One profile each, linked once, on the shared password, with recording and biomarkers off
+        researcher = Account.objects.get(user__username=STUDY_RESEARCHER[0])
+        for username, _, _, language in STUDY_PROTOCOL_ACCOUNTS:
+            profile = Profile.objects.get(account__user__username=username)
+            self.assertTrue (profile.account.user.check_password("participant-password"))
+            self.assertEqual(Access.objects.filter(account=researcher, profile=profile).count(), 1)
+            self.assertTrue (profile.study_account)
+            self.assertEqual(profile.language, language)
+            self.assertFalse(profile.run_post_chat_analysis)
+            self.assertFalse(profile.save_audio_by_default)
+            self.assertFalse(profile.run_biomarkers)
+
+    # Keep a study protocol account's settings changed on the admin pages when seeding runs again
+    def test_study_seeding_keeps_protocol_account_changes(self) -> None:
+        command = Command()
+        command.setup_study_accounts(date(2026, 1, 1))
+
+        username = STUDY_PROTOCOL_ACCOUNTS[0][0]
+        Profile.objects.filter(account__user__username=username).update(study_account=False, language="en-GB", run_post_chat_analysis=True)
+        command.setup_study_accounts(date(2026, 1, 1))
+
+        profile = Profile.objects.get(account__user__username=username)
+        self.assertFalse(profile.study_account)
+        self.assertEqual(profile.language, "en-GB")
+        self.assertTrue (profile.run_post_chat_analysis)
 
     # Skip the whole group while either password is blank
     @override_settings(STUDY_PARTICIPANT_PASSWORD="")
