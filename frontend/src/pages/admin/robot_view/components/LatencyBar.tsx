@@ -23,6 +23,10 @@ the last is one command's round trip, close to the two links before it added up:
   picture) reaching that page. It is the command's round trip, the nearest
   thing here to a game's ping: Buddy's part plus that page's round trip.
 
+Where the window is too narrow for all five, tiles drop out in reverse order of
+how much they matter while driving: Command total first, then Server ↔ Page,
+Robot ↔ Server, and Video delay. Input latency always stays.
+
 Command total and Robot ↔ Server come from the backend (`link`), so every open
 page shows the same values. The other three are this page's own. Hovering a
 tile says what it measures, and the command tile's hover adds the newest
@@ -44,6 +48,7 @@ type LatencyTile = {
     label   : string;
     help    : string;          // Shown on hover
     icon    : IconType;
+    show    : string;          // Window width it appears from ("" for always): a narrower window keeps only the tiles that matter most
     colors  : string;          // Border, fill, and label color
     recent  : number | null;   // The average that leans on the newest readings
     session : number | null;   // The average of every reading since the stream started
@@ -66,6 +71,7 @@ export default function LatencyBar({link, latency}: {
     const tiles: LatencyTile[] = [
         {
             label   : "Input latency",
+            show    : "",
             help    : "From a click on this page to the first picture Buddy took after answering that command, arriving here: the wait before you can see a command take effect. Only this page's own commands are timed.",
             icon    : BsJoystick,
             colors  : "border-rose-200 bg-rose-50 text-rose-700",
@@ -74,6 +80,7 @@ export default function LatencyBar({link, latency}: {
         },
         {
             label   : "Video delay ≈",
+            show    : "hidden min-[470px]:block",
             help    : "One way: how old the camera image is when it arrives on this page. An estimate: it depends on comparing three clocks.",
             icon    : BsCameraVideo,
             colors  : "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -82,6 +89,7 @@ export default function LatencyBar({link, latency}: {
         },
         {
             label   : "Robot ↔ Server",
+            show    : "hidden min-[680px]:block",
             help    : "Round trip: the backend's heartbeat to Buddy and back, once a second. It includes the time Buddy takes to get to the command.",
             icon    : BsRobot,
             colors  : "border-violet-200 bg-violet-50 text-violet-700",
@@ -90,6 +98,7 @@ export default function LatencyBar({link, latency}: {
         },
         {
             label   : "Server ↔ Page",
+            show    : "hidden min-[890px]:block",
             help    : "Round trip: this page's ping to the backend and back.",
             icon    : BsWifi,
             colors  : "border-sky-200 bg-sky-50 text-sky-700",
@@ -98,6 +107,7 @@ export default function LatencyBar({link, latency}: {
         },
         {
             label   : "Command total",
+            show    : "hidden min-[1100px]:block",
             help    : `Round trip: from a page's click to Buddy's answer reaching that page. It stops at the answer, a short text, where Input latency waits for the picture. ${parts}`,
             icon    : BsArrowLeftRight,
             colors  : "border-amber-200 bg-amber-50 text-amber-700",
@@ -108,8 +118,8 @@ export default function LatencyBar({link, latency}: {
 
     return (
         <div className="shrink-0 flex items-stretch gap-2 overflow-x-auto border-b border-admin-border bg-admin-panel px-4 md:px-6 py-2">
-            {tiles.map(({label, help, icon: Icon, colors, recent, session}: LatencyTile): ReactElement => (
-                <div key={label} title={help} className={`shrink-0 min-w-[176px] rounded-xl border px-3 py-1.5 first:ml-auto ${colors}`}>
+            {tiles.map(({label, help, show, icon: Icon, colors, recent, session}: LatencyTile): ReactElement => (
+                <div key={label} title={help} className={`shrink-0 min-w-[176px] rounded-xl border px-3 py-1.5 first:ml-auto ${show} ${colors}`}>
                     {/* What it measures */}
                     <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase leading-4 tracking-wider">
                         <Icon aria-hidden="true" className="shrink-0" />
