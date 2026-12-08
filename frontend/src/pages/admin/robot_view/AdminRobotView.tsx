@@ -8,8 +8,9 @@ two halves. The robot half (`RobotConsole`) runs on a second socket for the
 robot's media: the latency bar, the camera, and the robot's controls. The chat
 half runs on the usual listener socket: a short chat history, and tabs under it
 that start on an empty one, so that area stays clear until it is wanted. The
-tabs hold the telemetry (the one tab fed by the robot half), the chat controls,
-the avatar actions, and the biomarkers.
+tabs hold the telemetry (the one tab fed by the robot half: every reading, the
+video stream's numbers, and the connection details), the chat controls, the
+avatar actions, and the biomarkers.
 
 The page has its own look, white with neutral grays, so panels and warnings
 stand out during testing. Tailwind's admin colors are CSS variables, so setting
@@ -48,6 +49,7 @@ import type { InputModeState   } from "./components/RobotStatePanel";
 import type { SideTab          } from "./components/SideTabs";
 import        SideTabs           from "./components/SideTabs";
 import        TelemetryPanel     from "./components/TelemetryPanel";
+import      { useWideLayout    } from "./useWideLayout";
 
 // The page's own colors: white and neutral grays, with blue for what is selected
 const ROBOT_VIEW_THEME = [
@@ -116,17 +118,16 @@ export function AdminRobotView(): ReactElement {
     // --------------------------------------------------------------------------------
     // Chat Tabs
     // --------------------------------------------------------------------------------
-    // Nothing (selected when the page opens), telemetry, chat controls, avatar actions, and biomarkers (its tab counts the scores so far)
+    // An empty tab or the chat history first, then telemetry, chat controls, avatar actions, and biomarkers
+    const wide    = useWideLayout();
+    const history = <ChatHistoryPanel messages={session.messages} startTsUnix={sessionInfo?.startTs ?? null} streamStatus={streamStatus} />;
     const tabs: SideTab[] = [
-        {
-            id      : "none",
-            label   : "None",
-            content : null,
-        },
+        // Wide: an empty tab, under the history's own panel. Narrower: the history is the first tab
+        wide ? {id: "none", label: "None", content: null} : {id: "history", label: "History", content: history},
         {
             id      : "telemetry",
             label   : "Telemetry",
-            content : <TelemetryPanel />,
+            content : <TelemetryPanel inputMode={inputMode} />,
         },
         {
             id      : "chat",
@@ -150,7 +151,7 @@ export function AdminRobotView(): ReactElement {
     // Render
     // --------------------------------------------------------------------------------
     return (
-        <div className={`min-h-screen lg:h-screen flex flex-col bg-admin-surface text-admin-text lg:overflow-hidden ${ROBOT_VIEW_THEME}`}>
+        <div className={`min-h-screen xl:h-screen flex flex-col bg-admin-surface text-admin-text xl:overflow-hidden ${ROBOT_VIEW_THEME}`}>
             <SessionHeader
                 title         = "Robot View"
                 sessionId     = {id}
@@ -165,13 +166,13 @@ export function AdminRobotView(): ReactElement {
             {/* -------------------------------------------------------------------------------- */}
             {/* Robot Half, Around the Chat Column */}
             {/* -------------------------------------------------------------------------------- */}
-            <RobotConsole sessionId={id} inputMode={inputMode}>
-                <div className="min-h-0 flex flex-col gap-3">
-                    {/* The chat's length, a few messages at a time, and the message count */}
-                    <ChatHistoryPanel messages={session.messages} startTsUnix={sessionInfo?.startTs ?? null} streamStatus={streamStatus} />
+            <RobotConsole sessionId={id}>
+                <div className="h-full min-h-0 flex flex-col gap-3">
+                    {/* The chat's length, a few messages at a time, and the message count (a tab on a narrower window) */}
+                    {wide ? history : null}
 
-                    {/* Nothing, telemetry, chat controls, avatar actions, or biomarkers */}
-                    <div className="flex-1 min-h-0"><SideTabs tabs={tabs} /></div>
+                    {/* The tabs start over on their first one when the layout changes, since that tab is not the same */}
+                    <div className="flex-1 min-h-0"><SideTabs key={wide ? "wide" : "narrow"} tabs={tabs} /></div>
                 </div>
             </RobotConsole>
         </div>

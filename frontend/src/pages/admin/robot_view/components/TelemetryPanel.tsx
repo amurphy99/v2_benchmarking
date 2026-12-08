@@ -1,17 +1,21 @@
-/* Buddy's sensor readings: the key ones on top, then every field by source.
+/* Everything Buddy reports: key readings, the video stream, and every field.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/TelemetryPanel`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-The Telemetry tab under the chat history. The top picks out what matters for
-moving Buddy and for checking its sensors: the distances around the base, the
-seven ledge sensors, the battery, the wheel speeds, and the head motors' angles
-(`telemetryFields`). Below, each sensor source opens into a table of every
-field Buddy sent, under the SDK's names. A closed source draws no rows, so only
-an open one is redrawn as readings arrive.
+The Telemetry tab under the chat history: the detail behind the few readings
+beside the camera image. The top picks out what matters for moving Buddy and
+for checking its sensors: the distances around the base, the seven ledge
+sensors, the battery, the wheel speeds, and the head motors' angles
+(`telemetryFields`). Under them are the video stream's numbers
+(`videoReadouts`). Below, each sensor source opens into a table of every field
+Buddy sent, under the SDK's names. A closed source draws no rows, so only an
+open one is redrawn as readings arrive. The folded connection details are last.
 
-The readings come from `TelemetryContext`, which `RobotConsole` fills: the tab
-is built by the page, outside the tree `RobotConsole` passes props down.
+The tab's data comes from `TelemetryContext`, which `RobotConsole` fills: the
+tab is built by the page, outside the tree `RobotConsole` passes props down.
+The stream numbers include the rate images arrive at, so the tab is redrawn
+with every image.
 
 Buddy resends a source's last reading until the sensor reports again, so the
 age shown is the time since that source's `seq` last changed. A missing value
@@ -28,7 +32,10 @@ import      { formatValue            } from "../mediaFrames";
 import type { LedgeReading           } from "../telemetryFields";
 import      { readLedges, readNumber } from "../telemetryFields";
 import      { TelemetryContext       } from "../useMediaViewer";
+import      { streamDetailRows       } from "../videoReadouts";
 import        ProximityMap             from "./ProximityMap";
+import type { InputModeState         } from "./RobotStatePanel";
+import        RobotStatePanel          from "./RobotStatePanel";
 
 // How often the reading-age labels refresh
 const SAMPLE_AGE_TICK_MS = 1_000;
@@ -48,9 +55,14 @@ const LEDGE_DOT: Record<LedgeReading, string> = {
 // ================================================================================
 // Telemetry Panel
 // ================================================================================
-// Key readings, then one collapsible table per sensor source
-export default function TelemetryPanel(): ReactElement {
-    const telemetry           = useContext(TelemetryContext);
+// Key readings, the video stream, one table per sensor source, and the connection details
+export default function TelemetryPanel({inputMode}: {
+    inputMode : InputModeState | null;   // From the primary chat socket's control state
+}): ReactElement {
+    // What the viewer socket has sent
+    const {connected, session, robotState, arrivals, telemetry} = useContext(TelemetryContext);
+
+    // The clock for reading ages, which sources are open, and the sources in a steady order
     const now                 = useNow(SAMPLE_AGE_TICK_MS);
     const [opened, setOpened] = useState<Record<string, boolean>>({});
     const sources             = Object.keys(telemetry).sort();
@@ -102,6 +114,21 @@ export default function TelemetryPanel(): ReactElement {
             </div>
 
             {/* -------------------------------------------------------------------------------- */}
+            {/* Video Stream */}
+            {/* -------------------------------------------------------------------------------- */}
+            <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-admin-subtext">Video stream</div>
+                <div className="mt-0.5 grid grid-cols-2 gap-x-5">
+                    {streamDetailRows(robotState, arrivals).map(([label, value]: [string, string]): ReactElement => (
+                        <div key={label} className="flex items-baseline justify-between gap-3 py-0.5 text-xs">
+                            <span className="text-admin-subtext">{label}</span>
+                            <span className="text-admin-text font-mono text-right">{value}</span>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* -------------------------------------------------------------------------------- */}
             {/* Every Field, by Source */}
             {/* -------------------------------------------------------------------------------- */}
             {sources.map((source: string): ReactElement => {
@@ -138,6 +165,11 @@ export default function TelemetryPanel(): ReactElement {
                     </div>
                 );
             })}
+
+            {/* -------------------------------------------------------------------------------- */}
+            {/* Connection Details */}
+            {/* -------------------------------------------------------------------------------- */}
+            <RobotStatePanel connected={connected} session={session} robotState={robotState} inputMode={inputMode} />
         </div>
     );
 }

@@ -3,11 +3,11 @@
 `@frontend/src/pages/admin/robot_view/components/RobotStatePanel`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-Built for informal testing on the robot, and kept closed until it is needed. Its
-rows say which part of the setup a failure points to: this page's socket, the
-robot's media socket, or the chat's input mode. The full state Buddy sent is
-below them as raw JSON. The head's pose, the wheels, and the camera numbers
-have their own places on the page.
+Built for informal testing on the robot. It sits at the bottom of the Telemetry
+tab, closed until it is needed. Its rows say which part of the setup a failure
+points to: this page's socket, the robot's media socket, or the chat's input
+mode. The full state Buddy sent is below them as raw JSON. The head's pose, the
+wheels, and the camera numbers have their own places on the page.
 
 */
 import type { ReactElement } from "react";

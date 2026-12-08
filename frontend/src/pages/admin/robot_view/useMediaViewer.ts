@@ -101,9 +101,22 @@ type AwaitedImage = {
     clickedAt : number;   // Browser time of the click (ms)
 };
 
-// Newest reading per sensor source, for the Telemetry tab: it sits in the chat column,
-// which `RobotConsole` is handed whole and cannot pass props into
-export const TelemetryContext = createContext<Record<string, SourceTelemetry>>({});
+// What the hook holds before the viewer socket has sent anything
+const NO_MEDIA_SESSION : MediaSession  = {status: "none", media_session_id: null};
+const NO_ARRIVALS      : ImageArrivals = {fps: null, kbPerSec: null};
+
+// What the Telemetry tab shows of the viewer socket
+export type TelemetryFeed = {
+    connected  : boolean;
+    session    : MediaSession;
+    robotState : RobotState | null;
+    arrivals   : ImageArrivals;
+    telemetry  : Record<string, SourceTelemetry>;   // Newest reading per sensor source
+};
+
+// The Telemetry tab's feed: the tab sits in the chat column, which `RobotConsole`
+// is handed whole and cannot pass props into (the default is a socket that has sent nothing)
+export const TelemetryContext = createContext<TelemetryFeed>({connected: false, session: NO_MEDIA_SESSION, robotState: null, arrivals: NO_ARRIVALS, telemetry: {}});
 
 // Everything the robot page reads from the viewer socket
 export type MediaViewer = {
@@ -140,11 +153,11 @@ function buildMediaViewerWsUrl(sessionId: string | undefined): string | null {
 // Watch one chat session's robot media, and send the robot commands
 export function useMediaViewer(sessionId: string | undefined): MediaViewer {
     const [connected,  setConnected ] = useState<boolean>(false);
-    const [session,    setSession   ] = useState<MediaSession>({status: "none", media_session_id: null});
+    const [session,    setSession   ] = useState<MediaSession>(NO_MEDIA_SESSION);
     const [robotState, setRobotState] = useState<RobotState | null>(null);
     const [link,       setLink      ] = useState<LinkState  | null>(null);
     const [image,      setImage     ] = useState<ShownImage | null>(null);
-    const [arrivals,   setArrivals  ] = useState<ImageArrivals>({fps: null, kbPerSec: null});
+    const [arrivals,   setArrivals  ] = useState<ImageArrivals>(NO_ARRIVALS);
     const [telemetry,  setTelemetry ] = useState<Record<string, SourceTelemetry>>({});
     const [latency,    setLatency   ] = useState<PageLatency>({page: EMPTY_STAT, video: EMPTY_STAT, input: EMPTY_STAT});
     const [commands,   setCommands  ] = useState<CommandStates>(IDLE_COMMANDS);
@@ -162,7 +175,7 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
     const robotOffsetRef = useRef<number | null>(null);
     const lastRttRef     = useRef<number | null>(null);
 
-    // Input latency: when each waiting command was clicked, and the answered ones still waiting for their first image
+    // Input latency: each waiting command's click time, and the answered ones whose first image is still due
     const clickedAtRef     = useRef<Map<string, number>>(new Map());   // Command ID -> browser time of its click (ms)
     const awaitedImagesRef = useRef<AwaitedImage[]>([]);
 
@@ -184,10 +197,10 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             robotOffsetRef.current  = null;
             if (imageUrlRef.current !== null) URL.revokeObjectURL(imageUrlRef.current);
             imageUrlRef.current = null;
-            setRobotState(null); setLink(null); setImage(null); setTelemetry({}); setArrivals({fps: null, kbPerSec: null});
+            setRobotState(null); setLink(null); setImage(null); setTelemetry({}); setArrivals(NO_ARRIVALS);
         };
 
-        // Stop waiting for every command's ack and first image (the media socket they went to changed or closed)
+        // Stop waiting for every command's ack and first image (their media socket changed or closed)
         const dropPending = (): void => {
             clickedAtRef.current.clear();
             awaitedImagesRef.current = [];
@@ -206,7 +219,7 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             setImage({url, header: parsed.header, receivedAt: now, delayMs});
             if (delayMs !== null) setLatency((prev: PageLatency): PageLatency => ({...prev, video: addSample(prev.video, delayMs)}));
 
-            // Input latency: this is the first image grabbed after each answered command whose count it has reached
+            // Input latency: the first image grabbed after every answered command whose count it has reached
             const handled = parsed.header.commands_handled;
             const shown   = (handled === undefined) ? [] : awaitedImagesRef.current.filter((awaited: AwaitedImage): boolean => handled >= awaited.handled);
             if (shown.length > 0) {
@@ -241,7 +254,7 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
         const takeAck = (ack: RobotCommandAck): void => {
             const answer = {ok: ack.ok, message: ack.message};
 
-            // Input latency: wait for the first image grabbed after Buddy answered (a backend refusal never reached Buddy)
+            // Input latency: wait for the first image after Buddy's answer (a backend refusal never reached Buddy)
             const clickedAt = clickedAtRef.current.get(ack.id);
             const handled   = (ack.state !== null) ? ack.state.commands_handled : undefined;
             clickedAtRef.current.delete(ack.id);

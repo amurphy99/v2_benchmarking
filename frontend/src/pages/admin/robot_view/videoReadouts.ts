@@ -1,85 +1,114 @@
-/* The two columns of numbers beside the robot's camera image.
+/* The readings beside the robot's camera image, and the stream's full numbers.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/videoReadouts`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-Each function builds one column's rows from what the viewer socket has sent.
-The driving column is what to watch while moving the head or wheels: the
-distances around the base, the ledge sensors, the battery, the head's pose, and
-the wheel lock. The stream column says how the camera stream is doing: the
-frame rate asked for and arriving, the image's age, and where Buddy spends its
-time. A value Buddy has not sent shows as a dash.
+Each function builds rows from what the viewer socket has sent. Two short
+columns sit beside the image, and they hold only what matters while Buddy is
+being moved. The left one says what is around Buddy: the nearest object in
+front (the closest of the five front sensors), the nearest one behind, and the
+ledge sensors. A row carries an alert when its reading would make Buddy refuse
+a wheel step. The right one says how the picture is doing: the frame rate
+arriving here, the video delay, the input latency, and the battery.
+
+The rest of the stream's numbers (what was asked for, where Buddy spends its
+time, its send queue and counters) are built here too, for the Telemetry tab.
+A value Buddy has not sent shows as a dash.
 
 */
 // From this project
-import type { RobotState                                                                                   } from "./mediaFrames";
-import      { formatValue                                                                                  } from "./mediaFrames";
-import type { DistanceReading, DistanceSensor, LedgeReading                                                } from "./telemetryFields";
-import      { BACK_SENSOR, FRONT_SENSORS, blocksWheels, distanceText, readDistance, readLedges, readNumber } from "./telemetryFields";
-import type { ImageArrivals, ShownImage, SourceTelemetry                                                   } from "./useMediaViewer";
+import      { formatMs                                                                                 } from "@/pages/common/debug/useChatTimings";
+import type { RobotState                                                                               } from "./mediaFrames";
+import      { formatValue                                                                              } from "./mediaFrames";
+import type { DistanceReading, DistanceSensor, LedgeReading                                            } from "./telemetryFields";
+import      { BACK_SENSOR, FRONT_SENSORS, WHEEL_STOP_DISTANCE_MM, readDistance, readLedges, readNumber } from "./telemetryFields";
+import type { ImageArrivals, PageLatency, SourceTelemetry                                              } from "./useMediaViewer";
+
+// Millimeters in a centimeter, for the distances beside the image
+const MM_PER_CM = 10;
 
 // Bytes in a kilobyte, for the send queue
 const BYTES_PER_KB = 1_024;
 
-// One row beside the image: a short label, its value, and whether it needs attention
+// One row beside the image: a short label, its value, and why it needs attention
 export type ReadoutRow = {
     label : string;
     value : string;
-    alert : boolean;   // Drawn in red: a blocked direction or a ledge alarm
+    alert : string | null;   // Why this reading stops a wheel step (the row is then drawn in red), else null
 };
 
 
 // --------------------------------------------------------------------------------
-// Driving Column
+// Around Buddy
 // --------------------------------------------------------------------------------
-// Distances, ledge sensors, battery, head pose, and wheel lock
-export function drivingRows(telemetry: Record<string, SourceTelemetry>, robotState: RobotState | null): ReadoutRow[] {
+// The nearest object in front and behind, and the ledge sensors
+export function aroundRows(telemetry: Record<string, SourceTelemetry>): ReadoutRow[] {
     const body: Record<string, unknown> | undefined = telemetry["body"]?.sample.values;
 
-    // One row per distance sensor, red when it would block a wheel step
-    const distanceRow = (sensor: DistanceSensor): ReadoutRow => {
-        const reading: DistanceReading = readDistance(body, sensor);
-        return {label: sensor.label, value: (reading.kind === "object") ? `${reading.mm} mm` : distanceText(reading), alert: blocksWheels(reading)};
-    };
-
-    // The ledge sensors in one row: "quiet", or which ones are in alarm or error
+    // The ledge sensors in one row: "ok", or which ones are in alarm or error
     const ledges   = readLedges(body);
     const flagged  = ledges.map((ledge: LedgeReading, index: number): string => ((ledge === "alarm") || (ledge === "error")) ? `${ledge} ${index + 1}` : "").filter((text: string): boolean => text !== "");
     const reported = ledges.some((ledge: LedgeReading): boolean => ledge !== "missing");
-    const ledgeRow: ReadoutRow = {label: "Ledge", value: !reported ? "—" : ((flagged.length > 0) ? flagged.join(", ") : "quiet"), alert: flagged.length > 0};
-
-    // Wheel lock and movement (an older robot build reports no wheels)
-    const wheels    = robotState?.wheels;
-    const wheelText = (wheels === undefined) ? "—" : (wheels.moving ? "moving" : (wheels.unlocked ? "unlocked" : "locked"));
     return [
-        ...FRONT_SENSORS.map(distanceRow),
-        distanceRow(BACK_SENSOR),
-        ledgeRow,
-        {label: "Battery", value: `${formatValue(readNumber(body, "batteryLevel"))} %`,                                     alert: false},
-        {label: "Head",    value: `${formatValue(robotState?.head.pitch_deg)}° / ${formatValue(robotState?.head.yaw_deg)}°`, alert: false},
-        {label: "Wheels",  value: wheelText,                                                                                alert: false},
+        distanceRow("Front", FRONT_SENSORS.map((sensor: DistanceSensor): DistanceReading => readDistance(body, sensor))),
+        distanceRow("Back",  [readDistance(body, BACK_SENSOR)]),
+        {label: "Ledge", value: !reported ? "—" : ((flagged.length > 0) ? flagged.join(", ") : "ok"), alert: (flagged.length > 0) ? "blocks every wheel step" : null},
     ];
+}
+
+// One side's row from its sensors: the nearest object, and why Buddy would refuse a step that way
+function distanceRow(label: string, readings: DistanceReading[]): ReadoutRow {
+    // Nearest object any of the sensors sees (null when none sees one)
+    const distances = readings.flatMap((reading: DistanceReading): number[] => (reading.kind === "object") ? [reading.mm] : []);
+    const nearest   = (distances.length > 0) ? Math.min(...distances) : null;
+    const kinds     = readings.map((reading: DistanceReading): string => reading.kind);
+
+    // The distance when there is one, else what the sensors say
+    let value: string;
+    if      (nearest !== null)        value = `${Math.floor(nearest / MM_PER_CM)} cm`;
+    else if (kinds.includes("error")) value = "error";
+    else if (kinds.includes("off"))   value = "off";
+    else if (kinds.includes("clear")) value = "clear";
+    else                              value = "—";
+
+    // Why Buddy would refuse a step that way (the checks `WheelSafety` makes in the robot app)
+    let alert: string | null;
+    if      ((nearest !== null) && (nearest < WHEEL_STOP_DISTANCE_MM)) alert = `blocked: closer than ${WHEEL_STOP_DISTANCE_MM / MM_PER_CM} cm`;
+    else if (kinds.includes("error"))                                  alert = "blocked: a sensor reports an error";
+    else if (kinds.includes("off"))                                    alert = "blocked: a sensor is switched off";
+    else                                                               alert = null;
+    return {label, value, alert};
 }
 
 
 // --------------------------------------------------------------------------------
-// Stream Column
+// Stream
 // --------------------------------------------------------------------------------
-// Frame rates, image age, and Buddy's capture time, frame size, send queue, and drops
-export function streamRows(robotState: RobotState | null, arrivals: ImageArrivals, image: ShownImage | null): ReadoutRow[] {
+// The frame rate arriving, the video delay, the input latency, and the battery
+export function streamRows(arrivals: ImageArrivals, latency: PageLatency, telemetry: Record<string, SourceTelemetry>): ReadoutRow[] {
+    const battery = readNumber(telemetry["body"]?.sample.values, "batteryLevel");
+    return [
+        {label: "FPS",           value: oneDecimal(arrivals.fps),                              alert: null},
+        {label: "Video delay",   value: formatMs(latency.video.recent),                        alert: null},
+        {label: "Input latency", value: formatMs(latency.input.recent),                        alert: null},
+        {label: "Battery",       value: (battery !== null) ? `${formatValue(battery)}%` : "—", alert: null},
+    ];
+}
+
+// Every stream number, for the Telemetry tab: the rates, and where Buddy spends its time
+export function streamDetailRows(robotState: RobotState | null, arrivals: ImageArrivals): [string, string][] {
     const video = robotState?.video;
     const queue = video?.queue_bytes;
     return [
-        {label: "Asked",    value: `${formatValue(video?.requested_fps)} fps`,                                        alert: false},
-        {label: "Arriving", value: `${oneDecimal(arrivals.fps)} fps`,                                                 alert: false},
-        {label: "Delay",    value: ((image !== null) && (image.delayMs !== null)) ? `≈ ${Math.round(image.delayMs)} ms` : "—", alert: false},
-        {label: "Capture",  value: `${oneDecimal(video?.capture_ms)} ms`,                                             alert: false},
-        {label: "Frame",    value: (image !== null) ? `${image.header.width}×${image.header.height}` : "—",           alert: false},
-        {label: "Size",     value: `${oneDecimal(video?.frame_kb)} KB`,                                               alert: false},
-        {label: "Data",     value: `${(arrivals.kbPerSec !== null) ? Math.round(arrivals.kbPerSec) : "—"} KB/s`,      alert: false},
-        {label: "Queue",    value: `${(queue !== undefined) ? Math.round(queue / BYTES_PER_KB) : "—"} KB`,            alert: false},
-        {label: "Dropped",  value: formatValue(video?.frames_dropped),                                                alert: false},
-        {label: "Sent",     value: formatValue(video?.frames_sent),                                                   alert: false},
+        ["Asked",    `${formatValue(video?.requested_fps)} fps`                                                                           ],
+        ["Arriving", `${oneDecimal(arrivals.fps)} fps`                                                                                    ],
+        ["Capture",  `${oneDecimal(video?.capture_ms)} ms`                                                                                ],
+        ["Frame",    ((video !== undefined) && (video.width !== null) && (video.height !== null)) ? `${video.width}×${video.height}` : "—"],
+        ["Size",     `${oneDecimal(video?.frame_kb)} KB`                                                                                  ],
+        ["Data",     `${(arrivals.kbPerSec !== null) ? Math.round(arrivals.kbPerSec) : "—"} KB/s`                                         ],
+        ["Queue",    `${(queue !== undefined) ? Math.round(queue / BYTES_PER_KB) : "—"} KB`                                               ],
+        ["Dropped",  formatValue(video?.frames_dropped)                                                                                   ],
+        ["Sent",     formatValue(video?.frames_sent)                                                                                      ],
     ];
 }
 

@@ -36,7 +36,7 @@ export default function SideTabs({tabs}: {
     return (
         <aside className="h-full min-h-0 flex flex-col gap-2">
             {/* Tab switcher (the highlight is a span: the Bootstrap reset squares off button corners) */}
-            <div role="tablist" aria-label="Side panel" className="shrink-0 flex rounded-full border border-admin-border bg-admin-muted p-0.5">
+            <div role="tablist" aria-label="Side panel" className="shrink-0 flex overflow-x-auto rounded-full border border-admin-border bg-admin-muted p-0.5">
                 {tabs.map(({id, label, count}: SideTab): ReactElement => (
                     <button key={id} type="button" role="tab" aria-selected={selected === id} onClick={(): void => setSelected(id)} className="flex-auto min-w-0 bg-transparent p-0">
                         <span className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-sm font-medium transition-colors ${(selected === id) ? "bg-admin-panel text-admin-text shadow-sm" : "text-admin-subtext hover:text-admin-text"}`}>

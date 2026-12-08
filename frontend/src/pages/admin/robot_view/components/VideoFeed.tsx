@@ -1,18 +1,21 @@
-/* Robot camera image between its driving readings and its stream numbers.
+/* Robot camera image, between what is around Buddy and how the stream is doing.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/VideoFeed`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
 Shows the newest image the robot sent, as large as the panel's height allows
-(Buddy sends 640×480). The black space beside it holds two columns of white
-text (`videoReadouts`): what to watch while moving the head or wheels on the
-left, and how the stream is doing on the right. Before the first image, and
-after Video turns off, a message says what the camera is waiting for, and why
-when Buddy reports that it is dropping its frames, so a problem during testing
-is visible without reading the backend logs.
+(Buddy sends 640×480). Two short columns of white text sit against its sides,
+in the black space, with only what matters while Buddy is being moved: what is
+around it and where its head points on the left, and the stream on the right
+(`videoReadouts`). A reading that would make Buddy refuse a wheel step turns
+red, in a box that says why. Before the first image, and after Video turns off,
+a message says what the camera is waiting for, and why when Buddy reports that
+it is dropping its frames, so a problem during testing is visible without
+reading the backend logs.
 
 */
-import type { CSSProperties, ReactElement } from "react";
+import type { CSSProperties, ReactElement, ReactNode            } from "react";
+import      { LuMoveHorizontal, LuMoveVertical, LuTriangleAlert } from "react-icons/lu";
 
 // From this project
 import      { useNow                                       } from "@/hooks/useNow";
@@ -28,6 +31,9 @@ const FRAME_AGE_TICK_MS = 1_000;
 
 // Frame age past which the image is dimmed as stale
 const FRAME_STALE_MS = 5_000;
+
+// Shape of the image area before the first image (Buddy sends 640×480)
+const EMPTY_IMAGE_ASPECT = "4 / 3";
 
 // What the camera area says when it has no current image
 const EMPTY_MESSAGE: Record<MediaSessionStatus, string> = {
@@ -45,7 +51,7 @@ const STATUS_VARIANT: Record<MediaSessionStatus, PillVariant> = {none: "offline"
 // Video Feed
 // ================================================================================
 // Newest camera image between its two columns of readings, under a row of status pills
-export default function VideoFeed({connected, session, image, robotState, drivingRows, streamRows}: {
+export default function VideoFeed({connected, session, image, robotState, aroundRows, streamRows}: {
     // Camera
     connected  : boolean;             // Viewer socket is open
     session    : MediaSession;        // Robot media socket's lifecycle
@@ -53,8 +59,8 @@ export default function VideoFeed({connected, session, image, robotState, drivin
     robotState : RobotState | null;   // State from Buddy's newest ack (null until the first heartbeat)
 
     // The columns beside the image
-    drivingRows : ReadoutRow[];   // Distances, ledge sensors, battery, head, wheels
-    streamRows  : ReadoutRow[];   // Frame rates, image age, capture time, queue
+    aroundRows : ReadoutRow[];   // Nearest object in front and behind, and the ledge sensors
+    streamRows : ReadoutRow[];   // Frame rate, video delay, input latency, and battery
 }): ReactElement {
     // Frame age, refreshed every second even when no image arrives
     const now   = useNow(FRAME_AGE_TICK_MS);
@@ -67,6 +73,9 @@ export default function VideoFeed({connected, session, image, robotState, drivin
     if ((image !== null) && (image.header.mirrored === true))                                          transforms.push("scaleX(-1)");
     const imageStyle: CSSProperties | undefined = (transforms.length > 0) ? {transform: transforms.join(" ")} : undefined;
 
+    // The image area takes the image's shape, so the columns beside it sit against the picture
+    const aspect = (image !== null) ? `${image.header.width} / ${image.header.height}` : EMPTY_IMAGE_ASPECT;
+
     // Message over the image area when there is no current image
     const live    = (image !== null) && (session.status === "ready");
     const message = connected ? EMPTY_MESSAGE[session.status] : "Viewer disconnected. Reconnecting…";
@@ -77,19 +86,43 @@ export default function VideoFeed({connected, session, image, robotState, drivin
         ? `Buddy has dropped ${robotState.video.frames_dropped} camera frames: ${formatValue(robotState.last_error)}`
         : null;
 
-    // One column of white text on the black area (hidden where the panel is too narrow for it)
-    const readout = (title: string, rows: ReadoutRow[]): ReactElement => (
-        <div className="hidden md:block shrink-0 w-[176px] self-start px-3 py-3 font-mono text-[11px] leading-5 text-white/90">
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-white/50">{title}</div>
-            {rows.map(({label, value, alert}: ReadoutRow): ReactElement => (
-                <div key={label} className="flex items-baseline justify-between gap-2">
-                    <span className="text-white/60">{label}</span>
-                    <span className={`whitespace-nowrap text-right tabular-nums ${alert ? "font-semibold text-red-400" : ""}`}>{value}</span>
-                </div>
-            ))}
+    // --------------------------------------------------------------------------------
+    // Columns Beside the Image
+    // --------------------------------------------------------------------------------
+    // One reading: its label on the left and its value on the right (red for an alert)
+    const reading = (label: string, value: ReactNode, alert: boolean): ReactElement => (
+        <div className="flex items-baseline justify-between gap-2">
+            <span className={`flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider ${alert ? "text-red-400" : "text-white/50"}`}>{alert ? <LuTriangleAlert className="text-xs" /> : null}{label}</span>
+            <span className={`whitespace-nowrap text-[15px] font-semibold leading-5 tabular-nums ${alert ? "text-red-400" : "text-white"}`}>{value}</span>
         </div>
     );
 
+    // One column: a title over its readings (hidden where the panel is too narrow for it)
+    const column = (title: string, rows: ReadoutRow[], last: ReactElement | null): ReactElement => (
+        <div className="hidden md:flex shrink-0 w-[200px] self-start flex-col gap-2 px-4 py-4">
+            <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">{title}</div>
+            {rows.map(({label, value, alert}: ReadoutRow): ReactElement => (alert === null) ? <div key={label}>{reading(label, value, false)}</div> : (
+                <div key={label} className="-mx-2 rounded-md bg-red-500/15 px-2 py-1 ring-1 ring-red-400/50">
+                    {reading(label, value, true)}
+                    <div className="text-right text-[10px] leading-4 text-red-300">{alert}</div>
+                </div>
+            ))}
+            {last}
+        </div>
+    );
+
+    // Where the head points: up or down, then left or right, in whole degrees
+    const head     = robotState?.head;
+    const headPose = (
+        <span className="inline-flex items-center gap-1">
+            <LuMoveVertical   className="opacity-60"        />{(head !== undefined) ? `${Math.round(head.pitch_deg)}°` : "—"}
+            <LuMoveHorizontal className="ml-1.5 opacity-60" />{(head !== undefined) ? `${Math.round(head.yaw_deg)}°`   : "—"}
+        </span>
+    );
+
+    // --------------------------------------------------------------------------------
+    // Render
+    // --------------------------------------------------------------------------------
     return (
         <section className="h-full min-h-0 flex flex-col rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden">
             {/* Title and the status pills */}
@@ -101,20 +134,20 @@ export default function VideoFeed({connected, session, image, robotState, drivin
                 </div>
             </header>
 
-            {/* Readings, the image (dimmed when stale or no longer live), and stream numbers */}
-            <div className="relative flex-1 min-h-0 flex items-stretch bg-black overflow-hidden">
-                {readout("Driving", drivingRows)}
-                <div className="flex-1 min-w-0 min-h-0 flex items-center justify-center">
+            {/* What is around Buddy, the image (dimmed when stale or not live), and the stream, all from the top */}
+            <div className="relative flex-1 min-h-0 flex items-stretch justify-center bg-black overflow-hidden">
+                {column("Around Buddy", aroundRows, reading("Head", headPose, false))}
+                <div className="h-full min-w-0 flex items-center justify-center" style={{aspectRatio: aspect}}>
                     {(image !== null) ? (
                         <img
                             src       = {image.url}
                             alt       = "Robot camera"
-                            className = {`h-full w-full object-contain ${(live && !stale) ? "" : "opacity-50"}`}
+                            className = {`h-full w-full object-contain object-top ${(live && !stale) ? "" : "opacity-50"}`}
                             style     = {imageStyle}
                         />
                     ) : null}
                 </div>
-                {readout("Stream", streamRows)}
+                {column("Stream", streamRows, null)}
                 {!live ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-4 text-center text-sm text-white/80 pointer-events-none">
                         <div>{message}</div>
