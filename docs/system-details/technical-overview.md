@@ -27,6 +27,14 @@ Speech-to-text (STT) receives the participant's voice as they speak and returns 
 
 Text-to-speech receives only the avatar's replies, as text, and speaks them with one of [Google's Chirp 3: HD voices](https://docs.cloud.google.com/text-to-speech/docs/list-voices-and-types#list_of_all_supported_languages). Every language uses its own version of the same voice persona (`en-US-Chirp3-HD-`, `de-DE-Chirp3-HD-`, `el-GR-Chirp3-HD-`), so the avatar sounds like one speaker throughout. The persona itself is not final yet.
 
+> **Note:** The speech-to-text table above shows the setup we are moving to. As of December 8, 2026, English and German still use Google's older v1 API. They will move to v2 once our server's Google Cloud service account has the permission that v2 requires. Until then, their speech is processed through Google's global endpoint, which has no fixed location, as Greek speech already is. The current setup is:
+>
+> | Language              | Speech-to-text model        | Speech-to-text location             |
+> | --------------------- | --------------------------- | ----------------------------------- |
+> | English, US (`en-US`) | v1 API, `latest_long` model | No fixed location (global endpoint) |
+> | German (`de-DE`)      | v1 API, `latest_long` model | No fixed location (global endpoint) |
+> | Greek (`el-GR`)       | v1 API, `default` model     | No fixed location (global endpoint) |
+
 ## Language Model (Indiana University)
 
 The avatar's replies are written by Gemma 4 31B (`gemma-4-31B-it`), an open model released by Google. We use it through [REALLMS](https://servicenow.iu.edu/kb?id=kb_article_view&sysparm_article=KB0027284), a closed LLM service hosted by our partner, Indiana University (IU), so the conversation text goes to IU, not to Google. The model receives only the text of the conversation: no audio, and no names or account details.
