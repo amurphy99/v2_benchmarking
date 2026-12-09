@@ -11,7 +11,9 @@ public signup.
 """
 from rest_framework            import serializers
 from rest_framework.exceptions import PermissionDenied
-from ..models import ChatSession, SessionAudio, ChatMessage, ChatBiomarkerScore, ChatWord, Account, Profile, Access, UserSettings, Reminder, Goal, AlbumImage, RAGInstructions
+from ..models import (ChatSession, SessionAudio, ChatMessage, ChatBiomarkerScore, ChatWord, Account, Profile, Access, UserSettings, Reminder, Goal, 
+                      AlbumImage, RAGInstructions, ProfileEntry, ProfileEvidence, ProfilingJob)
+from ..profile_schema import PROFILE_TAG_CHOICES
 from ..helpers.downloadHelpers import get_download_data
 
 from django.conf                             import settings as django_settings
@@ -69,8 +71,8 @@ class ProfileSerializer(serializers.ModelSerializer):
     goal      = GoalSerializer        (read_only=True)
     class Meta:
         model  = Profile
-        fields = ("id", "account", "zipcode", "birthDate", "locationStatus", "save_audio_by_default", "settings", "goal")
-        read_only_fields = ("id", "save_audio_by_default")
+        fields = ("id", "account", "zipcode", "birthDate", "locationStatus", "timezone_name", "memory_revision", "save_audio_by_default", "settings", "goal")
+        read_only_fields = ("id", "memory_revision", "save_audio_by_default")
 
 
 # --------------------------------------------------------------------------------
@@ -93,7 +95,7 @@ class AdminProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model            = Profile
-        fields           = ("id", "user", "save_audio_by_default", "language", "modelChoice", "chat_count", "last_chat_at", "password", "password_from_env")
+        fields           = ("id", "user", "save_audio_by_default", "language", "timezone_name", "modelChoice", "chat_count", "last_chat_at", "password", "password_from_env")
         read_only_fields = ("id",)
 
     # Whether the server's .env controls this participant's password
@@ -272,7 +274,7 @@ class ChatSessionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model  = ChatSession
-        fields = ("id", "profile", "source", "date", "is_active", "start_ts", "end_ts", "audio", "duration", "topics",
+        fields = ("id", "profile", "source", "date", "is_active", "start_ts", "end_ts", "timezone_name", "timezone_assumed", "audio", "duration", "topics",
                   "sentiment", "emotion", "notes", "summary", "messages", "biomarkers", "average_scores", "taskType", "taskSubtype",
                   "image", "risk_level", "risk_quotes", "risk_reason")
         read_only_fields = fields # ToDo: "notes" shouldn't be read only...
@@ -280,6 +282,67 @@ class ChatSessionSerializer(serializers.ModelSerializer):
     def get_start_ts      (self, obj): return obj.start_ts
     def get_duration      (self, obj): return obj.duration
     def get_average_scores(self, obj): return obj.average_scores
+
+
+# ================================================================================
+# Participant memories -- inspection only; trusted profiling code will own writes
+# ================================================================================
+class ProfileEvidenceSerializer(serializers.ModelSerializer):
+    session = serializers.IntegerField(source="message.session_id", read_only=True)
+
+    class Meta:
+        model = ProfileEvidence
+        fields = ("id", "entry", "message", "session", "source_job", "quote", "quote_start", "quote_end", "context_message_ids",
+                  "tags", "speaker", "tone", "life_period", "is_active", "observed_at", "timezone_name", "timestamp_source",
+                  "temporal_expression", "temporal_reference_at", "temporal_resolution", "created_at")
+        read_only_fields = fields
+
+
+class ProfileEntrySerializer(serializers.ModelSerializer):
+    # Supplied together by ProfileEntryQuerySet.with_mention_stats(), avoiding per-entry queries.
+    mention_count      = serializers.IntegerField(read_only=True)
+    session_count      = serializers.IntegerField(read_only=True)
+    first_mentioned_at = serializers.DateTimeField(read_only=True)
+    last_mentioned_at  = serializers.DateTimeField(read_only=True)
+
+    class Meta:
+        model = ProfileEntry
+        fields = ("id", "profile", "summary", "tags", "kind", "subject", "certainty", "status", "use_policy", "revision", "superseded_by",
+                  "event_date_start", "event_date_end", "event_start_at", "event_end_at", "event_timezone", "date_precision", "event_status",
+                  "recurrence_text", "is_favorite", "favorite_at", "last_used_at", "mention_count", "session_count", "first_mentioned_at",
+                  "last_mentioned_at", "created_at", "updated_at")
+        read_only_fields = fields
+
+
+class ProfileEntryDetailSerializer(ProfileEntrySerializer):
+    evidence = ProfileEvidenceSerializer(many=True, read_only=True)
+
+    class Meta(ProfileEntrySerializer.Meta):
+        fields = ProfileEntrySerializer.Meta.fields + ("evidence",)
+        read_only_fields = fields
+
+
+class ProfilingJobSerializer(serializers.ModelSerializer):
+    profile = serializers.IntegerField(source="session.profile_id", read_only=True)
+
+    class Meta:
+        model = ProfilingJob
+        # Reviewed transcript payloads stay in the staff-only Django admin, not list responses.
+        fields = ("id", "session", "profile", "transcript_hash", "pipeline_version", "schema_version", "prompt_version", "model_name",
+                  "timezone_name", "timezone_assumed", "base_profile_revision", "status", "stage", "attempt_count", "available_at",
+                  "lease_expires_at", "started_at", "finished_at", "last_error", "created_at", "updated_at")
+        read_only_fields = fields
+
+
+class ProfileEntryFilterSerializer(serializers.Serializer):
+    profile_id = serializers.IntegerField(min_value=1, required=False)
+    tag        = serializers.ChoiceField(choices=PROFILE_TAG_CHOICES, required=False)
+    status     = serializers.ChoiceField(choices=ProfileEntry.STATUS_CHOICES, required=False)
+
+
+class ProfilingJobFilterSerializer(serializers.Serializer):
+    session_id = serializers.IntegerField(min_value=1, required=False)
+    status     = serializers.ChoiceField(choices=ProfilingJob.STATUS_CHOICES, required=False)
 
 # ================================================================================
 # Other Data

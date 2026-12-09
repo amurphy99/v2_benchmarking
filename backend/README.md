@@ -247,16 +247,28 @@ networks:
 
 <details closed> <summary> <b>Database Models Overview</b> </summary>
 
-| Model                  | Purpose                                  | Key fields / constraints                              |
-| ---------------------- | ---------------------------------------- | ----------------------------------------------------- |
-| **User (`auth_user`)** | Login credentials                        | Django default class                                  |
-| **Profile**            | One patient linked 1-to-1 to a caregiver | `Unique(plwd)` & `Unique(caregiver)`                  |
-| **ChatSession**        | One conversation (active or archived)    | `is_active`, `source`, `Unique(user, is_active=True)` |
-| **ChatMessage**        | Single utterance                         | FK(`ChatSession`), `role = user/assistant`            |
-| **ChatBiomarkerScore** | Biomarkers calculated during chats       |  FK(`ChatSession`), `score_type`, `score`, `ts`       |
-| **Goal**               | Track number of user conversations       | `Unique(user)`                                        |
-| **UserSettings**       | View / scheduling toggles                | `Unique(user)`                                        |
-| **Reminder**           | Calendar entry                           | FK(`Profile`), `daysOfWeek` Array                     |
+The backend uses two PostgreSQL databases. The main database contains user
+information and conversations; the vector database holds derived profile search indexes.
+See [DB_SCHEMA.md](chat_app/DB_SCHEMA.md) for fields, examples, and migration notes.
+
+| Area | Models | What they store |
+| --- | --- | --- |
+| Accounts and sharing | `User`, `Account`, `Profile`, `Access` | Logins, participant settings/timezone, and caregiver access to one or more participants |
+| Conversations | `ChatSession`, `ChatMessage`, `ChatWord`, `ReplyNowEvent` | Sessions, transcripts, spoken-word timing, and manual reply requests |
+| Recording and analysis | `SessionAudio`, `ChatBiomarkerScore`, `AlbumImage` | Recording metadata, biomarker measurements, and session topic images |
+| Preferences and goals | `UserSettings`, `Goal`, `Reminder` | Chat/display preferences, conversation goals, and reminders |
+| Activities | `Activity`, `RAGInstructions`, `LLMTurnLog` | Ordered activity instructions and planner/responder logs |
+| Participant memories | `ProfileEntry`, `ProfileEvidence`, `ProfilingJob` | Normalized memories, exact transcript evidence, and durable profiling checkpoints |
+| Profile search (`vector`) | `ProfileEntryEmbedding` | Versioned EmbeddingGemma vectors and the exact text embedded |
+| Legacy search (`vector`) | `RAGInstructionChunkEmbedding` | Existing MiniLM instruction vectors, retained for later removal |
+
+Each participant owns one `Profile`; caregivers reach participants through `Access`
+links. A participant may have many sessions but only one active session at a time.
+Profile entries belong to that same participant across sessions.
+
+The profiling schema and read-only inspection API are defined. Automatic extraction,
+worker execution, timezone snapshots, and embedding requests are the next implementation
+step; adding these tables alone does not start profiling.
 <hr>
 </details>
 

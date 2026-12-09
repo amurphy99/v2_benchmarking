@@ -4,6 +4,7 @@ import json
 from django.http import HttpResponse
 
 from .models import Account, Profile, Reminder, UserSettings, Goal, AlbumImage, ChatSession, SessionAudio, ChatMessage, RAGInstructions, Activity, LLMTurnLog
+from .models import ProfileEntry, ProfileEvidence, ProfilingJob
 
 # TODO: Maybe we should add custom admin view and export logic for other models (such as biomarkers) as well to easily export data after collection. 
 
@@ -15,6 +16,38 @@ admin.site.register(Reminder    )
 admin.site.register(UserSettings)
 admin.site.register(AlbumImage  )
 admin.site.register(Goal        )
+
+
+# Profiling writes will validate evidence and revisions in a dedicated service.
+# Keep inspection read-only so an admin edit cannot silently invalidate the vector index.
+class ProfileRecordAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        return tuple(field.name for field in self.model._meta.fields)
+
+    def has_add_permission(self, request): return False
+    def has_change_permission(self, request, obj=None): return False
+    def has_delete_permission(self, request, obj=None): return False
+
+
+@admin.register(ProfileEntry)
+class ProfileEntryAdmin(ProfileRecordAdmin):
+    list_display  = ("id", "profile", "summary", "kind", "status", "use_policy", "revision")
+    list_filter   = ("kind", "status", "use_policy")
+    search_fields = ("summary", "subject", "profile__account__user__username")
+
+
+@admin.register(ProfileEvidence)
+class ProfileEvidenceAdmin(ProfileRecordAdmin):
+    list_display  = ("id", "entry", "message", "speaker", "tone", "life_period", "is_active")
+    list_filter   = ("speaker", "tone", "life_period", "is_active")
+    search_fields = ("quote", "entry__profile__account__user__username")
+
+
+@admin.register(ProfilingJob)
+class ProfilingJobAdmin(ProfileRecordAdmin):
+    list_display  = ("id", "session", "status", "stage", "attempt_count", "created_at", "finished_at")
+    list_filter   = ("status", "stage")
+    search_fields = ("session__profile__account__user__username", "transcript_hash")
 
 
 # ChatSession and ChatMessage

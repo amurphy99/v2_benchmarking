@@ -27,7 +27,8 @@ from .views import (
     SessionAudioPlaybackView,
     DownloadDataView,                        # Download data endpoint
     RAGInstructionsView,                     # RAG Instructions endpoint
-    RAGInstructionsViewSet                   # RAG Instructions list endpoint
+    RAGInstructionsViewSet,                  # RAG Instructions list endpoint
+    ProfileEntryViewSet, ProfilingJobViewSet, # Profile inspection and staff-only job status
 )
 
 # --------------------------------------------------------------------------------
@@ -39,6 +40,10 @@ router.register(r"chatsessions/(?P<active>\d+)/(?P<demo>\d+)", ChatSessionViewSe
 router.register(r"reminders",        ReminderViewSet, basename="reminder"        )
 router.register(r"accesses",           AccessViewSet, basename="accesses"        )
 router.register(r"rags",      RAGInstructionsViewSet, basename="rag_instructions")
+
+# Generated memories are read-only; profiling code will own their creation and revision.
+router.register(r"profile-entries", ProfileEntryViewSet, basename="profile_entry")
+router.register(r"admin/profiling-jobs", ProfilingJobViewSet, basename="profiling_job")
 
 # Participant settings (scoped to the caller's participants): /api/admin/profiles/ and /api/admin/profiles/<id>/
 router.register(r"admin/profiles",   AdminProfileViewSet,   basename="admin_profile"  )

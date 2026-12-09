@@ -1,0 +1,177 @@
+# Database schema
+
+Updated December 8, 2026. This describes the Django model definitions, including
+the new profiling migrations. A deployed database changes only when migrations run.
+
+The **main database** (`default`, models in `chat_app/models.py`) owns the source
+data. The **vector database** (`vector`, models in `rag_vectorstore/models.py`)
+holds search indexes that can be rebuilt. The database router keeps them separate.
+
+## Existing records
+
+| Models | Relationship and main information |
+| --- | --- |
+| `User`, `Account` | One account per Django login; account role identifies patient, caregiver, or other roles. |
+| `Profile` | One participant profile per account: location, birth date, language, recording preference, timezone, and memory revision. An empty timezone means unknown. |
+| `Access` | Links another account to a participant with view/full permissions. A caregiver can hold several links; each account/participant pair is unique. |
+| `ChatSession` | A participant's conversation: client source, chat type/condition/variant, start/end context, summary, topics, sentiment, emotion, and risk analysis. Only one active session per participant. Timezone fields will hold the session's frozen time context. |
+| `ChatMessage`, `ChatWord` | User/assistant text with creation and optional spoken/playback times; individual recognized words with timing and confidence. |
+| `ReplyNowEvent` | Session, request time, command source/ID, and requesting account for a manual reply. |
+| `SessionAudio` | One recording's storage location, format, duration, size, and checksum per session. Audio bytes live outside the database. |
+| `ChatBiomarkerScore` | A session's biomarker measurement, score type, and optional message/time interval. |
+| `AlbumImage` | Topic image URL and photographer credit; sessions may reference one. These are not participant photo uploads. |
+| `UserSettings`, `Goal`, `Reminder` | One settings row and conversation goal per participant; any number of calendar reminders. |
+| `Activity`, `RAGInstructions` | An activity's ordered state instructions. State names are unique within each activity. |
+| `LLMTurnLog` | Session/user, activity/state progress, latency, and structured planner/responder logs for a saved turn. |
+
+## Participant profile records
+
+```mermaid
+flowchart LR
+    Profile --> ChatSession
+    ChatSession --> ChatMessage
+    ChatSession --> ProfilingJob
+    Profile --> ProfileEntry
+    ProfileEntry --> ProfileEvidence
+    ChatMessage --> ProfileEvidence
+    ProfilingJob --> ProfileEvidence
+    ProfileEntry -. scalar ID and revision .-> ProfileEntryEmbedding["ProfileEntryEmbedding (vector DB)"]
+```
+
+All four new models have an automatic `id`. Main-database relationships use foreign
+keys. The vector table uses scalar IDs because relationships cannot be enforced
+across the two databases.
+
+### ProfileEntry — one useful memory
+
+Table: `chat_app_profileentry`.
+
+| Fields | Meaning |
+| --- | --- |
+| `profile`, `summary`, `tags`, `kind`, `subject` | Owner, self-contained normalized text, topic labels, memory type, and who/what it concerns. Types: fact, preference, story, routine, event, rapport, avoidance. |
+| `certainty`, `status`, `revision`, `superseded_by` | Reported/uncertain assertion; active/disputed/superseded memory; revision and optional replacement entry. Replacements must belong to the same participant. |
+| `use_policy` | Normal use, participant-initiated only, or excluded. An `avoid` tag is a topic label; this field controls conversational use. |
+| `event_date_start`, `event_date_end` | Calendar date or date interval. A single-day event needs only the start date. |
+| `event_start_at`, `event_end_at`, `event_timezone` | Optional exact event times and source timezone. Date-only events do not acquire an invented time. |
+| `date_precision`, `event_status`, `recurrence_text` | How precisely the date is known; unknown/planned/completed/cancelled status; recurring routine wording. |
+| `is_favorite`, `favorite_at`, `last_used_at` | Explicit favorite selection and later conversational use. Mention frequency alone does not establish a favorite. |
+| `created_at`, `updated_at` | Record creation and last update, separate from when a memory was mentioned. |
+
+Example: participant 7 has summary **“Plans to attend a wedding on December 15,
+2026”**, tags `people` and `routine_plans`, kind `event`, start date `2026-12-15`,
+timezone `America/Chicago`, precision `day`, and status `planned`. After that date,
+the status remains planned until new evidence says otherwise.
+
+The twelve allowed tags are `identity`, `robot_rapport`, `places`, `work`, `people`,
+`pets_animals`, `music_media`, `hobbies_active`, `hobbies_creative`, `food_traditions`,
+`routine_plans`, and `avoid`. One entry can have several tags without being duplicated.
+
+### ProfileEvidence — the original supporting passage
+
+Table: `chat_app_profileevidence`. One entry can accumulate evidence across sessions.
+
+| Fields | Meaning |
+| --- | --- |
+| `entry`, `message`, `source_job` | The memory, persisted user message, and profiling run that accepted this evidence. Session and participant follow these relationships. |
+| `quote`, `quote_start`, `quote_end`, `context_message_ids` | Exact original wording, character positions (end exclusive), and optional same-session context such as the preceding question. |
+| `tags`, `speaker`, `tone`, `life_period`, `is_active` | Per-observation classification and whether it still contributes to the profile. Speaker may be participant, care partner, or unknown. |
+| `observed_at`, `timezone_name`, `timestamp_source` | When it was said, its timezone, and whether timing came from speech, message creation, or the original import. |
+| `temporal_expression`, `temporal_reference_at`, `temporal_resolution` | Original date wording, reference time used to interpret it, and resolution explanation or remaining ambiguity. |
+| `created_at` | When the evidence record was saved. |
+
+For the wedding entry, the quote could be **“I have a wedding to attend in a
+week.”**, with positions `0` through `37` (end exclusive), expression `in a week`, and reference
+time on December 8. This remains separate from the normalized December 15 entry.
+
+Tone is positive, neutral, negative, mixed, or unknown. Life period is childhood,
+teens, young adult, midlife, recent, mixed, or unknown. Keeping these on each
+observation preserves changes across conversations.
+
+Mention statistics are calculated rather than incremented counters: distinct active
+participant messages per entry, distinct sessions, and first/last mention times.
+Multiple passages from one message count once. Care-partner/unknown observations
+do not count as participant mentions. Later tag-level counts should use distinct
+active participant message IDs per evidence tag, not the number of generated entries.
+
+### ProfilingJob — durable processing state
+
+Table: `chat_app_profilingjob`.
+
+| Fields | Meaning |
+| --- | --- |
+| `session`, `transcript_hash`, `pipeline_version` | Identifies a run uniquely. Repeating the same transcript/configuration cannot create another job. |
+| `schema_version`, `prompt_version`, `model_name` | Which extraction contract and model produced the result. |
+| `timezone_name`, `timezone_assumed`, `base_profile_revision` | Frozen time context and the participant memory revision used for reconciliation. |
+| `status`, `stage`, `attempt_count`, `available_at` | Queued/running/retry/succeeded/failed/superseded status, processing step, attempts, and next eligible time. |
+| `lease_token`, `lease_expires_at`, `started_at`, `finished_at` | Future worker claim, recovery, and timing information. |
+| `reviewed_result`, `last_error`, `created_at`, `updated_at` | Validated-result checkpoint, failure detail, and record timestamps. |
+
+Example: session 42, transcript hash A, pipeline `profile-v1`, stage `embedding`,
+status `retry`. The future worker can retry embeddings using `reviewed_result`
+instead of extracting the conversation again. The lease and checkpoints are storage
+fields only; worker behavior is not implemented yet.
+
+`Profile.memory_revision` is reserved for future atomic profile commits and stale-work
+checks. Existing profiles/sessions retain an unknown timezone until configured or
+snapshotted; this change does not guess historical timezones.
+
+### ProfileEntryEmbedding — rebuildable semantic search
+
+Table: `rag_vectorstore_profileentryembedding`, in the vector database.
+
+| Fields | Meaning |
+| --- | --- |
+| `profile_id`, `entry_id`, `entry_revision`, `tags` | Canonical entry identity/revision and copied lookup labels. |
+| `index_version`, `embedding_model`, `embedding_dimensions`, `embedding_config` | Versioned model, dimensions, and formatting/normalization configuration. |
+| `input_text`, `input_hash`, `embedding` | Exact embedding input, its SHA-256 hash, and the vector. |
+| `last_indexed_at`, `created_at`, `updated_at` | Indexing and record times. |
+
+Example: entry 81, revision 1, index `embeddinggemma-v1`, model
+`embeddinggemma-300m`, 768 dimensions, and text containing the normalized wedding
+entry. There is one row per entry/index version. Another model/configuration can
+build a separate version from retained text. Different dimensions require a schema
+migration; 768 is the initial expected size and must be checked against IU before use.
+
+The legacy `RAGInstructionChunkEmbedding` table stays at 384 dimensions. Activity
+instruction APIs no longer maintain it; its removal remains a later migration.
+
+## Validation and inspection
+
+Database constraints prevent duplicate jobs/evidence/index rows, invalid or empty
+tag sets, reversed event bounds, invalid revisions, and self-replacements. Model
+validation also checks exact quotes, matching participants/sessions, same-session
+context, timezone names, and cross-participant replacement attempts. Future write
+services must call `full_clean()` before saving; ordinary Django `save()` and bulk
+writes do not perform that validation automatically.
+
+- `GET /api/profile-entries/?profile_id=7&tag=people&status=active`: read entries
+  visible to the owner, linked caregivers, or staff. Filters are optional.
+- `GET /api/profile-entries/81/`: the same ownership check, with nested evidence.
+- `GET /api/admin/profiling-jobs/?session_id=42&status=retry`: staff-only run status;
+  reviewed-result payloads stay out of API responses.
+- Django admin provides read-only inspection of all four models, including checkpoints.
+
+These are inspection endpoints, not the future conversation-context selector:
+they can show inactive evidence and restricted entries for review. There are no API
+write endpoints for generated memories/jobs, and no raw-vector API.
+
+Deleting a participant cascades through their main-database records; deleting a
+source message/job removes its evidence. Vector rows have no cross-database cascade.
+The future worker must reconcile stale/deleted rows, and retrieval must recheck
+ownership, entry revision, usable evidence, and conversation policy in the main DB.
+
+## Migrations and implementation boundary
+
+New migrations: `chat_app/0007_participant_profiles` and
+`rag_vectorstore/0003_participant_profiles`. After review, apply them through the
+project's configured Django environment, once for each database:
+
+```bash
+python manage.py migrate --database=default
+python manage.py migrate --database=vector
+```
+
+Migration files, including the existing main-database history, are no longer ignored
+by Git so a fresh checkout can reproduce the schema. No data backfill or existing-table
+deletion is included. Automatic activity-chat profiling, timezone snapshots,
+reconciliation, vector writes/cleanup, and conversational retrieval come next.

@@ -169,8 +169,8 @@ docker compose -f docker-compose.backend.yaml run --rm \
 ```
 
 This command writes a migration through the source mount; it does not apply it to
-the application database. Migration files need deliberate version control; the
-current root `.gitignore` excludes the chat app's migration directory.
+the application database. Review and commit migration files with their model changes;
+the chat app's migration history is no longer excluded by `.gitignore`.
 
 Run the focused suite in a disposable backend container:
 

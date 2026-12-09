@@ -9,11 +9,15 @@ TODO: Add a field to the ChatMessage model for the "source." This field should
 
 """
 from django.db        import models
-from django.db.models import UniqueConstraint, Q, Avg, Min
+from django.db.models import UniqueConstraint, Q, Avg, Min, Max, Count, F
 from django.conf      import settings
 from django.utils     import timezone
+from django.core.exceptions import ValidationError
+from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.fields import ArrayField
 from rest_framework.exceptions import NotFound
+
+from .profile_schema import PROFILE_TAG_CHOICES, PROFILE_TAGS, SHA256_VALIDATOR, validate_profile_tags, validate_timezone_name
 
 from datetime import date, timedelta
 
@@ -54,6 +58,10 @@ class Profile(models.Model):
 
     # TODO: Will select the chat's STT, LLM, and TTS language; nothing reads it yet
     language = models.CharField(max_length=16, choices=LANGUAGE_CHOICES, default="en-US")
+
+    # Unknown until configured; language and ZIP code do not establish a timezone.
+    timezone_name   = models.CharField(max_length=64, blank=True, default="", validators=[validate_timezone_name])
+    memory_revision = models.PositiveBigIntegerField(default=0) # Future profile commits increment this for concurrency checks
 
     def __str__(self): return f"Profile for {self.account.user.username}"
 
@@ -128,6 +136,10 @@ class ChatSession(models.Model):
     chat_type = models.CharField(max_length=32, blank=True, default="")
     condition = models.CharField(max_length=32, blank=True, default="")
     variant   = models.CharField(max_length=32, blank=True, default="")
+
+    # Frozen by session/profiling code once temporal context is available.
+    timezone_name    = models.CharField(max_length=64, blank=True, default="", validators=[validate_timezone_name])
+    timezone_assumed = models.BooleanField(default=False)
 
     # TODO: Future field for what LLM version was used
     llmVersion = models.CharField(max_length=255, default="phi3_finetuned")
@@ -302,6 +314,196 @@ class ChatWord(models.Model):
         indexes  = [models.Index(fields=["message", "index"])]
 
     def __str__(self): return f"{self.index}: {self.word} ({self.start_ts} - {self.end_ts})"
+
+
+# ================================================================================
+# Participant memories -- canonical records in the main database
+# ================================================================================
+class ProfilingJob(models.Model):
+    """One versioned transcript-processing run; the worker is implemented separately."""
+    STATUS_CHOICES = [(value, value.title()) for value in ("queued", "running", "retry", "succeeded", "failed", "superseded")]
+    STAGE_CHOICES  = [(value, value.title()) for value in ("extraction", "review", "reconciliation", "embedding", "complete")]
+
+    session         = models.ForeignKey(ChatSession, on_delete=models.CASCADE, related_name="profiling_jobs")
+    transcript_hash = models.CharField(max_length=64, validators=[SHA256_VALIDATOR])
+    pipeline_version = models.CharField(max_length=64) # Changes when the extraction/review configuration changes
+    schema_version   = models.CharField(max_length=32)
+    prompt_version   = models.CharField(max_length=64)
+    model_name       = models.CharField(max_length=128)
+
+    # Preserve the time context used for this run, including any study-default assumption.
+    timezone_name         = models.CharField(max_length=64, validators=[validate_timezone_name])
+    timezone_assumed      = models.BooleanField(default=False)
+    base_profile_revision = models.PositiveBigIntegerField(default=0)
+
+    status           = models.CharField(max_length=16, choices=STATUS_CHOICES, default="queued")
+    stage            = models.CharField(max_length=16, choices=STAGE_CHOICES, default="extraction")
+    attempt_count    = models.PositiveIntegerField(default=0)
+    available_at     = models.DateTimeField(default=timezone.now)
+    lease_token      = models.UUIDField(**init_args)
+    lease_expires_at = models.DateTimeField(**init_args)
+    started_at       = models.DateTimeField(**init_args)
+    finished_at      = models.DateTimeField(**init_args)
+    last_error       = models.TextField(blank=True, default="")
+    reviewed_result  = models.JSONField(default=dict, blank=True) # Checkpoint so embedding retries do not repeat LLM extraction
+    created_at       = models.DateTimeField(auto_now_add=True)
+    updated_at       = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes  = [models.Index(fields=["status", "available_at"], name="profiling_ready_idx")]
+        constraints = [
+            UniqueConstraint(fields=["session", "transcript_hash", "pipeline_version"], name="unique_profiling_run"),
+            models.CheckConstraint(check=Q(status__in=["queued", "running", "retry", "succeeded", "failed", "superseded"]), name="profiling_status_valid"),
+            models.CheckConstraint(check=Q(stage__in=["extraction", "review", "reconciliation", "embedding", "complete"]), name="profiling_stage_valid"),
+        ]
+
+    def __str__(self): return f"ProfilingJob(session={self.session_id}, {self.status}/{self.stage})"
+
+
+class ProfileEntryQuerySet(models.QuerySet):
+    # Count participant messages, not quote spans or model-generated facts.
+    def with_mention_stats(self):
+        mentions = Q(evidence__is_active=True, evidence__speaker="participant")
+        return self.annotate(
+            mention_count      = Count("evidence__message", filter=mentions, distinct=True),
+            session_count      = Count("evidence__message__session", filter=mentions, distinct=True),
+            first_mentioned_at = Min("evidence__observed_at", filter=mentions),
+            last_mentioned_at  = Max("evidence__observed_at", filter=mentions),
+        )
+
+
+class ProfileEntry(models.Model):
+    """One useful participant memory, supported by separately retained transcript evidence."""
+    KIND_CHOICES = [(value, value.title()) for value in ("fact", "preference", "story", "routine", "event", "rapport", "avoidance")]
+    STATUS_CHOICES = [(value, value.title()) for value in ("active", "disputed", "superseded")]
+    CERTAINTY_CHOICES = [("reported", "Reported"), ("uncertain", "Uncertain")]
+    USE_POLICY_CHOICES = [("normal", "Normal"), ("participant_initiated_only", "Only when participant raises it"), ("excluded", "Do not use")]
+    DATE_PRECISION_CHOICES = [(value, value.title()) for value in ("unknown", "day", "range", "month", "year", "time", "recurring")]
+    EVENT_STATUS_CHOICES = [(value, value.title()) for value in ("unknown", "planned", "completed", "cancelled")]
+
+    profile    = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="profile_entries")
+    summary    = models.TextField() # Self-contained normalized text; source wording lives in ProfileEvidence
+    tags       = ArrayField(models.CharField(max_length=32, choices=PROFILE_TAG_CHOICES), validators=[validate_profile_tags])
+    kind       = models.CharField(max_length=16, choices=KIND_CHOICES)
+    subject    = models.CharField(max_length=255, blank=True, default="") # E.g. participant, granddaughter, or robot
+    certainty  = models.CharField(max_length=16, choices=CERTAINTY_CHOICES, default="reported")
+    status     = models.CharField(max_length=16, choices=STATUS_CHOICES, default="active")
+    use_policy = models.CharField(max_length=32, choices=USE_POLICY_CHOICES, default="normal")
+    revision   = models.PositiveIntegerField(default=1)
+    superseded_by = models.ForeignKey("self", on_delete=models.SET_NULL, related_name="superseded_entries", **init_args)
+
+    # Calendar dates stay separate from timed events; neither implies confirmed attendance.
+    event_date_start = models.DateField(**init_args)
+    event_date_end   = models.DateField(**init_args)
+    event_start_at   = models.DateTimeField(**init_args)
+    event_end_at     = models.DateTimeField(**init_args)
+    event_timezone  = models.CharField(max_length=64, blank=True, default="", validators=[validate_timezone_name])
+    date_precision  = models.CharField(max_length=16, choices=DATE_PRECISION_CHOICES, default="unknown")
+    event_status    = models.CharField(max_length=16, choices=EVENT_STATUS_CHOICES, default="unknown")
+    recurrence_text = models.TextField(blank=True, default="")
+
+    is_favorite = models.BooleanField(default=False) # Explicit participant selection, never inferred from mention count
+    favorite_at = models.DateTimeField(**init_args)
+    last_used_at = models.DateTimeField(**init_args) # Conversational callback time; distinct from participant mentions
+    created_at   = models.DateTimeField(auto_now_add=True)
+    updated_at   = models.DateTimeField(auto_now=True)
+
+    objects = ProfileEntryQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["-updated_at", "id"]
+        indexes = [
+            models.Index(fields=["profile", "status"], name="profile_entry_owner_idx"),
+            GinIndex(fields=["tags"], name="profile_entry_tags_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(check=Q(tags__len__gte=1) & Q(tags__contained_by=list(PROFILE_TAGS)), name="profile_entry_tags_valid"),
+            models.CheckConstraint(check=Q(revision__gte=1), name="profile_entry_revision_valid"),
+            models.CheckConstraint(check=Q(event_date_end__isnull=True) | Q(event_date_start__isnull=False, event_date_end__gte=F("event_date_start")), name="profile_entry_date_order"),
+            models.CheckConstraint(check=Q(event_end_at__isnull=True) | Q(event_start_at__isnull=False, event_end_at__gte=F("event_start_at")), name="profile_entry_time_order"),
+            models.CheckConstraint(check=~Q(superseded_by=F("id")), name="profile_entry_no_self_replace"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.superseded_by_id and self.superseded_by.profile_id != self.profile_id:
+            raise ValidationError({"superseded_by": "A replacement must belong to the same participant."})
+        if (self.event_start_at or self.event_date_start) and not self.event_timezone:
+            raise ValidationError({"event_timezone": "An event date or time needs its source timezone."})
+        if self.event_date_end and (not self.event_date_start or self.event_date_end < self.event_date_start):
+            raise ValidationError({"event_date_end": "The end date must be on or after the start date."})
+        for name in ("event_start_at", "event_end_at"):
+            value = getattr(self, name)
+            if value is not None and timezone.is_naive(value):
+                raise ValidationError({name: "Use a timezone-aware timestamp."})
+        if self.event_end_at and (not self.event_start_at or self.event_end_at < self.event_start_at):
+            raise ValidationError({"event_end_at": "The end time must be on or after the start time."})
+
+    def __str__(self): return f"ProfileEntry(profile={self.profile_id}, {self.summary[:80]})"
+
+
+class ProfileEvidence(models.Model):
+    """An exact user-message passage; assistant messages may provide context, not facts."""
+    SPEAKER_CHOICES = [("participant", "Participant"), ("care_partner", "Care partner"), ("unknown", "Unknown")]
+    TONE_CHOICES = [(value, value.title()) for value in ("positive", "neutral", "negative", "mixed", "unknown")]
+    LIFE_PERIOD_CHOICES = [(value, value.replace("_", " ").title()) for value in ("childhood", "teens", "young_adult", "midlife", "recent", "mixed", "unknown")]
+    TIMESTAMP_SOURCE_CHOICES = [("spoken", "Spoken time"), ("message_created", "Message creation time"), ("imported", "Original imported time")]
+
+    entry      = models.ForeignKey(ProfileEntry, on_delete=models.CASCADE, related_name="evidence")
+    message    = models.ForeignKey(ChatMessage, on_delete=models.CASCADE, related_name="profile_evidence")
+    source_job = models.ForeignKey(ProfilingJob, on_delete=models.CASCADE, related_name="evidence")
+    quote      = models.TextField()
+    quote_start = models.PositiveIntegerField() # Python character offsets into the original message, end exclusive
+    quote_end   = models.PositiveIntegerField()
+    context_message_ids = ArrayField(models.PositiveBigIntegerField(), default=list, blank=True)
+
+    # Per-observation labels preserve changing tone, life period, and tag classifications.
+    tags        = ArrayField(models.CharField(max_length=32, choices=PROFILE_TAG_CHOICES), validators=[validate_profile_tags])
+    speaker     = models.CharField(max_length=16, choices=SPEAKER_CHOICES, default="unknown")
+    tone        = models.CharField(max_length=16, choices=TONE_CHOICES, default="unknown")
+    life_period = models.CharField(max_length=16, choices=LIFE_PERIOD_CHOICES, default="unknown")
+    is_active   = models.BooleanField(default=True) # Reprocessing retires obsolete observations without deleting their history
+    observed_at = models.DateTimeField()
+    timezone_name    = models.CharField(max_length=64, validators=[validate_timezone_name])
+    timestamp_source = models.CharField(max_length=24, choices=TIMESTAMP_SOURCE_CHOICES, default="message_created")
+    temporal_expression   = models.TextField(blank=True, default="")
+    temporal_reference_at = models.DateTimeField(**init_args)
+    temporal_resolution   = models.TextField(blank=True, default="") # Resolution basis or remaining ambiguity
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["observed_at", "id"]
+        indexes = [GinIndex(fields=["tags"], name="profile_evidence_tags_idx")]
+        constraints = [
+            UniqueConstraint(fields=["entry", "message", "quote_start", "quote_end"], name="unique_profile_evidence_span"),
+            models.CheckConstraint(check=Q(quote_end__gt=F("quote_start")), name="profile_evidence_span_valid"),
+            models.CheckConstraint(check=Q(tags__len__gte=1) & Q(tags__contained_by=list(PROFILE_TAGS)), name="profile_evidence_tags_valid"),
+        ]
+
+    def clean(self):
+        super().clean()
+        if not (self.entry_id and self.message_id and self.source_job_id): return
+        message, entry, job = self.message, self.entry, self.source_job
+        errors = {}
+        if entry.profile_id != message.session.profile_id:
+            errors["message"] = "Evidence must belong to the entry's participant."
+        if job.session_id != message.session_id:
+            errors["source_job"] = "The profiling job must process this message's session."
+        if message.role != "user":
+            errors["message"] = "Participant evidence must reference a user message."
+        if self.quote_start is not None and self.quote_end is not None:
+            if not (0 <= self.quote_start < self.quote_end <= len(message.content)) or message.content[self.quote_start:self.quote_end] != self.quote:
+                errors["quote"] = "The quote must match the exact character span in the message."
+        context_ids = set(self.context_message_ids or [])
+        if context_ids and ChatMessage.objects.filter(session_id=message.session_id, id__in=context_ids).count() != len(context_ids):
+            errors["context_message_ids"] = "Context messages must belong to the same session."
+        for name in ("observed_at", "temporal_reference_at"):
+            value = getattr(self, name)
+            if value is not None and timezone.is_naive(value): errors[name] = "Use a timezone-aware timestamp."
+        if errors: raise ValidationError(errors)
+
+    def __str__(self): return f"ProfileEvidence(entry={self.entry_id}, message={self.message_id})"
 
 # ================================================================================
 # ChatBiomarkerScore -- an array of these is assigned to each ChatSession

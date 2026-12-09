@@ -19,17 +19,17 @@ from rest_framework_simplejwt.state       import token_backend
 from rest_framework.exceptions            import PermissionDenied
 
 from django.contrib.auth import get_user_model
-from django.db.models    import Count, F, Max, Q, QuerySet
+from django.db.models    import Count, F, Max, Q, QuerySet, Prefetch
 from django.shortcuts    import get_object_or_404
 
 # Can I move the serializers.py file into this folder ?
-from ..models      import Account, Profile, Access, Goal, UserSettings, Reminder, ChatSession, RAGInstructions, Activity
+from ..models      import Account, Profile, Access, Goal, UserSettings, Reminder, ChatSession, RAGInstructions, Activity, ProfileEntry, ProfileEvidence, ProfilingJob
 from  .serializers import AccountSerializer, ProfileSerializer, AccessSerializer, GoalSerializer, UserSettingsSerializer, ReminderSerializer, ChatSessionSerializer, DownloadDataSerializer, RAGInstructionsSerializer
 from  .serializers import AdminCaregiverSerializer, AdminCreateAccountSerializer, AdminProfileSerializer
-from  .mixins      import ProfileMixin, accessible_chat_sessions, monitored_profiles
+from  .serializers import ProfileEntrySerializer, ProfileEntryDetailSerializer, ProfilingJobSerializer, ProfileEntryFilterSerializer, ProfilingJobFilterSerializer
+from  .mixins      import ProfileMixin, accessible_chat_sessions, accessible_profiles, monitored_profiles
 from ..helpers.downloadHelpers             import get_download_data
 from ..services.session_audio_storage      import create_recording_playback_url
-from rag_vectorstore.services.vdb_services import index_single_instruction, delete_instruction_embeddings
 
 # ======================================================================= ===================================
 # Single-object endpoints (no list, one-to-one)
@@ -148,34 +148,42 @@ class RAGInstructionsViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         # For now, always use the 'memory_activity'
         activity = Activity.objects.get(name="memory_activity")
-        instance = serializer.save(activity=activity)
+        # Activity lookup reads the main database; the unused legacy vector table is retained until a later migration.
+        serializer.save(activity=activity)
 
-        # Vector DB update
-        try:
-            index_single_instruction(instance)
-        except Exception as e:
-            print(f"[VectorDB] Failed to index new instruction {instance.id}: {e}")
 
-    def perform_update(self, serializer):
-        instance = serializer.save()
+# ================================================================================
+# Profile memories and profiling status (read-only)
+# ================================================================================
+class ProfileEntryViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class   = ProfileEntrySerializer
 
-        # Update the vector store for this instruction
-        try:
-            index_single_instruction(instance)
-        except Exception as e:
-            print(f"[VectorDB] Failed to update embedding for instruction {instance.id}: {e}")
+    def get_serializer_class(self):
+        return ProfileEntryDetailSerializer if self.action == "retrieve" else ProfileEntrySerializer
 
-    def perform_destroy(self, instance):
-        inst_id = instance.id
+    def get_queryset(self):
+        filters = ProfileEntryFilterSerializer(data=self.request.query_params)
+        filters.is_valid(raise_exception=True)
+        queryset = ProfileEntry.objects.filter(profile__in=accessible_profiles(self.request.user)).with_mention_stats()
+        values = filters.validated_data
+        if "profile_id" in values: queryset = queryset.filter(profile_id=values["profile_id"])
+        if "tag"        in values: queryset = queryset.filter(tags__contains=[values["tag"]])
+        if "status"     in values: queryset = queryset.filter(status=values["status"])
+        if self.action == "retrieve":
+            # Evidence stays nested under an authorized entry; no unrestricted message lookup.
+            queryset = queryset.prefetch_related(Prefetch("evidence", queryset=ProfileEvidence.objects.select_related("message")))
+        return queryset
 
-        # Delete chunks from vector DB first
-        try:
-            delete_instruction_embeddings(inst_id)
-        except Exception as e:
-            print(f"[VectorDB] Failed to delete embeddings for {inst_id}: {e}")
 
-        # Delete from default DB
-        instance.delete()
+class ProfilingJobViewSet(viewsets.ReadOnlyModelViewSet):
+    permission_classes = [permissions.IsAuthenticated, permissions.IsAdminUser]
+    serializer_class   = ProfilingJobSerializer
+
+    def get_queryset(self):
+        filters = ProfilingJobFilterSerializer(data=self.request.query_params)
+        filters.is_valid(raise_exception=True)
+        return ProfilingJob.objects.select_related("session").filter(**filters.validated_data)
 
 # ================================================================================ 
 # [Read-Only] ChatSession & Details (messages, biomarkers)

@@ -54,6 +54,11 @@ def monitored_profiles(user: object) -> QuerySet[Profile]:
     if user.is_staff: return Profile.objects.all()
     return Profile.objects.filter(profile_access__account__user=user)
 
+# Profile memories follow the same owner/shared-access rules as private transcripts.
+def accessible_profiles(user: object) -> QuerySet[Profile]:
+    if getattr(user, "is_staff", False): return Profile.objects.all()
+    return Profile.objects.filter(Q(account__user=user) | Q(profile_access__account__user=user)).distinct()
+
 # Return only sessions the authenticated user may inspect or play back
 def accessible_chat_sessions(user: object) -> QuerySet[ChatSession]:
     sessions = ChatSession.objects.all()
