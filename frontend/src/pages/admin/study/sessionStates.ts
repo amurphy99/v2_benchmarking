@@ -2,10 +2,10 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/sessionStates`
 
-The session pages say the same thing in several places: the Sessions table, the
-Now card, and each row of a session's timeline. This holds their words. A
-running session is "waiting for you" while the step it is on waits for its
-release, since that is the one moment the page needs the researcher, and
+The session pages say the same thing in several places: the Study Sessions
+table, the Now card, and each row of a session's timeline. This holds their
+words. A running session is "waiting for you" while the step it is on waits for
+its release, since that is the one moment the page needs the researcher, and
 "running" otherwise. What the participant is doing comes from the step's kind
 and its state (the backend's `services/study/README.md` lists the states).
 

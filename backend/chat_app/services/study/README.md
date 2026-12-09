@@ -19,12 +19,14 @@ What a study is built from, apart from the chats themselves.
   what the participant's page is sent.
 
 Staff and researchers reach all three from the admin **Studies** tab
-(`frontend/src/pages/admin/study/`): the Sessions page, which lists every session and
-starts one, and each session's own page, which follows it live and steers it; the
-Protocols page and its designer; and the Library page, which shows every file as a
-participant sees it in each language. A study account itself opens one page, `/study`
-(`frontend/src/pages/study/`), which shows whatever step its session is on ("The
-participant's page", below).
+(`frontend/src/pages/admin/study/`). Its own tabs are, in order: the Protocols page,
+where it opens, which leads to each protocol's designer; the Study Materials page, which
+shows every file in the library as a participant sees it in each language (the study
+pages, and the refusals they show, call the library "the study materials"); and the
+Study Sessions page, which lists every session and starts one, and leads to each
+session's own page, which follows it live and steers it. A study account itself opens
+one page, `/study` (`frontend/src/pages/study/`), which shows whatever step its session
+is on ("The participant's page", below).
 
 <br>
 
@@ -75,7 +77,10 @@ A protocol is one `StudyProtocol` row (`chat_app/models/study.py`): a `name` (no
 share one), the researcher's own `description`, `show_progress` (whether the participant
 sees "Part 3 of 10"), `locked`, who made it, and its `steps`, a JSON list in the order a
 participant meets them. Protocols are one shared set: every researcher and staff member
-reads, changes, copies, and deletes any of them.
+reads, changes, copies, and deletes any of them. Every database starts with the protocols
+in `management/seed_data/study_protocols.json`: startup creates each one no protocol has
+the name of yet, and never changes one that exists (`management/README.md`, "Seeded Study
+Protocols").
 
 Each step has a `kind`, and every kind has `gate`: when `true`, the participant's screen
 asks them to wait before that step until the researcher releases it.
@@ -109,8 +114,9 @@ A `chat` step holds everything one chat runs with:
 ```
 
 `check_steps` (`protocols.py`) is the one way steps are saved, and it returns each step
-whole. It refuses with one sentence for each problem, naming its step ("Step 3: the
-library has no text page `old_break`.", "Step 1, `gate`: Input should be a valid boolean."):
+whole. It refuses with one sentence for each problem, naming its step ("Step 3: the study
+materials have no text page `old_break`.", "Step 1, `gate`: Input should be a valid
+boolean."):
 
 * a key it doesn't know, or a value of another type (`"true"` for `true`);
 * a chat type, condition, variant, or avatar that doesn't exist, and a questionnaire or
@@ -301,8 +307,8 @@ Everything but the list answers with the session whole, as the request left it. 
 that is refused is a 400 whose body is a list of sentences saying why.
 
 A running session's `current_step` is the step it is on: `{"id", "position", "config",
-"state"}`, enough for the Sessions table to say what the participant is doing and whether
-they are waiting for the researcher. It is `null` once the session is over.
+"state"}`, enough for the Study Sessions table to say what the participant is doing and
+whether they are waiting for the researcher. It is `null` once the session is over.
 
 Each of a chat step's `attempts` is `{"number", "chat_session", "started_at", "ended_at",
 "end_reason", "running", "spoke", "counts"}`, and `chat_session` is the id the admin chat
@@ -395,7 +401,7 @@ Each answers with what the page shows next (`participant_view.py`):
   | File (`frontend/src/`) | Its words |
   |---|---|
   | `pages/study/studyText.ts` | The page's own: please wait, thank you, its buttons, a task's plain name, the lines around a speech task, and the question before ending one |
-  | `components/study/formText.ts` | The questionnaire form's: "optional", and what it says under a question that needs an answer or whose answer was refused. The Library preview uses them too, in the previewed language |
+  | `components/study/formText.ts` | The questionnaire form's: "optional", and what it says under a question that needs an answer or whose answer was refused. The Study Materials preview uses them too, in the previewed language |
   | `pages/chat/chatText.ts` | The chat stage's: its status and buttons, the caption, and each task panel's headings and legend. The study page hands the stage its language; the regular chat page hands it none, so there it stays English |
 
   German and Greek address the participant formally (Sie, εσείς), and a line that names
@@ -422,7 +428,7 @@ NOTE: The page's German and Greek were written alongside the code, not by a nati
 
 | Key | Meaning |
 |---|---|
-| `description` | What it is and where it comes from. Only researchers see it |
+| `description` | What it is for, in a sentence or two. Only researchers see it, on the Study Materials page and the designer's picker |
 | `kind` | `pre_session`, `mid_session`, or `post_session`: when in a session it is meant for. The pickers group by it; several files may share a kind |
 | `version` | A whole number. Raise it by one whenever a question, an option, or a scale changes, in the English file and every translation. Each saved set of answers records it |
 | `title` | The heading participants see |
@@ -519,7 +525,7 @@ A text page is a page of text. The participant's page adds the Continue button u
 | Key | Meaning |
 |---|---|
 | `description` | What it is for. Only researchers see it |
-| `kind` | `instructions` or `break`: what the page is. The study pages never say "text page": they name a page by its kind ("Instructions", "Break"), draw it with that kind's icon, and group the Library and the pickers by it |
+| `kind` | `instructions` or `break`: what the page is. The study pages never say "text page": they name a page by its kind ("Instructions", "Break"), draw it with that kind's icon, and group the Study Materials page and the pickers by it |
 | `title` | The heading participants see |
 | `blocks` | One or more of: `{"type": "text", "text"}` (a paragraph), `{"type": "heading", "text"}` (a smaller heading), `{"type": "list", "items": [...]}` (a list of points) |
 
@@ -541,8 +547,8 @@ languages are the chats' own, `websocket/harnesses/languages.py`).
   file's `kind`. Loading refuses a translation that differs, naming the file. Answers are
   saved by item and option id, so they mean the same in every language.
 * **A missing translation is not an error**, when the backend starts or in the tests: a
-  file can go in before its translations are written. The Library page flags the file.
-  A session can't start for an account whose language a file in its protocol lacks,
+  file can go in before its translations are written. The Study Materials page flags the
+  file. A session can't start for an account whose language a file in its protocol lacks,
   unless it is a pilot, which is shown the English file (Sessions, "Starting one").
 * The German and Greek address the participant formally (Sie, εσείς), like the chats.
 

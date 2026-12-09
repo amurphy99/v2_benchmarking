@@ -1,4 +1,4 @@
-/* The Library preview: one file as a participant sees it, in one language.
+/* Study Materials preview: one file as a participant sees it, in one language.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/components/LibraryPreview`
 

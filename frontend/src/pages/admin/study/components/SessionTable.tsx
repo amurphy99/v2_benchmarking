@@ -1,4 +1,4 @@
-/* The Sessions page's table: every study session as one row.
+/* The Study Sessions page's table: every study session as one row.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/components/SessionTable`
 

@@ -9,8 +9,8 @@ card draws its protocol's session as a strip of icons, and a legend above the
 cards names them. A card opens its protocol's designer, and Duplicate makes an
 unlocked copy and opens that.
 
-Staff and researchers only. Opened from the admin header's Studies tab, at
-`/admin/study/protocols`.
+Staff and researchers only. The admin header's Studies tab opens on this page,
+at `/admin/study/protocols`.
 
 */
 import type { ReactElement } from "react";

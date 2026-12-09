@@ -13,11 +13,11 @@ arrow.
 import type { ReactElement, ReactNode } from "react";
 import      { NavLink                 } from "react-router-dom";
 
-// The main study pages, in tab order
+// The main study pages, in tab order (the admin header's Studies tab opens the first)
 export const STUDY_PAGES: {to: string; label: string}[] = [
-    {to: "/admin/study/sessions",  label: "Sessions" },
-    {to: "/admin/study/protocols", label: "Protocols"},
-    {to: "/admin/study/library",   label: "Library"  },
+    {to: "/admin/study/protocols", label: "Protocols"      },
+    {to: "/admin/study/library",   label: "Study Materials"},
+    {to: "/admin/study/sessions",  label: "Study Sessions" },
 ];
 
 // One tab's look, on a span inside the link
@@ -40,7 +40,8 @@ export function StudyPageHeader({subtitle, actions}: {
         <header className="sticky top-0 z-10 border-b border-admin-border bg-admin-panel/95 backdrop-blur">
             <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 md:px-6">
                 <div className="flex min-w-0 flex-col gap-1">
-                    <nav aria-label="Study pages" className="-ml-3 flex gap-1">
+                    {/* The tabs wrap on a narrow screen rather than run off it */}
+                    <nav aria-label="Study pages" className="-ml-3 flex flex-wrap gap-1">
                         {STUDY_PAGES.map(({to, label}) => (
                             <NavLink end key={to} style={{textDecoration: "none"}} to={to}>
                                 {({isActive}) => <span className={studyTabClass(isActive)}>{label}</span>}

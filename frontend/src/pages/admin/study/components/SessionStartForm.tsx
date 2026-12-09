@@ -2,10 +2,11 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/components/SessionStartForm`
 
-Opens in place at the top of the Sessions page, with the table still showing
-under it. A researcher picks one of their study accounts (one already in a
-session can't be picked), picks a protocol, and types the participant's ID. A
-pilot mark and notes are optional, and all three can be corrected afterwards.
+Opens in place at the top of the Study Sessions page, with the table still
+showing under it. A researcher picks one of their study accounts (one already
+in a session can't be picked), picks a protocol, and types the participant's
+ID. A pilot mark and notes are optional, and all three can be corrected
+afterwards.
 
 Two things are pointed out before anything starts. A participant ID that
 already has a session is named with those sessions, so a typing mistake is
@@ -118,7 +119,7 @@ export function SessionStartForm({accounts, protocols, sessions, now, onStarted,
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Pilot and Notes */}
                 {/* -------------------------------------------------------------------------------- */}
-                <StepSetting hint="A trial run, not study data. The Sessions table marks it." label="Pilot session">
+                <StepSetting hint="A trial run, not study data. The Study Sessions table marks it." label="Pilot session">
                     <AdminSwitch checked={pilot} disabled={start.isPending} label="Pilot session" onChange={setPilot} />
                 </StepSetting>
 

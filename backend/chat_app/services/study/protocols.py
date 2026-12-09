@@ -58,7 +58,7 @@ class QuestionnaireStep(_Step):
     # A protocol can only ask a questionnaire the library has
     @model_validator(mode="after")
     def the_library_has_it(self) -> Self:
-        if self.questionnaire not in QUESTIONNAIRES: raise ValueError(f"the library has no questionnaire `{self.questionnaire}`")
+        if self.questionnaire not in QUESTIONNAIRES: raise ValueError(f"the study materials have no questionnaire `{self.questionnaire}`")
         return self
 
 # A text page from the library (instructions, or a break), by its id
@@ -69,7 +69,7 @@ class TextPageStep(_Step):
     # A protocol can only show a text page the library has
     @model_validator(mode="after")
     def the_library_has_it(self) -> Self:
-        if self.text_page not in TEXT_PAGES: raise ValueError(f"the library has no text page `{self.text_page}`")
+        if self.text_page not in TEXT_PAGES: raise ValueError(f"the study materials have no text page `{self.text_page}`")
         return self
 
 # One chat, with everything it runs with
@@ -112,7 +112,8 @@ _STEPS = TypeAdapter(list[Step])
 def check_steps(steps: object) -> list[dict[str, object]]:
     """
     Raises `StepsRejected` with one sentence for each problem, naming its step ("Step 3:
-    the library has no text page `old_break`."), which the designer page shows as they are.
+    the study materials have no text page `old_break`."), which the designer page shows
+    as they are.
     """
     try:                             checked = _STEPS.validate_python(steps)
     except ValidationError as error: raise StepsRejected([_problem(found) for found in error.errors()]) from error

@@ -2,9 +2,9 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/AdminStudySession`
 
-Opened from the Sessions table at `/admin/study/sessions/<id>`. While the
-session runs, the page asks the backend for it again every few seconds, so each
-step's state follows the participant without a reload.
+Opened from the Study Sessions table at `/admin/study/sessions/<id>`. While
+the session runs, the page asks the backend for it again every few seconds, so
+each step's state follows the participant without a reload.
 
 The header and the Now card stay at the top while the page scrolls: the card
 says what the participant is doing and holds the buttons for that moment

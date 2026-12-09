@@ -1,4 +1,4 @@
-/* Sessions: every study session in one table, and the form that starts one.
+/* Study Sessions: every session in one table, and the form that starts one.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/AdminStudySessions`
 
@@ -11,8 +11,8 @@ opens its session's page.
 Start session opens the form in place, above the table, with the table still
 showing under it. A session that starts opens its own page straight away.
 
-Staff and researchers only. Opened from the admin header's Studies tab, at
-`/admin/study/sessions`.
+Staff and researchers only. Opened from the Study Sessions tab of the study
+pages, at `/admin/study/sessions`.
 
 */
 import type { ReactElement } from "react";

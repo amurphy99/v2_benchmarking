@@ -1,4 +1,4 @@
-/* Library: every questionnaire and text page a protocol can use, previewed.
+/* Study Materials: every questionnaire and text page a protocol can use.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/AdminStudyLibrary`
 
@@ -8,8 +8,8 @@ loaded when the backend starts. This page lists them, and previews the picked
 one the way a participant sees it, in each language it has. A change to a file
 shows here once the backend has restarted with it.
 
-Staff and researchers only. Opened from the Library tab of the study pages, at
-`/admin/study/library`.
+Staff and researchers only. Opened from the Study Materials tab of the study
+pages, at `/admin/study/library`.
 
 */
 import type { ReactElement } from "react";
@@ -54,9 +54,9 @@ export function AdminStudyLibrary(): ReactElement {
 
             <div className="mx-auto max-w-[1400px] px-4 md:px-6 pt-6">
                 {isLoading ? (
-                    <p className="text-sm text-admin-subtext">Loading the library...</p>
+                    <p className="text-sm text-admin-subtext">Loading the study materials...</p>
                 ) : (file === null) ? (
-                    <p className="text-sm text-admin-subtext">The library has no files yet.</p>
+                    <p className="text-sm text-admin-subtext">There are no study materials yet.</p>
                 ) : (
                     <div className="grid items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
                         <LibraryList library={library} onPick={setPick} picked={{kind: file.kind, id: file.id}} />

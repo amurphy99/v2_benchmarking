@@ -59,9 +59,9 @@ export function SessionAnswers({response, library, now}: {
             <p className="m-0! text-xs text-admin-subtext">
                 Version {response.version} of <span className="font-mono">{response.questionnaire}</span> · shown in {languageLabel(response.language)} · handed in {dayTime(response.submitted_at, now)}
             </p>
-            {(file === undefined) ? <p className="m-0! text-sm text-amber-800">The library no longer has this questionnaire, so the answers are listed by their ids.</p> : null}
+            {(file === undefined) ? <p className="m-0! text-sm text-amber-800">This questionnaire is no longer in the study materials, so the answers are listed by their ids.</p> : null}
             {((file !== undefined) && (file.version !== response.version)) ? (
-                <p className="m-0! text-sm text-amber-800">The library now has version {file.version} of this questionnaire, so the questions below may differ from the ones that were answered.</p>
+                <p className="m-0! text-sm text-amber-800">This questionnaire is now at version {file.version} in the study materials, so the questions below may differ from the ones that were answered.</p>
             ) : null}
 
             {/* Each section's questions, in the file's order */}

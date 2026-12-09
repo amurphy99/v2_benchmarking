@@ -13,8 +13,8 @@ its own under them.
 
 "Wide" is measured against the form, not the window (the form is a CSS
 container), so the grid follows the space it is given: the whole page for a
-participant, or the preview pane on the researchers' Library page. Each
-statement has one set of inputs, and only their layout changes.
+participant, or the preview pane on the researchers' Study Materials page.
+Each statement has one set of inputs, and only their layout changes.
 
 Bootstrap's `label` rule outranks Tailwind's `flex`, so it carries the `!`
 modifier here, as the spacing classes Bootstrap also defines do.

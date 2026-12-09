@@ -5,8 +5,9 @@
 The form draws a questionnaire in the participant pages' colors and large type.
 The page that shows it owns the answers (by item id; an unanswered item has no
 entry) and any errors, and adds its own button under the form. The researchers'
-Library page shows the same form as its preview. The few words the form adds of
-its own come from the page too, in the questionnaire's language (`formText`).
+Study Materials page shows the same form as its preview. The few words the form
+adds of its own come from the page too, in the questionnaire's language
+(`formText`).
 
 Within a section, ratings next to each other that share the section's scale are
 drawn as one grid (`RatingGrid`), and every other item gets a card of its own

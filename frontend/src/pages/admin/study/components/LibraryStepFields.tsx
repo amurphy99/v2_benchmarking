@@ -5,8 +5,8 @@
 One dropdown picks which file from the library the step shows: a questionnaire
 (grouped by when in a session each is meant for) or a text page (grouped into
 instructions and breaks). Under it sits the file's own note for researchers,
-and a link that opens the Library page in a new tab to preview it (so the
-designer keeps its unsaved changes). A step whose file is no longer in the
+and a link that opens the Study Materials page in a new tab to preview it (so
+the designer keeps its unsaved changes). A step whose file is no longer in the
 library says so, and the protocol can't be saved until another one is picked.
 
 */
@@ -65,7 +65,7 @@ export function LibraryStepFields({step, library, disabled, onChange}: {
             >
                 <select className={STEP_FIELD_CLASS} disabled={disabled} onChange={pick} value={pickedId}>
                     {/* A file the library no longer has stays listed, so the step shows what it names */}
-                    {(picked.length === 0) ? <option disabled value={pickedId}>Not in the library: {pickedId}</option> : null}
+                    {(picked.length === 0) ? <option disabled value={pickedId}>Not in the study materials: {pickedId}</option> : null}
 
                     {/* The files, under a heading for each kind */}
                     {(step.kind === "questionnaire") ? QUESTIONNAIRE_KINDS.map((kind: QuestionnaireKind) => (
@@ -84,7 +84,7 @@ export function LibraryStepFields({step, library, disabled, onChange}: {
             {picked.map((choice: LibraryChoice) => (
                 <p className="m-0! text-xs text-admin-subtext" key={choice.id}>
                     {choice.description}{" "}
-                    <a className="font-medium text-admin-accent2! underline" href="/admin/study/library" rel="noreferrer" target="_blank">Preview it in the Library</a>
+                    <a className="font-medium text-admin-accent2! underline" href="/admin/study/library" rel="noreferrer" target="_blank">Preview it in Study Materials</a>
                 </p>
             ))}
         </div>

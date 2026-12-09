@@ -619,7 +619,7 @@ export type StudyStep = {
 // The step a running session is on, as every session carries it
 export type StudyCurrentStep = Pick<StudyStep, "id" | "position" | "config" | "state">;
 
-// One session as the Sessions page lists it
+// One session as the Study Sessions page lists it
 export interface StudySessionSummary {
     id               : number;
     profile          : number;                    // The study account it runs on (a profile id)

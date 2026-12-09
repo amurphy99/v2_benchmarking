@@ -1,4 +1,4 @@
-/* The Library page's list: every questionnaire and text page, grouped by kind.
+/* The Study Materials page's list: every questionnaire and text page, by kind.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/components/LibraryList`
 
@@ -68,7 +68,7 @@ export function LibraryList({library, picked, onPick}: {
     const entries = (found: ReactElement[]): ReactNode => (found.length === 0) ? <p className="m-0! text-sm text-admin-subtext">{LIBRARY_EMPTY_GROUP}</p> : found;
 
     return (
-        <nav aria-label="Library files" className="flex flex-col gap-5">
+        <nav aria-label="Study materials" className="flex flex-col gap-5">
             {/* Questionnaires, by when in a session each is meant for */}
             {QUESTIONNAIRE_KINDS.map((kind: QuestionnaireKind) => (
                 <ListGroup key={kind} title={`${QUESTIONNAIRE_KIND_LABELS[kind]} questionnaires`}>

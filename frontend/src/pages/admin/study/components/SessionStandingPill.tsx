@@ -2,8 +2,8 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/components/SessionStandingPill`
 
-The Sessions table and a session's own page mark a session the same way. A
-session waiting for the researcher gets the one filled, saturated pill, with
+The Study Sessions table and a session's own page mark a session the same way.
+A session waiting for the researcher gets the one filled, saturated pill, with
 the pause mark the study pages use wherever a session waits. A running one is
 the live green the chat lists use. One that is over is quiet: it needs nobody.
 

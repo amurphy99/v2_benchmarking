@@ -5,7 +5,7 @@
 A questionnaire file carries its questions in the participant's language. These
 are the few words the form adds around them, with one table per content
 language. The form takes them as a prop: the participant's page hands it its
-session's, and the Library preview the previewed language's.
+session's, and the Study Materials preview the previewed language's.
 
 German and Greek address the participant formally (Sie, εσείς), like the rest
 of what a participant reads.
