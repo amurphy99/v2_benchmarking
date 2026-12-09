@@ -1,7 +1,10 @@
-/* Helpers for the Chat List page.
+/* Time helpers for the admin lists: "X ago" text, and sessions grouped by day.
 --------------------------------------------------------------------------------
+`@frontend/src/pages/admin/components/chat_lists/timeGrouping`
+
 - formatTimeAgo : single-unit "X ago" string for the per-card pill
 - groupByRecency: groups sessions by day for the past week, then by week
+
 */
 import { ChatSessionSummary } from "@/api";
 
@@ -23,7 +26,7 @@ export function formatTimeAgo(d: Date | null | undefined): string {
     if (min <  60)  return `${min}m ago`;
     if (hr  <  24)  return `${hr}h ago`;
     if (day <   7)  return `${day}d ago`;
-    if (wk  <   4)  return `${wk}w ago`;
+    if (day <  30)  return `${wk}w ago`;
     return `${mo}mo ago`;
 }
 

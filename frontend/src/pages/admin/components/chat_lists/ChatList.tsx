@@ -2,8 +2,8 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/components/chat_lists/ChatList`
 
-Separated into two lists: one for all currently active chats and one for all 
-completed chats. 
+Lists the Chat History page's completed chats as cards. (Its live chats are rows:
+`LiveChatList`.)
 
 For the inactive ChatSessionCard list, chats are split into groups based on the
 day/week of the chat. More recent days get separate groups while older chats are
@@ -31,7 +31,6 @@ export const ChatList = memo(function ChatList({
     subtitle = "",
     sessions,
     navigate_to,
-    variant = "completed",
     grouped = false,
     pageSize,
 }: {
@@ -39,7 +38,6 @@ export const ChatList = memo(function ChatList({
     subtitle  ? : string | null;
     sessions    : ChatSessionSummary[];
     navigate_to : string;
-    variant   ? : "active" | "completed";
     grouped   ? : boolean;
     pageSize  ? : number;  // Sessions shown per "Load more" step (omit to show every session)
 }) {
@@ -50,8 +48,8 @@ export const ChatList = memo(function ChatList({
     const visible   = useMemo((): ChatSessionSummary[] => sessions.slice(0, shownCount), [sessions, shownCount]);
     const remaining = sessions.length - visible.length;
 
-    // Cards arranged either as a single grid (active) or grouped by recency
-    // (completed). `auto-rows-fr` keeps every card in the same row at equal
+    // Cards arranged either as a single grid or grouped by recency
+    // (`grouped`). `auto-rows-fr` keeps every card in the same row at equal
     // height so the headers line up regardless of body content length.
     const groups = useMemo(() => grouped ? groupByRecency(visible) : null, [grouped, visible]);
 
@@ -66,7 +64,7 @@ export const ChatList = memo(function ChatList({
             <SectionHeader
                 title    = {title}
                 subtitle = {subtitle}
-                badge    = {<Pill variant={variant === "active" ? "live" : "info"} dot={variant === "active"} value={sessions.length ?? 0} />}
+                badge    = {<Pill variant="info" value={sessions.length ?? 0} />}
                 className = "mb-3"
             />
 
@@ -76,9 +74,7 @@ export const ChatList = memo(function ChatList({
             <div className="rounded-xl border border-admin-border bg-admin-panel p-4 shadow-sm">
                 {sessions.length === 0 ? (
                     <div className="text-base text-admin-subtext py-6 text-center">
-                        {variant === "active"
-                            ? "No live sessions right now."
-                            : "No completed sessions to display."}
+                        No completed sessions to display.
                     </div>
                 ) : groups ? (
                     <div className="flex flex-col">

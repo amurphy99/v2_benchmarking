@@ -6,14 +6,14 @@ Shown as "Chat History" in the admin navigation. Staff see every participant's c
 sees only the chats of the participants linked to them (the backend scopes both
 lists).
 
-This shows a list of the offline/completed chats as well as a list of the
-active chats. These lists are all "cards" that provide a quick 
-summary/description of the chat session and when clicked on, take you to a more 
-detailed page (different for active/inactive chats) to inspect more information 
-for that chat. Clicking on a ChatSessionCard from the live chat list takes you 
-to the "Live Chat" (AdminChat.tsx) page, and clicking on a ChatSessionCard from
-the inactive  chat list takes you to the "Inactive Chat" (AdminChatInactive.tsx)
-page.
+This shows the live chats and then the offline/completed chats. A live chat is
+one row (`components/chat_lists/LiveChatList`), and with none there is a single
+line saying so. The live chats are asked for again every few seconds, so a chat
+that starts or ends shows up without a refresh. The completed chats are "cards"
+that provide a quick summary/description of the chat session. Clicking either
+takes you to a more detailed page to inspect more information for that chat: a
+live chat's row to the "Live Chat" (AdminChat.tsx) page, and a ChatSessionCard
+from the inactive chat list to the "Inactive Chat" (AdminChatInactive.tsx) page.
 
 Staff reach the Activity Instructions, Map Task Maps, and Accounts pages from the
 admin header (`components/Header.tsx`), and a researcher their participants'
@@ -34,6 +34,7 @@ import      { usesAdminHeader                                } from "@/routes/Pr
 import      { NON_DEMO_ONLY                                  } from "@/utils/misc/constants";
 import      { ChatList                                       } from "./components/chat_lists/ChatList";
 import        ChatRunFilterBar                                 from "./components/chat_lists/ChatRunFilterBar";
+import      { LiveChatList                                   } from "./components/chat_lists/LiveChatList";
 import type { ChatRunFilter                                  } from "./components/chat_lists/chatRunFilter";
 import      { CHAT_RUN_ANY, matchesChatRun                   } from "./components/chat_lists/chatRunFilter";
 import      { AdminCard                                      } from "./components/ui/AdminCard";
@@ -51,8 +52,8 @@ export function Admin() {
     const navigate    = useNavigate();
     const adminHeader = usesAdminHeader(useAuth().account);
 
-    // Query the DB for a list of ChatSessions
-    const { data:   active, isLoading: loading_1, isFetching: fetchingActive, refetch: refetchActive   } =   useActiveChatSessions(NON_DEMO_ONLY);
+    // Query the DB for a list of ChatSessions (the live chats are asked for again every few seconds)
+    const { data:   active, isLoading: loading_1,                               refetch: refetchActive   } =   useActiveChatSessions(NON_DEMO_ONLY);
     const { data: inactive, isLoading: loading_2, isFetching: fetchingInactive, refetch: refetchInactive } = useInactiveChatSessions(NON_DEMO_ONLY);
 
     // Refresh both lists together so completed sessions move between them
@@ -74,16 +75,11 @@ export function Admin() {
                 )}
 
                 {/* Chat type, condition, and variant filters for both lists */}
-                <ChatRunFilterBar sessions={allSessions} filter={runFilter} onChange={setRunFilter} onRefresh={refreshBoth} refreshing={fetchingActive || fetchingInactive} />
+                {/* (the button turns only while the completed chats load, not on each check for live chats) */}
+                <ChatRunFilterBar sessions={allSessions} filter={runFilter} onChange={setRunFilter} onRefresh={refreshBoth} refreshing={fetchingInactive} />
 
-                {/* Active Sessions */}
-                <ChatList
-                    title       = "Currently Active Chat Sessions"
-                    subtitle    = "Live sessions you can open in the listener view."
-                    sessions    = {filteredActive}
-                    navigate_to = {"/admin/chat/"}
-                    variant     = "active"
-                />
+                {/* Live chats (one slim line while there are none) */}
+                <LiveChatList sessions={filteredActive} hiddenCount={active.length - filteredActive.length} />
 
                 {/* Participant settings (caregivers; staff and researchers reach theirs from the admin header) */}
                 {!adminHeader ? (
@@ -111,7 +107,6 @@ export function Admin() {
                     subtitle    = "Review task details, transcripts, and available analysis."
                     sessions    = {filteredInactive}
                     navigate_to = {"/admin/chat/inactive/"}
-                    variant     = "completed"
                     grouped     = {true}
                     pageSize    = {COMPLETED_CHATS_PAGE_SIZE}
                 />
