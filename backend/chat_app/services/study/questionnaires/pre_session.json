@@ -1,5 +1,5 @@
 {
-    "description" : "Pre-session questionnaire (draft of 2026-12-02, deliberately long until the IRB version is settled): about the participant, their languages, and their experience with AI. Its instructions say any question may be skipped, so no item needs an answer. `aias_*` is the AI Attitude Scale (AIAS-4; Grassini, 2023, https://doi.org/10.3389/fpsyg.2023.1191628), worded and anchored as in the paper and scored as the mean of its four items. The voice-assistant options of `voice_ai_experience` follow Liu et al. (CHI 2025, https://doi.org/10.1145/3706598.3714228). `comfort_speaking` is asked again, word for word, at the end of the post-session questionnaire. `ai_language_share` is asked when `ai_languages` includes Other, the nearest the form comes to \"more than one language\". Every other item is our own. English only so far.",
+    "description" : "The study's pre-session questionnaire: about the participant, their languages, and their experience with and attitudes toward AI. Every question can be skipped. A draft, in English only so far.",
     "kind"        : "pre_session",
     "version"     : 1,
     "title"       : "Pre-Session Questionnaire",

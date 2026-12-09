@@ -213,7 +213,7 @@ class Section(_FilePart):
 
 # One whole questionnaire file
 class Questionnaire(_FilePart):
-    description : StudyText                                              # What it is and where it comes from, for researchers
+    description : StudyText                                              # What it is for, in a sentence or two, for researchers
     kind        : Literal["pre_session", "mid_session", "post_session"]  # When in a session it is meant for (the pickers group by it)
     version     : int = Field(ge=1)                                      # Raised by one whenever its questions or options change
     title       : StudyText                                              # The heading participants see

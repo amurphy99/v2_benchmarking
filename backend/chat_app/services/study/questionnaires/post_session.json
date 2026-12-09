@@ -1,5 +1,5 @@
 {
-    "description" : "Post-session questionnaire (draft of 2026-12-02, deliberately long until the IRB version is settled): about the session as a whole, after both rounds. All of its items are our own. `compare_*` ask which round a question describes better. The two configurations are counterbalanced, so before analysis recode them from round to configuration (flip the scale for participants who had the cues on in Round 2). `feature_*` are rated from very distracting (1) to very helpful (5); \"Didn't notice\" is no point on that scale and is saved as the id `didnt_notice`, never as a number. `comfort_speaking` repeats the pre-session question of the same id, to see whether the session changed it. English only so far.",
+    "description" : "The study's post-session questionnaire, asked once both rounds are done: comparing the two rounds, the avatar's features, and the session as a whole. A draft, in English only so far.",
     "kind"        : "post_session",
     "version"     : 1,
     "title"       : "Post-Session Questionnaire",
