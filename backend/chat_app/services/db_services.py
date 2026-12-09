@@ -34,6 +34,7 @@ from  .chat_info.imageHelpers   import get_image_for_topics
 # Utilities for conducting the post-chat analysis via LLMs
 from .llm.chat_utilities              import normalize_text
 from .llm.non_chat.post_chat_analysis import post_chat_analysis
+from .profiling import enqueue_session_profiling, profile_timezone
 
 
 # ================================================================================
@@ -55,6 +56,7 @@ class ChatService:
     ) -> ChatSession:
         """ Returns the single active ChatSession for the user or creates one if needed. """
         profile = get_profile(user)
+        timezone_name, timezone_assumed = profile_timezone(profile)
         session, created = ChatSession.objects.select_for_update().get_or_create(
             profile   = profile,
             source    = source,
@@ -62,6 +64,7 @@ class ChatService:
             condition = condition,
             variant   = variant,
             is_active = True,
+            defaults  = {"timezone_name": timezone_name, "timezone_assumed": timezone_assumed},
         )
         return session
 
@@ -140,6 +143,8 @@ class ChatService:
 
         # If valid, save the fields we changed & return the messages
         session.save(update_fields=["is_active", "end_ts"])
+        # Queue before slower summary/risk analysis, so either workflow can fail independently.
+        enqueue_session_profiling(session)
         return user, session, True, messages
     
     # --------------------------------------------------------------------------------
@@ -253,6 +258,7 @@ class ChatService:
             session.is_active = False
             session.end_ts    = session.end_ts or end_ts
             session.save(update_fields=["is_active", "end_ts"])
+            enqueue_session_profiling(session)
             closed.append({"id": session.id, "source": session.source})
 
         return closed
@@ -267,6 +273,8 @@ class ChatService:
         session.is_active = False
         session.end_ts    = session.end_ts or timezone.now()
         session.save(update_fields=["is_active", "end_ts"])
+        # The primary consumer has flushed staged utterances before calling this helper.
+        enqueue_session_profiling(session)
         return True
         
     # ================================================================================

@@ -15,6 +15,7 @@ from django.utils                import timezone
 
 # From this project
 from chat_app.models           import ChatSession
+from chat_app.services.profiling import enqueue_session_profiling
 from ...services.logging_utils import RESET, SEED_DATA, SD_H, SD_R
 
 
@@ -27,7 +28,13 @@ class Command(BaseCommand):
     # Close every row whose WebSocket disappeared with the earlier process
     @transaction.atomic
     def handle(self, *args: object, **options: object) -> None:
-        closed = ChatSession.objects.filter(is_active=True).update(is_active=False, end_ts=timezone.now())
+        closed = 0
+        for session in ChatSession.objects.select_for_update().filter(is_active=True):
+            session.is_active = False
+            session.end_ts = session.end_ts or timezone.now()
+            session.save(update_fields=["is_active", "end_ts"])
+            enqueue_session_profiling(session)
+            closed += 1
         if closed:
             self.stdout.write(self.style.WARNING(
                 f"{SEED_DATA} Closed {SD_H}{closed}{SD_R} session(s) left active before startup.{RESET}"

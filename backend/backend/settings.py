@@ -214,6 +214,19 @@ TIME_ZONE       = 'UTC'
 USE_I18N        = True
 USE_TZ          = True
 
+# Offline activity-chat profiling. Keep database timestamps in UTC; freeze this local
+# timezone on sessions/jobs so relative dates follow Indiana's EST/EDT calendar.
+PROFILING_ENABLED          = config("PROFILING_ENABLED", default=True, cast=bool)
+PROFILING_DEFAULT_TIMEZONE = config("PROFILING_DEFAULT_TIMEZONE", default="America/Indiana/Indianapolis")
+PROFILING_MODEL            = config("PROFILING_MODEL", default=config("LLM_NAME", default="gemma-4-31B-it"))
+PROFILING_REASONING_EFFORT = config("PROFILING_REASONING_EFFORT", default="high")
+PROFILING_TIMEOUT_SEC      = config("PROFILING_TIMEOUT_SEC", default=180, cast=int)
+PROFILING_MAX_TOKENS       = config("PROFILING_MAX_TOKENS", default=8192, cast=int)
+PROFILING_CHUNK_CHARS      = config("PROFILING_CHUNK_CHARS", default=16000, cast=int)
+PROFILING_LEASE_SEC        = config("PROFILING_LEASE_SEC", default=900, cast=int)
+PROFILING_MAX_ATTEMPTS     = config("PROFILING_MAX_ATTEMPTS", default=4, cast=int)
+PROFILING_RETRY_SEC        = config("PROFILING_RETRY_SEC", default=30, cast=int)
+
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.1/howto/static-files/
 STATIC_URL       = '/static/'

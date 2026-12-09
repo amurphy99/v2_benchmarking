@@ -266,9 +266,13 @@ Each participant owns one `Profile`; caregivers reach participants through `Acce
 links. A participant may have many sessions but only one active session at a time.
 Profile entries belong to that same participant across sessions.
 
-The profiling schema and read-only inspection API are defined. Automatic extraction,
-worker execution, timezone snapshots, and embedding requests are the next implementation
-step; adding these tables alone does not start profiling.
+Completed activity chats automatically queue profiling. A separate worker extracts
+and reviews grounded entries, stores raw evidence, and requests IU EmbeddingGemma
+vectors. Other chat types and demo/imported fixtures are excluded. The default local
+timezone is `America/Indiana/Indianapolis`; database timestamps remain UTC. See the
+[activity README](chat_app/websocket/harnesses/activity/README.md#post-session-participant-profiles)
+for worker startup, testing, retries, and inspection. Queueing requires a running
+worker to produce entries; profile context is not yet added to live replies.
 <hr>
 </details>
 

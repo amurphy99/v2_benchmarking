@@ -1,6 +1,6 @@
 # Database schema
 
-Updated December 8, 2026. This describes the Django model definitions, including
+Updated December 9, 2026. This describes the Django model definitions, including
 the new profiling migrations. A deployed database changes only when migrations run.
 
 The **main database** (`default`, models in `chat_app/models.py`) owns the source
@@ -72,7 +72,7 @@ Table: `chat_app_profileevidence`. One entry can accumulate evidence across sess
 
 | Fields | Meaning |
 | --- | --- |
-| `entry`, `message`, `source_job` | The memory, persisted user message, and profiling run that accepted this evidence. Session and participant follow these relationships. |
+| `entry`, `message`, `source_job` | The memory, persisted user message, and latest profiling run that validated this evidence. Session and participant follow these relationships. |
 | `quote`, `quote_start`, `quote_end`, `context_message_ids` | Exact original wording, character positions (end exclusive), and optional same-session context such as the preceding question. |
 | `tags`, `speaker`, `tone`, `life_period`, `is_active` | Per-observation classification and whether it still contributes to the profile. Speaker may be participant, care partner, or unknown. |
 | `observed_at`, `timezone_name`, `timestamp_source` | When it was said, its timezone, and whether timing came from speech, message creation, or the original import. |
@@ -103,17 +103,20 @@ Table: `chat_app_profilingjob`.
 | `schema_version`, `prompt_version`, `model_name` | Which extraction contract and model produced the result. |
 | `timezone_name`, `timezone_assumed`, `base_profile_revision` | Frozen time context and the participant memory revision used for reconciliation. |
 | `status`, `stage`, `attempt_count`, `available_at` | Queued/running/retry/succeeded/failed/superseded status, processing step, attempts, and next eligible time. |
-| `lease_token`, `lease_expires_at`, `started_at`, `finished_at` | Future worker claim, recovery, and timing information. |
+| `lease_token`, `lease_expires_at`, `started_at`, `finished_at` | Worker claim, recovery, and timing information. |
 | `reviewed_result`, `last_error`, `created_at`, `updated_at` | Validated-result checkpoint, failure detail, and record timestamps. |
 
 Example: session 42, transcript hash A, pipeline `profile-v1`, stage `embedding`,
-status `retry`. The future worker can retry embeddings using `reviewed_result`
-instead of extracting the conversation again. The lease and checkpoints are storage
-fields only; worker behavior is not implemented yet.
+status `retry`. The worker retries embeddings using `reviewed_result` instead of
+extracting the conversation again. Checkpoints retain the message-batch plan,
+reviewed extractions, and committed entry IDs. Failed/expired work can resume safely.
 
-`Profile.memory_revision` is reserved for future atomic profile commits and stale-work
-checks. Existing profiles/sessions retain an unknown timezone until configured or
-snapshotted; this change does not guess historical timezones.
+`Profile.memory_revision` advances with atomic profile commits and rejects stale
+reconciliation. Sessions freeze the participant timezone or the configured
+`America/Indiana/Indianapolis` fallback, marking the latter as assumed. Blank old
+session timezones receive that recorded assumption when explicitly queued; profile
+timezone fields remain blank until configured. Relative dates use original message
+times in the frozen timezone, including Indiana's seasonal EST/EDT changes.
 
 ### ProfileEntryEmbedding — rebuildable semantic search
 
@@ -123,14 +126,15 @@ Table: `rag_vectorstore_profileentryembedding`, in the vector database.
 | --- | --- |
 | `profile_id`, `entry_id`, `entry_revision`, `tags` | Canonical entry identity/revision and copied lookup labels. |
 | `index_version`, `embedding_model`, `embedding_dimensions`, `embedding_config` | Versioned model, dimensions, and formatting/normalization configuration. |
-| `input_text`, `input_hash`, `embedding` | Exact embedding input, its SHA-256 hash, and the vector. |
+| `input_text`, `input_hash`, `embedding` | Exact embedding input (including resolved event dates/status), its SHA-256 hash, and the vector. |
 | `last_indexed_at`, `created_at`, `updated_at` | Indexing and record times. |
 
 Example: entry 81, revision 1, index `embeddinggemma-v1`, model
 `embeddinggemma-300m`, 768 dimensions, and text containing the normalized wedding
 entry. There is one row per entry/index version. Another model/configuration can
 build a separate version from retained text. Different dimensions require a schema
-migration; 768 is the initial expected size and must be checked against IU before use.
+migration. The provider checks dimensions and finite values, then normalizes vectors.
+An IU synthetic-input check confirmed the expected 768-dimensional output.
 
 The legacy `RAGInstructionChunkEmbedding` table stays at 384 dimensions. Activity
 instruction APIs no longer maintain it; its removal remains a later migration.
@@ -140,9 +144,9 @@ instruction APIs no longer maintain it; its removal remains a later migration.
 Database constraints prevent duplicate jobs/evidence/index rows, invalid or empty
 tag sets, reversed event bounds, invalid revisions, and self-replacements. Model
 validation also checks exact quotes, matching participants/sessions, same-session
-context, timezone names, and cross-participant replacement attempts. Future write
-services must call `full_clean()` before saving; ordinary Django `save()` and bulk
-writes do not perform that validation automatically.
+context, timezone names, and cross-participant replacement attempts. The profiling
+write service calls `full_clean()` before accepting canonical entries/evidence;
+ordinary Django `save()` and bulk writes do not perform that validation automatically.
 
 - `GET /api/profile-entries/?profile_id=7&tag=people&status=active`: read entries
   visible to the owner, linked caregivers, or staff. Filters are optional.
@@ -157,8 +161,9 @@ write endpoints for generated memories/jobs, and no raw-vector API.
 
 Deleting a participant cascades through their main-database records; deleting a
 source message/job removes its evidence. Vector rows have no cross-database cascade.
-The future worker must reconcile stale/deleted rows, and retrieval must recheck
-ownership, entry revision, usable evidence, and conversation policy in the main DB.
+The worker periodically removes stale/deleted projections, and future conversational
+retrieval must recheck ownership, entry revision, usable evidence, and conversation
+policy in the main DB.
 
 ## Migrations and implementation boundary
 
@@ -171,7 +176,9 @@ python manage.py migrate --database=default
 python manage.py migrate --database=vector
 ```
 
-Migration files, including the existing main-database history, are no longer ignored
-by Git so a fresh checkout can reproduce the schema. No data backfill or existing-table
-deletion is included. Automatic activity-chat profiling, timezone snapshots,
-reconciliation, vector writes/cleanup, and conversational retrieval come next.
+Preserve the existing main-database migration history when reproducing this schema;
+the current `.gitignore` excludes those files. No data backfill or existing-table
+deletion is included. The profiling integration adds no further schema migration.
+Completed live activity sessions now queue extraction/review/reconciliation and
+vector indexing for the separate worker. Agent prompts are in `websocket/agents/profiling.py`;
+execution/recovery is in `services/profiling.py`. Conversational retrieval comes later.
