@@ -12,13 +12,16 @@ from django.test            import TestCase, override_settings
 from datetime            import date
 from unittest            import mock
 
+import json
+
 # From this project
-from chat_app.management.commands.seed_demo             import Command, STUDY_PARTICIPANTS, STUDY_PROTOCOL_ACCOUNTS, STUDY_RESEARCHER
+from chat_app.management.commands.seed_demo             import Command, STUDY_PARTICIPANTS, STUDY_PROTOCOL_ACCOUNTS, STUDY_PROTOCOLS_FIXTURE_PATH, STUDY_RESEARCHER
 from chat_app.management.seed_data.analyzed             import ANALYZED_SOURCE, seed_analyzed_chats
 from chat_app.management.seed_data.sample               import seed_chats, seed_images, seed_reminders
 from chat_app.management.seed_data.transcript           import seed_transcript_chat
 from chat_app.management.seed_data.transcript_data.data import DEMO_IMAGES
-from chat_app.models                                    import Access, Account, AlbumImage, ChatSession, Profile, SessionAudio, UserSettings
+from chat_app.models                                    import Access, Account, AlbumImage, ChatSession, Profile, SessionAudio, StudyProtocol, UserSettings
+from chat_app.services.study.protocols                  import check_steps
 
 
 # ================================================================================
@@ -179,6 +182,48 @@ class StudyAccountSeedTests(TestCase):
     def test_study_accounts_skipped_without_both_passwords(self) -> None:
         Command().setup_study_accounts(date(2026, 1, 1))
         self.assertFalse(get_user_model().objects.filter(username=STUDY_RESEARCHER[0]).exists())
+
+
+# ================================================================================
+# Study Protocols
+# ================================================================================
+@override_settings(STUDY_CAREGIVER_PASSWORD="caregiver-password", STUDY_PARTICIPANT_PASSWORD="participant-password")
+class StudyProtocolSeedTests(TestCase):
+
+    # The protocols in the fixture file, as the seeder reads them
+    def setUp(self) -> None:
+        self.fixtures = json.loads(STUDY_PROTOCOLS_FIXTURE_PATH.read_text(encoding="utf-8"))
+
+    # Create each seeded protocol once, by the researcher, with its steps as the designer saves them
+    def test_seeded_protocols_are_created_once_by_the_researcher(self) -> None:
+        command    = Command()
+        researcher = command.setup_study_accounts(date(2026, 1, 1))
+        command.setup_study_protocols(researcher)
+        command.setup_study_protocols(researcher)
+
+        self.assertEqual(StudyProtocol.objects.count(), len(self.fixtures))
+        for fixture in self.fixtures:
+            protocol = StudyProtocol.objects.get(name=fixture["name"])
+            self.assertEqual(protocol.steps,         check_steps(fixture["steps"]))
+            self.assertEqual(protocol.description,   fixture["description"])
+            self.assertEqual(protocol.show_progress, fixture["show_progress"])
+            self.assertEqual(protocol.created_by,    researcher)
+            self.assertFalse(protocol.locked)
+
+    # Keep a seeded protocol changed on the designer when startup seeding runs again
+    def test_protocol_seeding_keeps_a_changed_protocol(self) -> None:
+        command = Command()
+        command.setup_study_protocols(None)
+
+        name = self.fixtures[0]["name"]
+        StudyProtocol.objects.filter(name=name).update(description="Changed on the designer", steps=[], show_progress=False, locked=True)
+        command.setup_study_protocols(None)
+
+        protocol = StudyProtocol.objects.get(name=name)
+        self.assertEqual(protocol.description, "Changed on the designer")
+        self.assertEqual(protocol.steps, [])
+        self.assertFalse(protocol.show_progress)
+        self.assertTrue (protocol.locked)
 
 
 # ================================================================================

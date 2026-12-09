@@ -1,27 +1,33 @@
 """
-Ensure configured accounts and optional demo fixtures exist.
+Ensure configured accounts, study protocols, and optional demo fixtures exist.
 --------------------------------------------------------------------------------
 `backend.chat_app.management.commands.seed_demo`
 
 This command is safe to run at every backend startup. Account setup never
 deletes linked application data, and each enabled fixture seeder creates only
-data that is currently missing.
+data that is currently missing. The study's seeded protocols are created only
+under a name no protocol has yet, so one changed on the designer is kept.
 
 """
+from datetime import date, timedelta
+from pathlib  import Path
+
+import json
+
 from django.conf                   import settings as django_settings
 from django.contrib.auth           import get_user_model
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.core.management.base   import BaseCommand
 from django.db                     import transaction
 from django.utils                  import timezone
-from datetime                      import date, timedelta
 
 # From this project
-from chat_app.models           import Access, Account, Goal, Profile, UserSettings
-from  ..seed_data.analyzed     import seed_analyzed_chats
-from  ..seed_data.sample       import seed_activities, seed_chats, seed_images, seed_rag_instructions, seed_reminders
-from  ..seed_data.transcript   import seed_transcript_chat
-from ...services.logging_utils import RESET, SEED_DATA, SD_H, SD_R
+from chat_app.management.seed_data.analyzed   import seed_analyzed_chats
+from chat_app.management.seed_data.sample     import seed_activities, seed_chats, seed_images, seed_rag_instructions, seed_reminders
+from chat_app.management.seed_data.transcript import seed_transcript_chat
+from chat_app.models                          import Access, Account, Goal, Profile, StudyProtocol, UserSettings
+from chat_app.services.logging_utils          import RESET, SEED_DATA, SD_H, SD_R
+from chat_app.services.study.protocols        import check_steps
 
 
 # --------------------------------------------------------------------------------
@@ -51,12 +57,15 @@ STUDY_PROTOCOL_ACCOUNTS = (
     ("gr-study-001", "Greek",   "Study 001", "el-GR"),
 )
 
+# Study protocols every database starts with, each created once under its name
+STUDY_PROTOCOLS_FIXTURE_PATH = Path(__file__).resolve().parents[1] / "seed_data" / "study_protocols.json"
+
 
 # ================================================================================
 # Make sure that all "default" accounts and optional demo data exist
 # ================================================================================
 class Command(BaseCommand):
-    help = "Ensure configured accounts and enabled demo fixture datasets exist."
+    help = "Ensure configured accounts, study protocols, and enabled demo fixture datasets exist."
 
     # ================================================================================
     # Command entry point
@@ -71,11 +80,16 @@ class Command(BaseCommand):
         # Album images are shared reference rows, so safely ensure them on every run
         seed_images()
 
-        # Keep operational accounts separate from fixture-only data owners
+        # Operational accounts, kept apart from the fixture-only data owners below
         self.setup_environment_accounts(days_ago=two_days_ago)
-        self.setup_study_accounts      (days_ago=two_days_ago)
-        self.setup_ui_sample_data      (days_ago=thirty_days_ago)
-        self.setup_analyzed_data       (days_ago=seven_days_ago)
+
+        # The study's logins, then its protocols (made by the researcher login, when it is configured)
+        researcher = self.setup_study_accounts(days_ago=two_days_ago)
+        self.setup_study_protocols(maker=researcher)
+
+        # Fixture-only data owners
+        self.setup_ui_sample_data(days_ago=thirty_days_ago)
+        self.setup_analyzed_data (days_ago=seven_days_ago)
 
         # TODO: Temporary -- an earlier version of this command promoted this hardcoded account.
         #       Remove once every deployed database has started once with this demotion
@@ -212,15 +226,16 @@ class Command(BaseCommand):
         return user
 
     # ================================================================================
-    # Study Accounts
+    # Study Accounts and Protocols
     # ================================================================================
-    def setup_study_accounts(self, days_ago: date) -> None:
+    def setup_study_accounts(self, days_ago: date) -> AbstractBaseUser | None:
         """
         Create the study's researcher and participant logins when missing, and link every
         participant to the researcher. Usernames are fixed above; both passwords come from
         the environment, and the group is skipped while either is blank. The environment
         passwords are set only when an account is created, so a password staff change on
-        the Accounts page survives restarts.
+        the Accounts page survives restarts. Returns the researcher login (None when the
+        group is skipped).
 
         `STUDY_PARTICIPANTS` start on the model defaults (Smiley avatar, recording off,
         English, and not a study account), for trying single chats. `STUDY_PROTOCOL_ACCOUNTS`
@@ -232,7 +247,7 @@ class Command(BaseCommand):
         """
         researcher_password  = django_settings.STUDY_CAREGIVER_PASSWORD
         participant_password = django_settings.STUDY_PARTICIPANT_PASSWORD
-        if (not researcher_password) or (not participant_password): return
+        if (not researcher_password) or (not participant_password): return None
 
         # The researcher login (never staff, so it sees only its own participants)
         username, first_name, last_name = STUDY_RESEARCHER
@@ -249,6 +264,8 @@ class Command(BaseCommand):
             participant = self.ensure_study_user(username, participant_password, first_name, last_name)
             profile     = self.ensure_patient_profile(participant, days_ago, study_account=True, language=language, run_post_chat_analysis=False)
             self.ensure_monitor_access(researcher, profile, role="researcher")
+
+        return researcher
 
     # Ensure one study login, using the environment password only when the login is first created
     def ensure_study_user(
@@ -269,6 +286,28 @@ class Command(BaseCommand):
         )
         self.stdout.write(self.style.SUCCESS(f"{SEED_DATA} Study account {SD_H}{username}{SD_R} ensured.{RESET}"))
         return user
+
+    # Create each protocol in the fixture file that no protocol has the name of yet
+    def setup_study_protocols(self, maker: AbstractBaseUser | None) -> None:
+        """
+        A protocol already saved under that name is never changed, so edits made on the
+        designer survive restarts, and a seeded protocol that is renamed or deleted comes
+        back at the next startup. Steps pass `check_steps` first, as a designer save does,
+        so a step naming a file the library no longer has stops the startup with the same
+        refusal the designer would show.
+        """
+        fixtures = json.loads(STUDY_PROTOCOLS_FIXTURE_PATH.read_text(encoding="utf-8"))
+        for fixture in fixtures:
+            if StudyProtocol.objects.filter(name=fixture["name"]).exists(): continue
+
+            StudyProtocol.objects.create(
+                name          = fixture["name"],
+                description   = fixture["description"],
+                steps         = check_steps(fixture["steps"]),
+                show_progress = fixture["show_progress"],
+                created_by    = maker,
+            )
+            self.stdout.write(self.style.SUCCESS(f"{SEED_DATA} Study protocol {SD_H}{fixture['name']}{SD_R} created.{RESET}"))
 
     # ================================================================================
     # Random UI Sample Fixtures

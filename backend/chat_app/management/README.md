@@ -1,6 +1,6 @@
 # Speech System // Data Seeding <br> `backend/chat_app/management/..`
 
-On startup, Django runs `close_stale_sessions` and then `seed_demo`. The first command marks sessions orphaned by the earlier backend process inactive. The seed command safely ensures configured accounts and three optional categories of demo data exist:
+On startup, Django runs `close_stale_sessions` and then `seed_demo`. The first command marks sessions orphaned by the earlier backend process inactive. The seed command safely ensures configured accounts, the study protocols every database starts with ("Seeded Study Protocols", below), and three optional categories of demo data exist:
 
 |     | Path           | Source tag    | Used for                                                                  |
 |-----|----------------|---------------|---------------------------------------------------------------------------|
@@ -42,6 +42,7 @@ These are create-if-missing settings, not replacement switches. They are safe to
 | Buddy robot login | Missing user/account/profile and configured credentials | Every chat, setting, and recording linked to Buddy |
 | Random UI fixture owners | Missing user/account/profile, complete random-chat set when absent, and individually missing reminders/RAG rows | Existing sessions and later edits to reminders/RAG instructions |
 | Analyzed fixture owner | Missing user/account/profile and complete analyzed-chat set when absent | Real `source="webapp"` chats and existing `source="analyzed"` fixtures |
+| Study protocols | Each protocol in `seed_data/study_protocols.json` whose name no protocol has yet | Every saved protocol, including a seeded one that was changed, locked, or used by sessions since |
 
 The only automatic startup state transition outside this table is `close_stale_sessions`: it marks `is_active=True` sessions from the previous backend process inactive because their WebSockets no longer exist. Each one ends when it was last used (`ChatSession.last_used_at`: its latest message, or its start with none), not at startup, which can come hours later. It does not delete those sessions or their messages/audio.
 
@@ -67,6 +68,7 @@ backend/chat_app/management/
 +    ├── transcript.py               # Loads a real chat (CSV transcript + WAV + biomarker CSVs)
 +    ├── analyzed.py                 # Loads fixed text transcripts and runs post-chat analysis
 +    ├── sample.py                   # Random demo data (chats, reminders, images, RAG, activities)
++    ├── study_protocols.json        # The study protocols every database starts with
      │
      └── transcript_data/
          ├── data.py                 # Constants (USERNAMES, BIOMARKERS, DEMO_MESSAGES, DEMO_IMAGES, etc.)
@@ -86,6 +88,7 @@ backend/chat_app/management/
 | `seed_data/transcript.py` | Reads a folder under `test_transcripts/`, creates one `ChatSession` with messages/words/biomarkers, and persists its WAV through the configured local or GCS recording store. |
 | `seed_data/analyzed.py` | Reads `examples.json`, creates one `ChatSession` per entry with messages, dummy biomarker scores, and runs `post_chat_analysis()` to fill summary / sentiment / risk fields. |
 | `seed_data/sample.py` | Exports `seed_chats`, `seed_images`, `seed_reminders`, `seed_activities`, `seed_rag_instructions`. Random demo data populated from constants in `data.py`. |
+| `seed_data/study_protocols.json` | The study protocols `seed_demo` creates when no protocol has their name: each one's `name`, `description` (the researcher's notes), `show_progress`, and `steps`. |
 | `seed_data/transcript_data/data.py` | Shared constants. `BIOMARKERS`, `USERNAMES`, `DEMO_MESSAGES`, `DEMO_IMAGES`, `DEMO_RAG_*`. |
 | `seed_data/transcript_data/examples.json` | Source data for the `analyzed.py` path. Array of `{date_offset_days, messages: [{role, content}, ...]}`. |
 
@@ -304,13 +307,15 @@ When the backend container starts, the management commands execute the following
 
 4. **`setup_study_accounts()`** — when both study passwords are set, ensures the study's researcher login and its six participant logins (three for free testing, three study accounts for full sessions), gives each a profile, and links all six to the researcher. Existing links and settings are kept.
 
-5. **`setup_ui_sample_data()`** — ensures `demo_patient` + `demo_caregiver` and their profile. If `SEED_UI_SAMPLE_DATA`, it creates random `source="demo"` chats only when none exist, adds individually missing named reminders, ensures the shared activity, and creates missing RAG instructions without overwriting later edits.
+5. **`setup_study_protocols()`** — creates each protocol in `seed_data/study_protocols.json` that no protocol has the name of yet, made by the researcher login from step 4 (no one, while the study passwords are blank). See "Seeded Study Protocols", below.
 
-6. **`setup_analyzed_data()`** — ensures `sample_user` + `sample_care` and their profile. If `SEED_ANALYZED_CHAT_DATA`, it creates the complete `source="analyzed"` fixture set only when that set is absent. Real `source="webapp"` sessions are never selected or deleted.
+6. **`setup_ui_sample_data()`** — ensures `demo_patient` + `demo_caregiver` and their profile. If `SEED_UI_SAMPLE_DATA`, it creates random `source="demo"` chats only when none exist, adds individually missing named reminders, ensures the shared activity, and creates missing RAG instructions without overwriting later edits.
 
-7. **Temporary cleanup** — removes staff and superuser status from the hardcoded `AdnanSadi2` account, which an earlier version of `seed_demo` promoted. Delete this step once every deployed database has started once with it.
+7. **`setup_analyzed_data()`** — ensures `sample_user` + `sample_care` and their profile. If `SEED_ANALYZED_CHAT_DATA`, it creates the complete `source="analyzed"` fixture set only when that set is absent. Real `source="webapp"` sessions are never selected or deleted.
 
-No user, Account, Profile, Access, ChatSession, SessionAudio, recording object, or unrelated image is deleted by this workflow.
+8. **Temporary cleanup** — removes staff and superuser status from the hardcoded `AdnanSadi2` account, which an earlier version of `seed_demo` promoted. Delete this step once every deployed database has started once with it.
+
+No user, Account, Profile, Access, ChatSession, SessionAudio, recording object, study protocol, or unrelated image is deleted by this workflow.
 
 <br>
 
@@ -320,3 +325,19 @@ No user, Account, Profile, Access, ChatSession, SessionAudio, recording object, 
 2. Drop in the four required files (config JSON, transcript CSV, audio WAV) and any `biomarker_<type>.csv` files you have.
 3. In [`commands/seed_demo.py`](commands/seed_demo.py), add the folder name to `TRANSCRIPT_FIXTURE_DIRS`. `seed_transcript_chat` receives each folder through its `test_dir` argument.
 4. Set `SEED_TRANSCRIPT_CHAT_DATA=true` in `backend/.env` and restart the backend. It is safe to leave enabled: previously imported recordings are recognized by checksum and skipped.
+
+<br>
+
+## Seeded Study Protocols
+
+`seed_data/study_protocols.json` holds the study protocols every database starts with, so a fresh or newly deployed database has them without anyone rebuilding them on the designer. No setting turns them off: every database gets them. The file is a list, and each protocol in it has a `name`, a `description` (the researcher's notes), `show_progress`, and its `steps`, in the shapes [`services/study/README.md`](../services/study/README.md) gives. For now it holds one protocol, "Two-round Test (cues first)".
+
+- **A protocol's name is what identifies it.** `seed_demo` creates a protocol only when no protocol has its name, and never changes or deletes one that exists, so edits made on the designer survive restarts. A seeded protocol that is renamed or deleted comes back at the next startup.
+- **Changing the file changes nothing in a database that already has the protocol.** To get a new version there, give it a new name, or delete the old protocol on the designer first (a protocol that is locked, or that a session was started from, can't be deleted).
+- **Its steps are checked as the designer checks them** (`check_steps`). A step naming a questionnaire, text page, chat type, condition, or variant that no longer exists stops the startup with the designer's own refusal, and the seeding tests in `chat_app/tests/test_seed_data_safety.py` fail on it first. Update the file whenever a file or variant it names is renamed or removed.
+
+To seed a protocol built on the designer, print it from the database and add the result to the list:
+
+```sh
+docker exec backend python manage.py shell -c "import json; from chat_app.models import StudyProtocol; p = StudyProtocol.objects.get(name='Two-round Test (cues first)'); print(json.dumps({'name': p.name, 'description': p.description, 'show_progress': p.show_progress, 'steps': p.steps}, indent=4))"
+```
