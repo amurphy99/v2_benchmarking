@@ -144,7 +144,8 @@ export function ProtocolForm({protocol, library}: {
                 title        = {(saved === null) ? "New protocol" : saved.name}
             />
 
-            <div className="mx-auto flex max-w-[1100px] flex-col gap-6 px-4 pt-6 md:px-6">
+            {/* Extra room under the timeline, so its last steps can scroll up to mid-screen */}
+            <div className="mx-auto flex max-w-[1100px] flex-col gap-6 px-4 pb-[35vh] pt-6 md:px-6">
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Locked Notice */}
                 {/* -------------------------------------------------------------------------------- */}

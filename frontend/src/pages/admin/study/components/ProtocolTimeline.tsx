@@ -6,7 +6,9 @@ The timeline lists the steps in the order a participant meets them. Each row
 opens into its settings in place (`ProtocolStepRow`), moves one place with its
 arrows, and can be removed. The buttons under the list add a questionnaire, a
 speech task, a page of instructions, or a break at the end, already open so it
-can be set up. Each button carries its kind's icon in its color, as the rows do.
+can be set up. Adding one closes the rows that were open, so the new step's
+settings are the only ones showing. Each button carries its kind's icon in its
+color, as the rows do.
 
 The page that shows this owns the steps; which rows are open is kept here. Each
 row has a key that stays with its step, so a row that moves keeps its settings
@@ -62,11 +64,11 @@ export function ProtocolTimeline({rows, library, disabled, onChange}: {
     // Take a row out
     const remove = (key: number): void => onChange(rows.filter((row: StepRow) => row.key !== key));
 
-    // Add a step of one kind at the end, with its settings showing
+    // Add a step at the end with its settings open, closing every other row
     const add = (step: ProtocolStep): void => {
         const key = nextRowKey(rows);
         onChange([...rows, {key, step}]);
-        setOpen(new Set([...open, key]));
+        setOpen(new Set([key]));
     };
 
     // --------------------------------------------------------------------------------
@@ -107,7 +109,7 @@ export function ProtocolTimeline({rows, library, disabled, onChange}: {
                         iconLeft = {<><LuPlus aria-hidden="true" size={14} /><StepTile look={look} size="sm" /></>}
                         key      = {key}
                         onClick  = {() => { if (step !== null) add(step); }}
-                        title    = {(step === null) ? "The library has no file of this kind yet" : undefined}
+                        title    = {(step === null) ? "The study materials have no file of this kind yet" : undefined}
                         type     = "button"
                         variant  = "outline"
                     >
