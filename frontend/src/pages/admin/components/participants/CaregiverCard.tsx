@@ -2,7 +2,7 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/components/participants/CaregiverCard`
 
-A badge names the account's role. Display mode lists the participants linked to
+A pill names the account's kind. Display mode lists the participants linked to
 it as plain chips. In edit mode each chip can be removed, the dropdown links
 another participant, and staff can type a new password. Nothing is saved until
 Save, which sends the account's whole new set of links (and the password, when
@@ -17,24 +17,20 @@ import      { LuX                       } from "react-icons/lu";
 // From this project
 import type { AdminCaregiver, AdminProfile, LinkedParticipant, UpdateCaregiverPayload } from "@/api";
 import { useUpdateCaregiver } from "@/hooks/queries/useAdminAccounts";
-import { Pill               } from "../ui/Pill";
+import { AccountKindPill    } from "./AccountKindPill";
 import { EditableCard       } from "./EditableCard";
 import { NewPasswordField   } from "./NewPasswordField";
 import { participantName    } from "./ParticipantCard";
+import { caregiverKind      } from "./accountKinds";
 
 // Shared chip styling
 const CHIP_CLASS = "inline-flex items-center gap-1 rounded-full border border-admin-border bg-admin-muted px-3 py-0.5 text-sm text-admin-text";
-
-// The role badge's text (the first letter is capitalized: "researcher" shows as "Researcher")
-function roleLabel(role: string): string {
-    return role.charAt(0).toUpperCase() + role.slice(1);
-}
 
 
 // ================================================================================
 // Caregiver Card
 // ================================================================================
-// Card with the account's name, role, and linked participants, editable in place
+// Card with the account's name, kind, and linked participants, editable in place
 export function CaregiverCard({caregiver, participants}: {
     caregiver    : AdminCaregiver;   // Caregiver or researcher shown, as last saved
     participants : AdminProfile[];   // Every participant (the dropdown offers the ones not yet linked)
@@ -84,7 +80,7 @@ export function CaregiverCard({caregiver, participants}: {
         <EditableCard
             name     = {participantName(caregiver.user)}
             username = {caregiver.user.username}
-            badge    = {<Pill variant={(caregiver.role === "researcher") ? "accent" : "info"} value={roleLabel(caregiver.role)} />}
+            badge    = {<AccountKindPill kind={caregiverKind(caregiver)} />}
             editing  = {editing}
             canSave  = {changed}
             saving   = {update.isPending}

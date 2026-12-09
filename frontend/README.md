@@ -60,8 +60,10 @@ Misc.
 ## Admin chat history
 
 The admin header's **Chat History** tab opens `/admin`. Its filter bar narrows both the live
-and completed lists and has one refresh button for both. Cards prominently identify chat
-type, with condition and variant underneath.
+and completed lists and has one refresh button for both. Live chats are one row each (a
+single line when there are none), and the page asks for them again every 10 seconds, so a
+chat that starts or ends shows up without the button. Completed chats are cards that
+prominently identify chat type, with condition and variant underneath.
 
 Completed Map Task and Cooperative Planning sessions prioritize task materials beside a
 compact transcript. `CompletedTaskHistory` reads the private

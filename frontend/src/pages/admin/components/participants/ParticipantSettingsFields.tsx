@@ -40,8 +40,8 @@ const PICKABLE_AVATARS = AVATAR_MODEL_CHOICES.filter(hasAvatarEntry);
 // Shared dropdown styling
 const SELECT_CLASS = "mt-1 w-full rounded-md border border-admin-border bg-admin-panel px-3 py-2 text-sm text-admin-text";
 
-// English names for BCP-47 tags ("de-DE" reads "German (Germany)")
-const LANGUAGE_NAMES = new Intl.DisplayNames(["en"], {type: "language"});
+// English language names ("de-DE" reads "German (Germany)", and the code "de" reads "German")
+export const LANGUAGE_NAMES = new Intl.DisplayNames(["en"], {type: "language"});
 
 
 // --------------------------------------------------------------------------------

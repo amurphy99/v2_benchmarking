@@ -1,10 +1,11 @@
-/* Card frame shared by the participant and caregiver cards on the Accounts page.
+/* Card frame the participant and caregiver cards on the Accounts page share.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/components/participants/EditableCard`
 
-A card has two modes. Display mode ends with an Edit button. Edit mode outlines
-the card and ends with Cancel and Save instead. The card that uses this frame
-owns the draft and decides what each mode shows.
+A card has two modes. Display mode ends with an Edit button, with room to its
+left for something the card always shows. Edit mode outlines the card and ends
+with Cancel and Save instead. The card that uses this frame owns the draft and
+decides what each mode shows.
 
 */
 import type { ReactElement, ReactNode } from "react";
@@ -17,11 +18,12 @@ import { AdminButton } from "../ui/AdminButton";
 // Editable Card
 // ================================================================================
 // Name header, the card's own body, and the Edit or Cancel/Save footer
-export function EditableCard({name, username, badge, editing, canSave, saving, onEdit, onCancel, onSave, children}: {
+export function EditableCard({name, username, badge, footer, editing, canSave, saving, onEdit, onCancel, onSave, children}: {
     // Who the card is for
     name     : string;                  // Display name
     username : string;                  // Login name, shown as @username
-    badge?   : ReactNode | undefined;   // Pill on the right of the name
+    badge?   : ReactNode | undefined;   // Shown at the right of the name
+    footer?  : ReactNode | undefined;   // Shown at the bottom left in display mode, beside Edit
 
     // Mode and footer actions
     editing  : boolean;                 // Edit mode is open
@@ -50,16 +52,19 @@ export function EditableCard({name, username, badge, editing, canSave, saving, o
 
             {children}
 
-            {/* Edit in display mode; Cancel and Save in edit mode */}
-            <div className="mt-auto flex justify-end gap-2 pt-1">
-                {editing ? (
-                    <>
-                        <AdminButton variant="outline" size="sm" onClick={onCancel} disabled={saving}>Cancel</AdminButton>
-                        <AdminButton variant="primary" size="sm" onClick={onSave}   disabled={!canSave || saving}>{saving ? "Saving..." : "Save"}</AdminButton>
-                    </>
-                ) : (
-                    <AdminButton variant="outline" size="sm" onClick={onEdit}>Edit</AdminButton>
-                )}
+            {/* Edit in display mode, to the right of the card's footer; Cancel and Save in edit mode */}
+            <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+                {editing ? null : footer}
+                <div className="ml-auto flex gap-2">
+                    {editing ? (
+                        <>
+                            <AdminButton variant="outline" size="sm" onClick={onCancel} disabled={saving}>Cancel</AdminButton>
+                            <AdminButton variant="primary" size="sm" onClick={onSave}   disabled={!canSave || saving}>{saving ? "Saving..." : "Save"}</AdminButton>
+                        </>
+                    ) : (
+                        <AdminButton variant="outline" size="sm" onClick={onEdit}>Edit</AdminButton>
+                    )}
+                </div>
             </div>
         </div>
     );
