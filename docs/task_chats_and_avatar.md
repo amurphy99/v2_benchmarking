@@ -46,4 +46,4 @@ The READMEs below cover each part, in a sensible reading order.
 - **The chat page and the admin pages** have no README. That covers the configure-chat
   modal (`frontend/src/pages/chat/chatModes.ts`), the map panel, the
   live page's Task tab (`frontend/src/pages/admin/components/LiveSidePanel.tsx`),
-  the session filters, the Map Task Maps page, and the admin header.
+  the session filters, and the admin header.

@@ -17,7 +17,7 @@ from types         import SimpleNamespace
 from typing        import get_args
 from unittest.mock import AsyncMock, Mock, patch
 
-import asyncio, json, math, shutil, tempfile, unittest
+import asyncio, json, math, tempfile, unittest
 
 from pydantic import ValidationError
 
@@ -36,7 +36,7 @@ from chat_app.websocket.harnesses.map_task.finish                     import MSG
 from chat_app.websocket.harnesses.map_task.geometry                   import approach, beside, direction, distance_band, region, step
 from chat_app.websocket.harnesses.map_task.harness                    import MAP_TASK_MAPS, MSG_SAY_AGAIN, MapTaskHarness, MapTaskState
 from chat_app.websocket.harnesses.map_task.map_task_api               import MapTaskAPIError
-from chat_app.websocket.harnesses.map_task.maps                       import MAP_TASK_MAPS_DIR, follower_view, giver_view, load_map, map_file_previews
+from chat_app.websocket.harnesses.map_task.maps                       import MAP_TASK_MAPS_DIR, follower_view, giver_view, load_map
 from chat_app.websocket.harnesses.map_task.pipelines                  import assess_then_reply, draft_and_check, draft_answer, single_call
 from chat_app.websocket.harnesses.map_task.prompts                    import FOLLOW_TASK, MAP_TASK_INTRO, MAP_TASK_REACTION_WHEN, REPLY_TASK, facts_block
 from chat_app.websocket.harnesses.map_task.response_models            import NO_MOVE, AlongPath, DraftCheck, FollowerTurn, MapTaskReaction, SpokenReply, ToLandmark, TurnAssessment, models_for_map
@@ -155,18 +155,6 @@ class MapFileTests(unittest.TestCase):
         self.assertEqual([landmark["id"] for landmark in follower["landmarks"]], ["bridge", "lake", "rock", "bus", "tree"])
         self.assertEqual(giver["landmarks"][4], {"id": "castle", "label": "castle", "icon": "castle", "at": [0.40, 0.16], "radius": 0.04})
         self.assertEqual((giver["route"][0], giver["route"][-1], follower["start"]), ([0.30, 0.66], [0.14, 0.22], [0.30, 0.66]))
-
-    # The preview reads every file fresh: the chat types' maps first, and a broken one with its error
-    def test_previews_list_every_file_with_its_error(self) -> None:
-        with tempfile.TemporaryDirectory() as folder, patch(MAPS_DIR_SETTING, Path(folder)):
-            shutil.copy(MAP_TASK_MAPS_DIR / "demo.json", Path(folder) / "demo.json")
-            (Path(folder) / "another.json").write_text("{ not json", encoding="utf-8")
-            previews = map_file_previews(("demo",))
-
-        self.assertEqual([(preview["variant"], preview["registered"]) for preview in previews], [("demo", True), ("another", False)])
-        self.assertEqual((previews[0]["error"], len(previews[0]["giver"]["landmarks"])), (None, 5))
-        self.assertIsNone(previews[1]["giver"])
-        self.assertIn("Expecting property name", previews[1]["error"])
 
 
 class GeometryTests(unittest.TestCase):

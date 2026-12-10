@@ -12,8 +12,8 @@ both maps) to the finish (only on the participant's).
 A turn is read against the avatar's map (`understanding.py`). Of the
 participant's map only the names matter there, so a landmark the avatar lacks is
 still recognized when the participant names it. Clients get each map as a view
-to draw (`giver_view`, `follower_view`), and the staff preview page gets every
-file, read fresh from disk (`map_file_previews`).
+to draw (`giver_view`, `follower_view`), and so does the researcher's Study
+Materials page (`services/study/task_materials.py`).
 
 Points are 0-1 across and down from the map's top-left as the avatar reads it,
 the frame avatar plans use for gaze (`HARNESS_PROTOCOL.md` §8.2), so up is a smaller y.
@@ -305,20 +305,3 @@ def giver_view(task_map: TaskMap) -> dict[str, object]:
 # The avatar's map as a monitor draws it: its paper, its landmarks, and where it starts
 def follower_view(task_map: TaskMap) -> dict[str, object]:
     return {"shape": task_map.shape, "landmarks": [_landmark_view(landmark) for landmark in task_map.landmarks.values()], "start": list(task_map.start)}
-
-# Every map file as the staff preview page shows it, read fresh from disk (the chat types listed first)
-def map_file_previews(registered: tuple[str, ...]) -> list[dict[str, object]]:
-    """
-    Reads each English file again on every call, so an edit shows on the next page
-    load without restarting the backend. A file that doesn't load is listed with the
-    error that would stop startup, and a file not in `MAP_TASK_VARIANTS` is marked
-    as not offered to clients.
-    """
-    previews = []
-    for path in sorted(MAP_TASK_MAPS_DIR.glob("*.json"), key=lambda path: (path.stem not in registered, path.stem)):
-        preview = {"variant": path.stem, "registered": path.stem in registered, "error": None, "giver": None, "follower": None}
-        try:                        task_map = load_map(path.stem, SOURCE_CONTENT)
-        except ValueError as error: preview["error"] = str(error)
-        else:                       preview.update(giver=giver_view(task_map), follower=follower_view(task_map))
-        previews.append(preview)
-    return previews

@@ -35,8 +35,6 @@ from  .mixins      import ProfileMixin, accessible_chat_sessions, monitored_prof
 from ..helpers.downloadHelpers             import get_download_data
 from ..services.session_audio_storage      import create_recording_playback_url
 from ..services.session_task_history       import session_task_history
-from ..websocket.harnesses.map_task.harness import MAP_TASK_VARIANTS
-from ..websocket.harnesses.map_task.maps    import map_file_previews
 from rag_vectorstore.services.vdb_services import index_single_instruction, delete_instruction_embeddings
 
 # What ran, each an optional exact-match filter on the session list, and where it is stored
@@ -348,20 +346,6 @@ class AdminCaregiverViewSet(mixins.ListModelMixin, mixins.UpdateModelMixin, view
                 .select_related("user")
                 .prefetch_related("account_access__profile__account__user")
                 .order_by("user__username"))
-
-# Let staff check every Map Task map file: both maps drawn from it, or why it doesn't load
-class MapTaskMapsView(APIView):
-    """
-    GET /api/map-task/maps/ => every file in `websocket/harnesses/map_task/maps/`, read fresh
-                               from disk (`maps.map_file_previews`)
-
-    Staff only: it shows the avatar's map, which a participant must never see.
-    """
-    permission_classes = [permissions.IsAuthenticated, permissions.IsAdminUser]
-
-    # Every map file, the ones clients can pick first
-    def get(self, request: Request) -> Response:
-        return Response(map_file_previews(MAP_TASK_VARIANTS))
 
 
 # ======================================================================= ===================================

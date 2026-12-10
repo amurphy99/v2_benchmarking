@@ -248,19 +248,18 @@ question ("dann haben Sie rechts eine Brücke") isn't read as one: a verb-first 
 counts only where a sentence starts. Greek asks and tells with the same words, and its
 recognizer writes no question mark, so "έχετε", "βλέπετε", and "υπάρχει" count as asking.
 
-The staff preview page shows the English files only.
-
 **Icons.** `map_icons.py` lists every picture name a file may use (about 160: water, land,
 plants, buildings, places, vehicles, animals, and things). The web app draws each with an icon
 from the game-icons set (`frontend/src/components/map_task/mapTaskIcons.ts`). To add one, add
 its name to both.
 
-**Checking a map.** The staff **Map Task Maps** page (in the Monitor pages' header)
-draws both maps of every file in `maps/`, rings the landmarks that differ, and lists the
-differences. The backend reads the files fresh for it (`maps.map_file_previews`, behind
-`/api/map-task/maps/`), so saving a file and switching back to the browser shows the edit, and
-a file that doesn't load shows the error that would stop startup. A file that isn't in
-`MAP_TASK_VARIANTS` yet is shown too, marked as not offered to clients.
+**Checking a map.** The **Study Materials** page (Studies tab, Speech Tasks, Map Task; staff
+and researchers) draws both maps of every map in `MAP_TASK_VARIANTS`, rings the landmarks
+that differ, and lists the differences, in each language the map has
+(`services/study/task_materials.py`, behind `/api/study/tasks/`). It shows the maps as the
+backend loaded them, so a new or edited file shows after a restart, once the map is in
+`MAP_TASK_VARIANTS` and has its translations. A file that doesn't load stops the backend at
+startup, with an error naming the file and what is wrong in it.
 
 **The HCRC maps.** `hcrc_1` to `hcrc_4` are maps 1 to 4 of the HCRC Map Task Corpus
 (Human Communication Research Centre, University of Edinburgh), whose maps are published under
