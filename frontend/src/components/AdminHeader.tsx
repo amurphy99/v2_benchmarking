@@ -3,11 +3,12 @@
 `@frontend/src/components/AdminHeader`
 
 Staff see a tab for Chat History and for each Monitor tool (Studies, Activity
-Instructions, Accounts). A researcher sees only the tabs they can open: Chat
-History, Studies, and the Accounts page under the name "Participants" (it shows
-them only their own participants' settings). The Studies tab covers each of the
-main study pages, which have tabs of their own under this header
-(`StudyPageHeader`).
+Instructions, Accounts). Everyone else sees only the tabs they can open, and the
+Accounts page under the name "Participants" (it shows them only their own
+participants' settings): a researcher gets Chat History, Studies, and
+Participants, and a caregiver Chat History and Participants. The Studies tab
+covers each of the main study pages, which have tabs of their own under this
+header (`StudyPageHeader`).
 
 The tabs share the top row with the title for as long as they can. As the
 window narrows, the row gives up room one step at a time (`useAdminHeaderFit`),
@@ -20,7 +21,7 @@ import      { NavLink      } from "react-router-dom";
 import      { LuClipboardList, LuFlaskConical, LuMessagesSquare, LuSettings2, LuUsers } from "react-icons/lu";
 
 // From this project
-import type { User              } from "@/api";
+import type { Account, User     } from "@/api";
 import      { STUDY_PAGES       } from "@/pages/admin/study/components/StudyPageHeader";
 import        ProfileInfo         from "@/pages/common/user-info/ProfileInfo";
 import      { useAdminHeaderFit } from "./useAdminHeaderFit";
@@ -31,23 +32,38 @@ const STUDY_PATHS = STUDY_PAGES.map((page: {to: string; label: string}): string 
 // One tab of the admin header: the page it opens, and every page that shows this tab marked
 type AdminTab = {to: string; covers: string[]; label: string; icon: IconType};
 
+// One Monitor page: its tab (`label` is staff's name) and its name for researchers and caregivers
+// (null where that account can't open the page; each must match the page's guard in App.jsx)
+type AdminNavPage = AdminTab & {researcherLabel: string | null; caregiverLabel: string | null};
+
 // The admin header's pages in order, with their icons (staff see the admin header on each of them)
-// (`researcherLabel`: a researcher's name for the page's tab, or null for a page only staff open)
-const ADMIN_NAV: (AdminTab & {researcherLabel: string | null})[] = [
-    {to: "/admin",                 covers: ["/admin"],                 label: "Chat History",          researcherLabel: "Chat History", icon: LuMessagesSquare},
-    {to: STUDY_PATHS[0],           covers: STUDY_PATHS,                label: "Studies",               researcherLabel: "Studies",      icon: LuFlaskConical  },
-    {to: "/admin/chat/activities", covers: ["/admin/chat/activities"], label: "Activity Instructions", researcherLabel: null,           icon: LuClipboardList },
-    {to: "/admin/participants",    covers: ["/admin/participants"],    label: "Accounts",              researcherLabel: "Participants", icon: LuUsers         },
+const ADMIN_NAV: AdminNavPage[] = [
+    {to: "/admin",                 covers: ["/admin"],                 label: "Chat History",          researcherLabel: "Chat History", caregiverLabel: "Chat History", icon: LuMessagesSquare},
+    {to: STUDY_PATHS[0],           covers: STUDY_PATHS,                label: "Studies",               researcherLabel: "Studies",      caregiverLabel: null,           icon: LuFlaskConical  },
+    {to: "/admin/chat/activities", covers: ["/admin/chat/activities"], label: "Activity Instructions", researcherLabel: null,           caregiverLabel: null,           icon: LuClipboardList },
+    {to: "/admin/participants",    covers: ["/admin/participants"],    label: "Accounts",              researcherLabel: "Participants", caregiverLabel: "Participants", icon: LuUsers         },
 ];
 
 
 // --------------------------------------------------------------------------------
 // Tabs
 // --------------------------------------------------------------------------------
-// Tabs for one user: every page for staff, and a researcher's own pages under their names
-export function adminTabs(isStaff: boolean): AdminTab[] {
-    if (isStaff) return ADMIN_NAV;
-    return ADMIN_NAV.flatMap(({to, covers, researcherLabel, icon}): AdminTab[] => (researcherLabel === null) ? [] : [{to, covers, label: researcherLabel, icon}]);
+// Tabs for one user: every page for staff, and each other account's own pages under its names
+export function adminTabs(account: Account): AdminTab[] {
+    // This account's name for a page's tab
+    // (any account but a patient's reads the caregiver column, as `IsCaregiver` lets it in)
+    const nameFor = (page: AdminNavPage): string | null => {
+        if (account.user.is_staff)         return page.label;
+        if (account.role === "researcher") return page.researcherLabel;
+        if (account.role !== "patient")    return page.caregiverLabel;
+        return null;
+    };
+
+    // The pages it can open, each under that name
+    return ADMIN_NAV.flatMap((page: AdminNavPage): AdminTab[] => {
+        const label = nameFor(page);
+        return (label === null) ? [] : [{to: page.to, covers: page.covers, label, icon: page.icon}];
+    });
 }
 
 // One tab's look, on a span inside the link

@@ -1,7 +1,7 @@
 # Accounts and Roles
 
 Documentation covering what each "account type" can see and do in the web app.\
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 Currently, three separate settings influence this: `User.is_staff` (admins), `Account.role` ("patient", "caregiver", or "researcher"), and `Profile.study_account` (a "patient" login that is designed to be shared by single-session participants).
 
@@ -20,7 +20,7 @@ Currently, three separate settings influence this: `User.is_staff` (admins), `Ac
 |---|---|---|---|---|---|
 | **Staff** (`is_staff`) | `/admin`          | Full 5-tab bar | Everyone's | Yes, every study session | Every participant, caregiver and researcher links, creating accounts, setting passwords |
 | **Researcher**         | `/admin`          | 3-tab bar | Linked participants | Yes, sessions on their linked study accounts (protocols are shared by all researchers) | "Participants": their linked participants' settings |
-| **Caregiver**          | `/goal`           | Older caregiver header and bottom bar | Linked participants | No | Their participants' settings, from a card on Monitor |
+| **Caregiver**          | `/admin`          | 2-tab bar, plus the caregiver bottom bar | Linked participants | No | "Participants": their linked participants' settings |
 | **Patient**            | `/goal`           | No monitor access.<br> Can access the chat page (`/chat`) | Their own | No | No |
 | **Study account**      | `/study`<br> only | No monitor access.<br> Exclusive access to study page (`/study`) | None, not even its own | | |
 
@@ -28,6 +28,7 @@ Currently, three separate settings influence this: `User.is_staff` (admins), `Ac
 |---|---|
 | **Staff**      | <img src="../images/accounts/header-staff.webp" width="700" alt="The staff Monitor header: Chat History, Studies, Activity Instructions, Accounts, and Settings"> |
 | **Researcher** | <img src="../images/accounts/header-researcher.webp" width="331" alt="The researcher Monitor header: Chat History, Studies, and Participants"> |
+| **Caregiver**  | <img src="../images/accounts/header-caregiver.webp" width="476" alt="The caregiver Monitor header: Chat History, Participants, and Settings"> |
 
 
 

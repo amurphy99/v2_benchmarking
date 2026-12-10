@@ -23,7 +23,7 @@ import type { AdminProfile, User         } from "@/api";
 import      { useAuth                    } from "@/context/AuthProvider";
 import      { useUpdateAdminProfile      } from "@/hooks/queries/useAdminProfiles";
 import      { getAvatarEntry             } from "@/pages/common/avatar/avatarRegistry";
-import      { usesAdminHeader            } from "@/routes/Protected";
+import      { isStaffOrResearcher        } from "@/routes/Protected";
 import      { dateFormat, dateFormatLong } from "@/utils/styling/numFormatting";
 import      { formatTimeAgo              } from "../chat_lists/timeGrouping";
 import      { Pill                       } from "../ui/Pill";
@@ -53,7 +53,7 @@ export function ParticipantCard({participant}: {
     const update  = useUpdateAdminProfile();
 
     // Staff and researchers decide which logins are study accounts
-    const canSetStudyAccount = usesAdminHeader(account);
+    const canSetStudyAccount = isStaffOrResearcher(account);
 
     // Latest chat (null before their first)
     const lastChat = (participant.last_chat_at === null) ? null : new Date(participant.last_chat_at);

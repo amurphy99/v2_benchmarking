@@ -15,31 +15,24 @@ takes you to a more detailed page to inspect more information for that chat: a
 live chat's row to the "Live Chat" (AdminChat.tsx) page, and a ChatSessionCard
 from the inactive chat list to the "Inactive Chat" (AdminChatInactive.tsx) page.
 
-Staff reach the Activity Instructions and Accounts pages from the
-admin header (`components/Header.tsx`), and a researcher their participants'
-settings; a caregiver gets a card between the two lists that links to their
-Participant Settings page. A filter bar above the lists
-narrows both to one chat type, condition, or variant
+Every account reaches the other Monitor pages it can open, its participants'
+settings among them, from the admin header (`components/AdminHeader.tsx`). A
+filter bar above the lists narrows both to one chat type, condition, or variant
 (`components/chat_lists/ChatRunFilterBar`).
 
 */
 import { useCallback, useMemo, useState } from "react";
-import { useNavigate                               } from "react-router-dom";
 
 // From this project
 import type { ChatSessionSummary                             } from "@/api";
-import      { useAuth                                        } from "@/context/AuthProvider";
 import      { useActiveChatSessions, useInactiveChatSessions } from "@/hooks/queries/useChatSessions";
-import      { usesAdminHeader                                } from "@/routes/Protected";
 import      { NON_DEMO_ONLY                                  } from "@/utils/misc/constants";
 import      { ChatList                                       } from "./components/chat_lists/ChatList";
 import        ChatRunFilterBar                                 from "./components/chat_lists/ChatRunFilterBar";
 import      { LiveChatList                                   } from "./components/chat_lists/LiveChatList";
 import type { ChatRunFilter                                  } from "./components/chat_lists/chatRunFilter";
 import      { CHAT_RUN_ANY, matchesChatRun                   } from "./components/chat_lists/chatRunFilter";
-import      { AdminCard                                      } from "./components/ui/AdminCard";
 import      { AdminPage                                      } from "./components/ui/AdminPage";
-import      { SectionHeader                                  } from "./components/ui/SectionHeader";
 
 // Completed chats shown at first, and added by each "Load more"
 const COMPLETED_CHATS_PAGE_SIZE = 12;
@@ -49,9 +42,6 @@ const COMPLETED_CHATS_PAGE_SIZE = 12;
 // Admin list view of all ChatSessions (split into active and inactive chats)
 // ================================================================================
 export function Admin() {
-    const navigate    = useNavigate();
-    const adminHeader = usesAdminHeader(useAuth().account);
-
     // Query the DB for a list of ChatSessions (the live chats are asked for again every few seconds)
     const { data:   active, isLoading: loading_1,                               refetch: refetchActive   } =   useActiveChatSessions(NON_DEMO_ONLY);
     const { data: inactive, isLoading: loading_2, isFetching: fetchingInactive, refetch: refetchInactive } = useInactiveChatSessions(NON_DEMO_ONLY);
@@ -80,25 +70,6 @@ export function Admin() {
 
                 {/* Live chats (one slim line while there are none) */}
                 <LiveChatList sessions={filteredActive} hiddenCount={active.length - filteredActive.length} />
-
-                {/* Participant settings (caregivers; staff and researchers reach theirs from the admin header) */}
-                {!adminHeader ? (
-                    <AdminCard
-                        header={
-                            <SectionHeader
-                                title    = "Participant Settings"
-                                subtitle = "Choose each of your participants' web avatar and language, and whether their chat audio is saved automatically."
-                            />
-                        }
-                    >
-                        <button
-                            className = "px-4 py-2 rounded-lg bg-admin-text text-white text-sm font-medium hover:opacity-90 transition-opacity"
-                            onClick   = {() => navigate("/admin/participants")}
-                        >
-                            Manage Participants
-                        </button>
-                    </AdminCard>
-                ) : null}
 
                 {/* All Sessions */}
                 <ChatList

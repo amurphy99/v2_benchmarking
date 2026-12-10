@@ -3,10 +3,10 @@
 `@frontend/src/routes/Protected`
 
 There is no public signup, so a logged-out user only ever sees the login page.
-A logged-in user lands on Monitor (`/admin`) when they are staff or a
-researcher, on their study session (`/study`) when theirs is a study account,
-and on the goal page otherwise. Staff can still open the caregiver pages from
-the profile menu.
+A logged-in user lands on their study session (`/study`) when theirs is a study
+account, on Monitor (`/admin`) when they can open it (staff, researchers, and
+caregivers), and on the goal page otherwise. Staff can still open the caregiver
+pages from the profile menu, and caregivers from their bottom bar.
 
 A study account opens its study session and no other page: participants share
 its login, so the pages that show an account's own chats stay closed to it (the
@@ -23,7 +23,7 @@ import type { Account } from "@/api";
 import      { useAuth } from "../context/AuthProvider";
 
 // Where each kind of logged-in user starts
-const STAFF_LANDING_PATH   = "/admin";
+const MONITOR_LANDING_PATH = "/admin";
 const STUDY_LANDING_PATH   = "/study";
 const DEFAULT_LANDING_PATH = "/goal";
 
@@ -31,15 +31,15 @@ const DEFAULT_LANDING_PATH = "/goal";
 // --------------------------------------------------------------------------------
 // Kinds of Account
 // --------------------------------------------------------------------------------
-// Whether the account works from the admin header on the Monitor pages: staff, and researchers
-export function usesAdminHeader(account: Account): boolean {
+// Whether the account is staff or a researcher (they run the studies)
+export function isStaffOrResearcher(account: Account): boolean {
     return account.user.is_staff || (account.role === "researcher");
 }
 
-// Page a logged-in user starts on
+// Page a logged-in user starts on (anyone `IsCaregiver` lets into Monitor starts there)
 function landingPath(account: Account): string {
-    if (account.study_account)    return STUDY_LANDING_PATH;
-    if (usesAdminHeader(account)) return STAFF_LANDING_PATH;
+    if (account.study_account)      return STUDY_LANDING_PATH;
+    if (account.role !== "patient") return MONITOR_LANDING_PATH;
     return DEFAULT_LANDING_PATH;
 }
 
@@ -114,5 +114,5 @@ export function IsStaff() {
 // Only staff and researchers open the study pages (inside `Protected`, so the account is loaded)
 export function IsResearcher(): ReactElement {
     const { account } = useAuth();
-    return usesAdminHeader(account) ? <Outlet /> : <Navigate to="/profile" replace />;
+    return isStaffOrResearcher(account) ? <Outlet /> : <Navigate to="/profile" replace />;
 }

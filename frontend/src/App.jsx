@@ -4,8 +4,8 @@
 
 Every page except the avatar demo sits inside `AuthProvider`, so the demo can
 run without a backend account. Access is layered: `/` and the login page send a
-logged-in user to their landing page (Monitor for staff and researchers),
-`Protected` pages need a login, and the `IsPatient`, `IsCaregiver`,
+logged-in user to their landing page (Monitor for every account but a
+patient's), `Protected` pages need a login, and the `IsPatient`, `IsCaregiver`,
 `IsResearcher`, and `IsStaff` routes narrow that by role. A study account opens
 only `/study` (`Protected` sends it there from every other page). There is no
 signup page: staff create accounts. Unknown paths go to the login page.

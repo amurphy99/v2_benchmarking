@@ -2,9 +2,9 @@
 --------------------------------------------------------------------------------
 `@frontend/src/components/Header`
 
-Staff on the Monitor page and its tools, and researchers on the Monitor pages
-they can open, get the admin header instead (`AdminHeader`): the same profile
-menu and "Monitor" title, with a tab for each of those pages.
+On the Monitor pages, every account that can open them (staff, researchers,
+and caregivers) gets the admin header instead (`AdminHeader`): the same profile
+menu and "Monitor" title, with a tab for each Monitor page the account can open.
 
 */
 import { NavLink, useLocation } from "react-router-dom";
@@ -18,7 +18,6 @@ import { Icon } from "@iconify/react/dist/iconify.js";
 import { Profile } from "@/api";
 import { useProfile } from "@/hooks/queries/useProfile";
 import { Spinner } from "react-bootstrap";
-import { usesAdminHeader } from "@/routes/Protected";
 import AdminHeader, { adminTabs } from "./AdminHeader";
 
 // Page title
@@ -46,7 +45,7 @@ const TITLES: Record<string, string> = {
 };
 
 const SHOW_HEADER: string[] = ["/chat", "/album", "/analysis", "/analysis/flagged", "/goal", 
-    "/practice", "/schedule", "/alert", "/settings", "/profile", "/admin"]
+    "/practice", "/schedule", "/alert", "/settings", "/profile"]
 const SIMPLE_HEADER: string[] = ["/history", "/dashboard", "/chatDetails", "/v2", "/progress"]
 
 // ====================================================================
@@ -69,9 +68,10 @@ export default function Header() {
 
     const title  = TITLES[pathname] ?? TITLES.default;
 
-    // Staff and researchers on the Monitor pages: the admin header, with a tab for each page they can open
-    const tabs = adminTabs(account.user.is_staff);
-    if (usesAdminHeader(account) && tabs.some(({covers}) => covers.includes(pathname))) {
+    // On a Monitor page: the admin header, with a tab for each Monitor page this account can open
+    // (a patient can open none, so it never gets this header)
+    const tabs = adminTabs(account);
+    if (tabs.some(({covers}) => covers.includes(pathname))) {
         return (
             <AdminHeader
                 isCare       = {isCare}

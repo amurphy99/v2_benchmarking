@@ -10,9 +10,9 @@ button switches it to edit mode, and nothing is saved until that card's Save.
 
 Staff also see a Caregivers and Researchers section, where each card's edit
 mode adds or removes the participants that account monitors, plus a button to
-the account creation page. Opened at `/admin/participants`: from the admin
-header by staff (as "Accounts") and researchers (as "Participants"), and from
-the Monitor page by a caregiver.
+the account creation page. Opened at `/admin/participants` from the admin
+header: by staff as "Accounts", and by researchers and caregivers as
+"Participants".
 
 Chips in the header bar narrow the cards to one kind of account, one chat
 language, or both (`components/participants/accountFilter`). They offer only
@@ -29,7 +29,6 @@ import type { AdminCaregiver, AdminProfile } from "@/api";
 import      { useAuth                      } from "@/context/AuthProvider";
 import      { useAdminCaregivers           } from "@/hooks/queries/useAdminAccounts";
 import      { useAdminProfiles             } from "@/hooks/queries/useAdminProfiles";
-import      { usesAdminHeader              } from "@/routes/Protected";
 
 // Components
 import      { AccountFilterBar } from "./components/participants/AccountFilterBar";
@@ -48,10 +47,9 @@ import      { ACCOUNT_FILTER_ANY, accountFilterChoices, matchesCaregiver, matche
 // ================================================================================
 // Participant cards, plus caregiver and researcher cards for staff, filtered and edited in place
 export function AdminParticipants(): ReactElement {
-    const navigate    = useNavigate();
-    const account     = useAuth().account;
-    const isStaff     = account.user.is_staff;
-    const adminHeader = usesAdminHeader(account);
+    const navigate = useNavigate();
+    const account  = useAuth().account;
+    const isStaff  = account.user.is_staff;
 
     // Participants, and (staff only; the backend refuses everyone else) caregivers and researchers with their links
     const {data: participants, isLoading                    } = useAdminProfiles();
@@ -87,7 +85,6 @@ export function AdminParticipants(): ReactElement {
                 subtitle = {isStaff
                     ? "Create accounts, choose which participants each caregiver and researcher monitors, and change each participant's settings."
                     : "Choose each of your participants' avatar, language, audio saving, and biomarker analysis."}
-                backTo   = {adminHeader ? undefined : "/admin"}   // Staff and researchers move between Monitor pages with the admin header
                 actions  = {isStaff ? <AdminButton variant="primary" size="sm" onClick={() => navigate("/admin/accounts/new")}>Create account</AdminButton> : undefined}
                 filters  = {filterable ? <AccountFilterBar choices={choices} filter={filter} onChange={setFilter} /> : undefined}
             />

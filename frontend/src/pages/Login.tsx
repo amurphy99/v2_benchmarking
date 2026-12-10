@@ -3,7 +3,8 @@
 `@frontend/src/pages/Login`
 
 There is no signup: staff create accounts on the admin pages. After logging in,
-`/` sends the user to their landing page (Monitor for staff).
+`/` sends the user to their landing page (Monitor for staff, researchers, and
+caregivers).
 
 */
 import { useState, ChangeEvent, FormEvent } from "react";
