@@ -5,6 +5,9 @@ What works in each language a chat can run in, and which content has been transl
 
 A chat runs in one language from start to finish. Each participant's language (`Profile.language`) is set from the **Language** dropdown on the admin **Participants** page.
 
+<img src="../images/accounts/participant-settings.webp" width="452" alt="The Language and Avatar dropdowns on a participant's card, opened with Edit on the Participants page">
+<br><br>
+
 
 > **[Translations Pending Review](#translated-content):**\
 > **All German and Greek text currently in the repository was translated by AI**, and has not been reviewed by a native speaker. The only human-translated content so far are the participant cards for `dinner_party`, `day_trip`, and `birthday_party` variants of the cooperative speech task.
@@ -66,6 +69,8 @@ Content written in English in the codebase, and whether it has a German or Greek
 | Word lists the code listens for (Map Task directions and questions, listening sounds) | Each task's harness code | ⚠️ | ⚠️ |
 
 - _Not sure how to address participants in languages that differentiate between formal and informal speech (e.g., *du*, *εσύ*). Discussed more in [`scenarios.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios.py)._
+
+<img src="../images/materials/planning-german.webp" width="700" alt="Study Materials showing the Day trip planning scenario in German: the participant's card and the avatar's side">
 
 
 <br>

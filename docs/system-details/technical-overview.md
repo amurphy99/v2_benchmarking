@@ -9,6 +9,8 @@ Prepared by Andrew Murphy, DePaul University | PI: Dr. Casey C. Bennett
 
 Participants talk with an on-screen avatar in their web browser. Our server sends their speech to Google Cloud to be transcribed, passes the transcript to a large language model (LLM) at Indiana University to write the avatar's reply, and has Google Cloud turn that reply into speech. The sections below cover each service and model.
 
+<img src="../images/study/participant-task-start.webp" width="700" alt="What a participant sees before a speech task starts: the avatar, the space for their task card, and a Start button">
+
 ## **Hosting (Google Cloud)**
 
 Our server runs on a virtual machine in Google Cloud (Compute Engine). It keeps conversation transcripts in its own database, and session audio recordings are stored in Google Cloud Storage. All traffic to and from the server is encrypted (HTTPS/TLS), and Google Cloud encrypts all stored data by default.

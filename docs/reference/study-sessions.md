@@ -11,14 +11,25 @@ A "study session" walks one participant through a "protocol" one step at a time,
 **(1) Build a protocol**\
 Under `Studies`, open `Protocols`, create a new protocol (or open an existing one), add the steps in order, and configure each one.
 
+<img src="../images/study/protocol-timeline.webp" width="760" alt="A protocol's timeline: questionnaires, instructions, a break, and the three speech tasks, with their cue pills and the steps that wait for the researcher">
+<br><br>
+<img src="../images/study/protocol-step.webp" width="760" alt="One speech task step opened in the protocol designer: its task, its version, and a switch for each cue">
+<br><br>
+
 **(2) Start a session**\
 Under `Studies`, open `Study Sessions` and press "Start session". Pick a study account and the protocol, and type the participant ID (you track which ID matches each participant; the system doesn't know). *An account can only be in one session at a time.*
+
+<img src="../images/study/session-start.webp" width="760" alt="The Start a session form on the Study Sessions page: study account, protocol, participant ID, pilot, and notes">
+<br><br>
 
 **(3) Participant setup**\
 Log the participant in on whatever study account you started the session for.
 
 **(4) Session**\
 The participant completes the session, pressing "Start" or "Continue" on each step as they go, and the researcher can follow along via the `Study Sessions` page.
+
+<img src="../images/study/session-running.webp" width="760" alt="The top of a running session's page: the step it is on, how long its chat has run, and Open live chat, End chat, Skip, and Restart">
+<br><br>
 
 **(5) Finish**\
 After the last step the participant sees a thank-you screen, and the data is saved automatically.
@@ -46,6 +57,12 @@ During a session, whatever step the participant is currently on will be in one o
 
 - *A speech task only counts as done if its chat ended normally and the participant actually said something. A chat that ended because nobody was using it counts as interrupted.*
 
+| `Waiting` | `Ready` (a questionnaire) |
+|:---:|:---:|
+| <img src="../images/study/participant-waiting.webp" width="400" alt="The participant's screen while a step waits for release: Please wait"> | <img src="../images/study/participant-questionnaire.webp" width="400" alt="The participant's screen for a questionnaire: its title, its introduction, and the first question"> |
+| **`Ready`** (a speech task) | **`Interrupted`** |
+| <img src="../images/study/participant-task-start.webp" width="400" alt="The participant's screen for a speech task before it starts: the avatar, an empty card, and Start"> | <img src="../images/study/participant-try-again.webp" width="400" alt="The participant's screen after a try that didn't finish: the same stage, with a note to press Start again"> |
+
 
 
 <br>
@@ -67,6 +84,9 @@ Researchers have access to the following set of controls from the session page:
 
 - *A questionnaire whose answers were already submitted can't be restarted.*
 - *Skipping or restarting a step, or ending the session, also ends a chat that is running in it.*
+
+<img src="../images/study/session-waiting.webp" width="760" alt="The top of a session's page while a step waits for the researcher: Release and Skip">
+<br><br>
 
 Full details are in the [study README](../../backend/chat_app/services/study/README.md#sessions).
 

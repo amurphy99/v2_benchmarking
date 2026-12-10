@@ -9,6 +9,9 @@ Currently, three separate settings influence this: `User.is_staff` (admins), `Ac
 > **Adding Accounts and Manager-Participant [Links](#links):**\
 > **There is no public signup.** Staff accounts create new account logins on the **Accounts** tab. In the same page, staff can also link a manager account (a "caregiver" or "researcher") to participants, from that account's card.
 
+<img src="../images/accounts/accounts-staff.webp" width="800" alt="The staff Accounts page: Create account, the filters by kind of account and language, and the caregivers' cards with their linked participants">
+
+
 
 
 ## Roles
@@ -20,6 +23,11 @@ Currently, three separate settings influence this: `User.is_staff` (admins), `Ac
 | **Caregiver**          | `/goal`           | Older caregiver header and bottom bar | Linked participants | No | Their participants' settings, from a card on Monitor |
 | **Patient**            | `/goal`           | No monitor access.<br> Can access the chat page (`/chat`) | Their own | No | No |
 | **Study account**      | `/study`<br> only | No monitor access.<br> Exclusive access to study page (`/study`) | None, not even its own | | |
+
+| | Monitor header |
+|---|---|
+| **Staff**      | <img src="../images/accounts/header-staff.webp" width="700" alt="The staff Monitor header: Chat History, Studies, Activity Instructions, Accounts, and Settings"> |
+| **Researcher** | <img src="../images/accounts/header-researcher.webp" width="331" alt="The researcher Monitor header: Chat History, Studies, and Participants"> |
 
 
 
