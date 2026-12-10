@@ -364,6 +364,7 @@ class ProfilingJob(models.Model):
 class ProfileEntryQuerySet(models.QuerySet):
     # Count participant messages, not quote spans or model-generated facts.
     def with_mention_stats(self):
+        """Attach counts and observation dates derived from active participant evidence."""
         mentions = Q(evidence__is_active=True, evidence__speaker="participant")
         return self.annotate(
             mention_count      = Count("evidence__message", filter=mentions, distinct=True),
@@ -426,6 +427,7 @@ class ProfileEntry(models.Model):
         ]
 
     def clean(self):
+        """Check replacement ownership and the event's timezone-aware date/time bounds."""
         super().clean()
         if self.superseded_by_id and self.superseded_by.profile_id != self.profile_id:
             raise ValidationError({"superseded_by": "A replacement must belong to the same participant."})
@@ -482,6 +484,7 @@ class ProfileEvidence(models.Model):
         ]
 
     def clean(self):
+        """Check that source messages, quotes, context, and timestamps belong together."""
         super().clean()
         if not (self.entry_id and self.message_id and self.source_job_id): return
         message, entry, job = self.message, self.entry, self.source_job

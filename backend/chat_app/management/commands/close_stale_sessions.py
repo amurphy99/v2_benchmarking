@@ -28,8 +28,10 @@ class Command(BaseCommand):
     # Close every row whose WebSocket disappeared with the earlier process
     @transaction.atomic
     def handle(self, *args: object, **options: object) -> None:
+        """Close orphaned sessions and queue eligible activity transcripts in the same transaction."""
         closed = 0
         for session in ChatSession.objects.select_for_update().filter(is_active=True):
+            # Retain any earlier end time and leave extraction to the separate worker.
             session.is_active = False
             session.end_ts = session.end_ts or timezone.now()
             session.save(update_fields=["is_active", "end_ts"])

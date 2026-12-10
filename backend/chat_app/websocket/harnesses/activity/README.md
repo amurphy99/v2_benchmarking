@@ -136,6 +136,75 @@ establish conversational quality or improved response latency.
   a current-state response before the closing offer. Complete-audio delivery is
   separate from state commitment.
 
+## Post-session participant profiles
+
+Completed, nonempty `chat_type=activity` sessions from live client sources queue a
+durable `ProfilingJob`. Normal disconnect, reconnect closure, and startup recovery
+all use the same queue helper. Session closure and enqueueing share a transaction;
+the existing summary/sentiment/risk analysis runs independently. Other chat types
+and demo/imported fixtures are excluded from automatic profiling.
+
+Background processing in the existing backend reads saved messages, calls
+`agents/profiling.py` for extraction and review, validates source quotes and
+temporal structure, then reconciles existing
+claims. Exact duplicate claims reuse their entry; ambiguous matches use an additional
+bounded agent call. Reviewed batches and canonical commits are checkpointed, so an
+embedding retry does not rerun extraction. Oversized outputs split into smaller
+message batches; unsupported/invalid output is retried or reported as failed rather
+than accepted as an empty profile.
+
+Entries/evidence live in the main database. IU `embeddinggemma-300m` vectors live in
+the vector database, with model/input/configuration versions and canonical revision
+checks. Worker leases reject late results after recovery; jobs for the same participant
+run one at a time. The worker periodically removes orphaned or stale vector rows.
+
+The effective fallback timezone is `America/Indiana/Indianapolis` (EST in winter,
+EDT in summer). A configured participant timezone takes precedence; sessions freeze
+the chosen timezone and whether it was assumed. Message timestamps, not processing
+time, anchor relative dates. UTC database storage remains unchanged.
+
+Profiling requires `USE_LLM=true` and `PROFILING_ENABLED=true` in the backend
+environment. The backend starts one background processor per event loop on its
+first HTTP/WebSocket request, so previously queued jobs resume after a restart.
+Session closing also ensures that processor is running before summary generation.
+Profiling does not delay the request or depend on the summary call succeeding.
+No manual worker startup, extra container, or Compose change is required.
+
+The processor polls for queued work/retries while the backend is running. Database
+leases coordinate competing backend processes, and checkpoints survive process
+restarts. After an abrupt termination, an interrupted job becomes claimable when
+its saved lease expires. The command below remains available for an explicit
+one-time diagnostic run from `backend/`:
+
+```bash
+docker compose -f docker-compose.backend.yaml exec backend \
+  python manage.py process_profiling_jobs --once --skip-checks
+```
+
+The command also supports `--session-id 42` (an eligible completed session),
+`--retry-job 12` (resume/reset its attempts), `--reindex-job 12` (reuse committed
+raw entries), and `--check-embedding` (synthetic IU compatibility check, no DB writes).
+`--session-id` never closes an active conversation or includes an imported fixture.
+See `/api/profile-entries/`, `/api/admin/profiling-jobs/`, or the read-only Django
+admin to inspect results. These commands are optional diagnostics; normal activity
+chats trigger processing automatically.
+
+Console progress logs include the profiling job/session IDs, LLM call start and
+success with elapsed time, database insertion start/commit, and a final new-entry
+count. Queue and processing messages use the existing backend logger and cyan
+color. A queued message means the session was scheduled, not that an LLM call has
+started. Existing entries receiving more evidence do not
+count as newly added profile entries.
+
+Settings live under `PROFILING_*` in `backend/settings.py`; defaults enable queueing,
+use the configured chat model with high reasoning effort, allow 180 seconds/8,192
+output tokens per agent call, and bound retries/leases. Set `PROFILING_ENABLED=false`
+to stop queueing/processing, or change `PROFILING_REASONING_EFFORT` for IU compatibility.
+Reconciliation currently considers at most 60 recent overlapping-tag memories and
+up to eight possible targets per candidate. This is a conservative study baseline;
+evaluate paraphrase matching, ambiguity and extraction coverage on real conversations.
+Live planner/responder use of profile entries remains later activity work.
+
 ## Run tests in Docker
 
 Start Docker Desktop and run commands from the repository's `backend/` directory.
@@ -169,8 +238,8 @@ docker compose -f docker-compose.backend.yaml run --rm \
 ```
 
 This command writes a migration through the source mount; it does not apply it to
-the application database. Review and commit migration files with their model changes;
-the chat app's migration history is no longer excluded by `.gitignore`.
+the application database. Preserve migration history with model changes; the current
+`.gitignore` excludes the chat app's migration files.
 
 Run the focused suite in a disposable backend container:
 

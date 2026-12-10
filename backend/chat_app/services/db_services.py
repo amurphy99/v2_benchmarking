@@ -35,6 +35,7 @@ from  .chat_info.imageHelpers   import get_image_for_topics
 from .llm.chat_utilities              import normalize_text
 from .llm.non_chat.post_chat_analysis import post_chat_analysis
 from .profiling import enqueue_session_profiling, profile_timezone
+from .profiling_runner import start_background_profiling
 
 
 # ================================================================================
@@ -93,6 +94,10 @@ class ChatService:
         if not valid: return None
         logger.info(f"{RED}[DB] ChatSession {BOLD}{session.id}{UNBOLD}: valid={BOLD}{valid}{UNBOLD}, num messages={BOLD}{len(messages)}{UNBOLD}. {RESET}")
 
+        # Start profiling independently of summary generation. Its durable job
+        # was committed above, and repeated close calls reuse the same background task.
+        start_background_profiling()
+
         # Run a post-chat analysis to fill out the rest of the fields
         analysis = await post_chat_analysis(messages) # summary, topics, sentiment, emotion
 
@@ -118,6 +123,7 @@ class ChatService:
     @staticmethod
     @transaction.atomic
     def prepare_session_for_analysis(user_id, session_id):
+        """Finalize saved messages and queue eligible profiling before slower session analysis."""
         # Get user and session objects with their IDs
         try:
             user    = User       .objects.get(id=   user_id)
@@ -248,6 +254,7 @@ class ChatService:
     @staticmethod
     @transaction.atomic
     def close_any_active_session(user) -> list[dict[str, object]]:
+        """Close earlier sessions and queue their activity profiling before a new chat opens."""
         profile = get_profile(user)
         sessions = list(ChatSession.objects.select_for_update().filter(profile=profile, is_active=True))
         closed   = []
@@ -267,6 +274,7 @@ class ChatService:
     @staticmethod
     @transaction.atomic
     def deactivate_session(session_id: int) -> bool:
+        """Persist session closure and its profiling job together after staged turns are saved."""
         session = ChatSession.objects.select_for_update().filter(id=session_id).first()
         if session is None: return False
 

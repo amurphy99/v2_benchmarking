@@ -1,4 +1,5 @@
-"""Activity closure, grounded profiling, retry recovery, and the separate vector index."""
+"""Activity closure, automatic processing, grounded profiling, and vector retry recovery."""
+import asyncio
 import json
 import math
 from datetime import date, datetime, timedelta, timezone as datetime_timezone
@@ -9,6 +10,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import instructor
 from asgiref.sync import async_to_sync
+from channels.db import database_sync_to_async
 from django.contrib.auth import get_user_model
 from django.core.management import call_command, CommandError
 from django.db import transaction
@@ -18,9 +20,11 @@ from openai import AsyncOpenAI
 
 from chat_app.management.commands.process_profiling_jobs import retry_job
 from chat_app.models import Account, ChatMessage, ChatSession, Profile, ProfileEntry, ProfileEvidence, ProfilingJob
+from chat_app.profile_schema import ProfileTag, PROFILE_TAG_CHOICES, PROFILE_TAGS, PROFILE_TAG_GUIDE, validate_profile_tags
 from chat_app.services.db_services import ChatService
+from chat_app.services import profiling_runner
 from chat_app.services.profiling import agent_payload, claim_job, enqueue_session_profiling, process_job, prune_profile_embeddings
-from chat_app.websocket.agents.profiling import EntryProposal, ProfileExtraction, ProfileReconciliation, ProfilingAgent, ProfilingOutputLimit
+from chat_app.websocket.agents.profiling import EntryProposal, ProfileExtraction, ProfileReconciliation, ProfilingAgent, ProfilingOutputLimit, SYSTEM_PROMPT
 from rag_vectorstore.models import ProfileEntryEmbedding
 from rag_vectorstore.services.profile_embeddings import ProfileEmbeddingProvider
 
@@ -100,9 +104,45 @@ class ProfilingIntegrationTests(TransactionTestCase):
         self.assertIsNone(enqueue_session_profiling(ChatSession.objects.create(profile=self.profile, chat_type="activity", is_active=False)))
 
     def test_summary_failure_cannot_lose_the_profiling_job(self):
-        with patch("chat_app.services.db_services.post_chat_analysis", new=AsyncMock(side_effect=RuntimeError("summary unavailable"))):
+        with patch("chat_app.services.db_services.start_background_profiling") as start, \
+             patch("chat_app.services.db_services.post_chat_analysis", new=AsyncMock(side_effect=RuntimeError("summary unavailable"))):
             with self.assertRaises(RuntimeError): async_to_sync(ChatService.close_session)(self.user.id, self.session.id)
+        start.assert_called_once()
         self.assertEqual(ProfilingJob.objects.get(session=self.session).status, "queued")
+
+    def test_session_close_automatically_creates_profile_even_when_summary_fails(self):
+        """Closing the session must run profiling without a manual worker or summary success."""
+        agent, embeddings = self.agent(), self.embeddings()
+
+        async def run():
+            """Keep the application loop alive until the automatic task commits this profile."""
+            with patch.dict("os.environ", {"USE_LLM": "true"}), \
+                 patch.object(profiling_runner, "_profiling_task", None), \
+                 patch.object(profiling_runner, "ProfilingAgent", return_value=agent), \
+                 patch.object(profiling_runner, "ProfileEmbeddingProvider", return_value=embeddings), \
+                 patch("chat_app.services.db_services.post_chat_analysis", new=AsyncMock(side_effect=RuntimeError("summary unavailable"))):
+                try:
+                    with self.assertRaises(RuntimeError):
+                        await ChatService.close_session(self.user.id, self.session.id)
+
+                    async def wait_for_profile():
+                        """Observe the durable job instead of assuming a fixed inference delay."""
+                        while True:
+                            job = await database_sync_to_async(ProfilingJob.objects.get)(session_id=self.session.id)
+                            if job.status in {"succeeded", "failed"}: return job
+                            await asyncio.sleep(0.01)
+                    job = await asyncio.wait_for(wait_for_profile(), timeout=5)
+                    self.assertEqual(job.status, "succeeded", job.last_error)
+                finally:
+                    task = profiling_runner._profiling_task
+                    if task is not None:
+                        task.cancel()
+                        await asyncio.gather(task, return_exceptions=True)
+
+        async_to_sync(run)()
+        self.assertEqual(ProfileEntry.objects.count(), 1)
+        self.assertEqual(ProfileEntryEmbedding.objects.count(), 1)
+        agent.extract.assert_awaited_once()
 
     def test_reconnect_and_startup_recovery_queue_activity_sessions(self):
         ChatService.close_any_active_session(self.user)
@@ -123,7 +163,8 @@ class ProfilingIntegrationTests(TransactionTestCase):
     def test_end_to_end_persists_grounded_raw_entries_and_separate_vectors(self):
         job = self.queue()
         agent = self.agent()
-        self.assertTrue(self.run_job(job, agent))
+        with self.assertLogs("chat_app.services.profiling", level="INFO") as logs:
+            self.assertTrue(self.run_job(job, agent))
         job.refresh_from_db()
         entry = ProfileEntry.objects.with_mention_stats().get()
         evidence = ProfileEvidence.objects.get()
@@ -139,6 +180,15 @@ class ProfilingIntegrationTests(TransactionTestCase):
         self.assertIn(entry.summary, vector.input_text)
         self.assertIn("event_date_start: 2026-12-15", vector.input_text)
         self.assertIn("event_status: planned", vector.input_text)
+        self.assertEqual(job.reviewed_result["new_entry_count"], 1)
+        # We report completed calls and committed rows in order, without logging
+        # the participant's transcript or the contents of their profile entries.
+        messages = [record.getMessage() for record in logs.records]
+        stages = ["Calling LLM extraction", "LLM extraction succeeded", "Calling LLM review", "LLM review succeeded",
+                  "Starting database insertion", "Database insertion committed", "Completed: 1 new profile entries added"]
+        positions = [next(index for index, message in enumerate(messages) if stage in message) for stage in stages]
+        self.assertEqual(positions, sorted(positions))
+        self.assertNotIn(self.message.content, "\n".join(messages))
         agent.extract.assert_awaited_once()
         agent.review.assert_awaited_once()
 
@@ -148,12 +198,15 @@ class ProfilingIntegrationTests(TransactionTestCase):
         self.assertFalse(self.run_job(job, embeddings=bad))
         job.refresh_from_db()
         self.assertEqual((job.status, job.stage), ("retry", "embedding"))
+        self.assertEqual(job.reviewed_result["new_entry_count"], 1)
         self.assertEqual(ProfileEntry.objects.count(), 1)
         self.assertEqual(ProfileEntryEmbedding.objects.count(), 0)
         agent = self.agent()
-        self.assertTrue(self.run_job(job, agent))
+        with self.assertLogs("chat_app.services.profiling", level="INFO") as logs:
+            self.assertTrue(self.run_job(job, agent))
         agent.extract.assert_not_awaited()
         agent.review.assert_not_awaited()
+        self.assertTrue(any("Completed: 1 new profile entries added" in record.getMessage() for record in logs.records))
         self.assertEqual(ProfileEntry.objects.count(), 1)
         self.assertEqual(ProfileEntryEmbedding.objects.count(), 1)
 
@@ -164,6 +217,8 @@ class ProfilingIntegrationTests(TransactionTestCase):
         job = enqueue_session_profiling(session)
         agent = self.agent(self.proposal(message))
         self.assertTrue(self.run_job(job, agent))
+        job.refresh_from_db()
+        self.assertEqual(job.reviewed_result["new_entry_count"], 0)
         self.assertEqual(ProfileEntry.objects.count(), 1)
         self.assertEqual(ProfileEntry.objects.with_mention_stats().get().mention_count, 2)
         self.assertEqual(ProfileEntryEmbedding.objects.count(), 1)
@@ -263,7 +318,10 @@ class ProfilingIntegrationTests(TransactionTestCase):
         proposal.evidence[0].temporal_expression = ""
         agent = self.agent(proposal)
         agent.reconcile.return_value = ProfileReconciliation.model_validate({"decisions": [{"candidate_index": 0, "action": "supersedes", "target_entry_id": original.id}]})
-        self.assertFalse(self.run_job(enqueue_session_profiling(session), agent))
+        with self.assertLogs("chat_app.services.profiling", level="INFO") as logs:
+            self.assertFalse(self.run_job(enqueue_session_profiling(session), agent))
+        self.assertFalse(any("Database insertion committed" in record.getMessage() for record in logs.records))
+        self.assertFalse(any("Completed:" in record.getMessage() for record in logs.records))
         original.refresh_from_db()
         self.assertEqual(original.status, "active")
         self.assertEqual(ProfileEntry.objects.count(), 1)
@@ -307,6 +365,91 @@ class ProfilingIntegrationTests(TransactionTestCase):
 
 
 class ProfilingClientTests(SimpleTestCase):
+    @override_settings(PROFILING_ENABLED=True)
+    def test_automatic_processor_starts_once_per_event_loop(self):
+        """Multiple requests/closures share one task that outlives an individual request."""
+        async def run():
+            gate = asyncio.Event()
+            async def process():
+                """Keep the processor alive until the test cancels the application-owned task."""
+                await gate.wait()
+            with patch.dict("os.environ", {"USE_LLM": "true"}), \
+                 patch.object(profiling_runner, "_profiling_task", None), \
+                 patch.object(profiling_runner, "run_profiling_queue", new=AsyncMock(side_effect=process)) as queue:
+                task = profiling_runner.start_background_profiling()
+                self.assertIs(task, profiling_runner.start_background_profiling())
+                await asyncio.sleep(0)
+                queue.assert_awaited_once()
+                self.assertFalse(task.done())
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                replacement = profiling_runner.start_background_profiling()
+                self.assertIsNot(replacement, task)
+                await asyncio.sleep(0)
+                self.assertEqual(queue.await_count, 2)
+                replacement.cancel()
+                await asyncio.gather(replacement, return_exceptions=True)
+        async_to_sync(run)()
+
+    @override_settings(PROFILING_ENABLED=True)
+    def test_dummy_llm_mode_does_not_start_background_requests(self):
+        """Local dummy-chat tests must not launch the hosted profiling client."""
+        with patch.dict("os.environ", {"USE_LLM": "false"}), \
+             patch.object(profiling_runner, "fire_and_log") as background:
+            self.assertIsNone(profiling_runner.start_background_profiling())
+        background.assert_not_called()
+
+    def test_asgi_wrapper_starts_processing_without_delaying_the_request(self):
+        """Serving HTTP traffic automatically wakes durable jobs left by an earlier process."""
+        application = AsyncMock()
+        scope = {"type": "http"}
+        receive, send = AsyncMock(), AsyncMock()
+        with patch.object(profiling_runner, "start_background_profiling") as start:
+            async_to_sync(profiling_runner.ProfilingBackgroundApp(application))(scope, receive, send)
+        start.assert_called_once()
+        application.assert_awaited_once_with(scope, receive, send)
+
+    def test_automatic_queue_reuses_the_existing_job_processor(self):
+        """The backend processes already-queued work through the same leased job path."""
+        async def run():
+            async with AsyncOpenAI(api_key="test", base_url="http://test/v1") as client:
+                # Special methods are looked up on the class, so provide an ordinary
+                # async context manager instead of relying on instance attributes.
+                class ClientContext:
+                    async def __aenter__(self):
+                        """Supply a client whose model requests are replaced by the processor mock."""
+                        return client
+                    async def __aexit__(self, *args):
+                        """Let the surrounding client context perform its own cleanup."""
+                        return False
+                with patch.object(profiling_runner, "create_profiling_client", return_value=ClientContext()), \
+                     patch.object(profiling_runner, "prune_profile_embeddings", return_value=0), \
+                     patch.object(profiling_runner, "claim_job", side_effect=[(12, "token"), None]), \
+                     patch.object(profiling_runner, "process_job", new=AsyncMock(return_value=True)) as process:
+                    self.assertEqual(await profiling_runner.run_profiling_queue(once=True), 1)
+                    self.assertEqual(process.await_args.args[:2], (12, "token"))
+        async_to_sync(run)()
+
+    def test_catalog_drives_agent_schema_models_filters_and_prompt(self):
+        """Keep the agent, storage/API choices, and prompt tied to one tag catalog."""
+        from chat_app.api.serializers import ProfileEntryFilterSerializer
+
+        values = [tag.value for tag in ProfileTag]
+        schema = EntryProposal.model_json_schema()
+        self.assertEqual(schema["$defs"]["ProfileTag"]["enum"], values)
+        self.assertEqual(schema["properties"]["tags"]["maxItems"], len(values))
+        self.assertEqual(list(PROFILE_TAGS), values)
+        self.assertEqual(PROFILE_TAG_CHOICES, [(tag.value, tag.label) for tag in ProfileTag])
+        self.assertEqual(list(ProfileEntryFilterSerializer().fields["tag"].choices), values)
+        for model in (ProfileEntry, ProfileEvidence, ProfileEntryEmbedding):
+            self.assertEqual(list(model._meta.get_field("tags").base_field.choices), PROFILE_TAG_CHOICES)
+        for tag in ProfileTag:
+            validate_profile_tags([tag.value])
+            self.assertIn(f"{tag.value}: {tag.description}", PROFILE_TAG_GUIDE)
+        self.assertIn(PROFILE_TAG_GUIDE, SYSTEM_PROMPT)
+        sample = next(iter(ProfileTag))
+        self.assertEqual(str(sample), sample.value)
+
     def test_iu_embedding_shape_and_order_are_checked_and_vectors_normalized(self):
         client = SimpleNamespace(embeddings=SimpleNamespace(create=AsyncMock(return_value=SimpleNamespace(data=[
             SimpleNamespace(index=1, embedding=[2.0] * 768), SimpleNamespace(index=0, embedding=[1.0] * 768)]))))

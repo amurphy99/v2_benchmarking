@@ -62,9 +62,10 @@ Example: participant 7 has summary **“Plans to attend a wedding on December 15
 timezone `America/Chicago`, precision `day`, and status `planned`. After that date,
 the status remains planned until new evidence says otherwise.
 
-The twelve allowed tags are `identity`, `robot_rapport`, `places`, `work`, `people`,
-`pets_animals`, `music_media`, `hobbies_active`, `hobbies_creative`, `food_traditions`,
-`routine_plans`, and `avoid`. One entry can have several tags without being duplicated.
+The tag catalog is defined once in [profile_schema.ProfileTag](profile_schema.py).
+It supplies the model choices, agent schema, prompt descriptions, and validation.
+Each definition includes the stored value, display name, and meaning. One entry
+can have several tags without being duplicated.
 
 ### ProfileEvidence — the original supporting passage
 
@@ -109,7 +110,8 @@ Table: `chat_app_profilingjob`.
 Example: session 42, transcript hash A, pipeline `profile-v1`, stage `embedding`,
 status `retry`. The worker retries embeddings using `reviewed_result` instead of
 extracting the conversation again. Checkpoints retain the message-batch plan,
-reviewed extractions, and committed entry IDs. Failed/expired work can resume safely.
+reviewed extractions, committed entry IDs, and the number of newly created entries.
+Failed/expired work can resume safely without losing the committed new-entry count.
 
 `Profile.memory_revision` advances with atomic profile commits and rejects stale
 reconciliation. Sessions freeze the participant timezone or the configured
@@ -167,9 +169,9 @@ policy in the main DB.
 
 ## Migrations and implementation boundary
 
-New migrations: `chat_app/0007_participant_profiles` and
-`rag_vectorstore/0003_participant_profiles`. After review, apply them through the
-project's configured Django environment, once for each database:
+Schema migrations: `chat_app/0007_participant_profiles` and
+`rag_vectorstore/0003_participant_profiles`. Apply them through the project's
+configured Django environment, once for each database:
 
 ```bash
 python manage.py migrate --database=default
@@ -179,6 +181,10 @@ python manage.py migrate --database=vector
 Preserve the existing main-database migration history when reproducing this schema;
 the current `.gitignore` excludes those files. No data backfill or existing-table
 deletion is included. The profiling integration adds no further schema migration.
+Changing the catalog's stored tag values requires a new migration for the database
+tag constraints; the existing migration files remain historical snapshots.
 Completed live activity sessions now queue extraction/review/reconciliation and
-vector indexing for the separate worker. Agent prompts are in `websocket/agents/profiling.py`;
-execution/recovery is in `services/profiling.py`. Conversational retrieval comes later.
+vector indexing in the existing backend. `services/profiling_runner.py` starts the
+processor automatically on HTTP/WebSocket traffic and session closing. Agent prompts
+are in `websocket/agents/profiling.py`; validated writes/recovery are in
+`services/profiling.py`. Conversational retrieval comes later.
