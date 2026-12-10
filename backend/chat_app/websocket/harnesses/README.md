@@ -194,9 +194,9 @@ profile set to a language its chat type lacks records `en-US`.
 
 | Language | Chat types that run in it | Speech recognition | Voice |
 |---|---|---|---|
-| `en-US`, `en-GB` | All of them | Speech-to-Text v1 `latest_long` or v2 `long`, picked by `STT_LONG_API` (v1 for now) | `en-US-Chirp3-HD-Algenib`, `en-GB-Chirp3-HD-Algenib` |
-| `de-DE` | `speech_elicitation`, `cooperative_planning`, `map_task` | The same as English | `de-DE-Chirp3-HD-Algenib` |
-| `el-GR` | The same three | Speech-to-Text v1, `default` (it writes no punctuation) | `el-GR-Chirp3-HD-Algenib` |
+| `en-US`, `en-GB` | All of them | Speech-to-Text v1 `latest_long` or v2 `long`, picked by `STT_LONG_API` (v1 for now) | `en-US-Chirp3-HD-Achernar`, `en-GB-Chirp3-HD-Achernar` |
+| `de-DE` | `speech_elicitation`, `cooperative_planning`, `map_task` | The same as English | `de-DE-Chirp3-HD-Achernar` |
+| `el-GR` | The same three | Speech-to-Text v1, `default` (it writes no punctuation) | `el-GR-Chirp3-HD-Achernar` |
 
 `languages.py` has one row per language (`CHAT_LANGUAGES`), and everything else follows from
 the row a chat is built with (`ChatHarness.language`, and `ChatConsumer.language`):

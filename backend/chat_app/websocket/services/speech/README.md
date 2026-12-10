@@ -14,8 +14,8 @@ A chat is recognized and spoken in one language, the one its harness was built w
 
 | Language | Speech-to-Text | Model | Punctuation | Voice |
 |---|---|---|---|---|
-| `en-US`, `en-GB`, `de-DE` | v1 (Google's global endpoint) or v2 at `us-speech.googleapis.com` (the `us` multi-region), picked by `STT_LONG_API`: **v1 for now** (below) | `latest_long` on v1, `long` on v2 (the same model) | Yes | `<tag>-Chirp3-HD-Algenib` |
-| `el-GR` | v1 | `default` | No | `el-GR-Chirp3-HD-Algenib` |
+| `en-US`, `en-GB`, `de-DE` | v1 (Google's global endpoint) or v2 at `us-speech.googleapis.com` (the `us` multi-region), picked by `STT_LONG_API`: **v1 for now** (below) | `latest_long` on v1, `long` on v2 (the same model) | Yes | `<tag>-Chirp3-HD-Achernar` |
+| `el-GR` | v1 | `default` | No | `el-GR-Chirp3-HD-Achernar` |
 
 * **Two recognition APIs, one provider.** `speech.stt.recognition_api` puts both behind one interface: the client and its settings, the requests one stream sends (a v2 stream names its recognizer and settings in its first request, and takes at most 25 KB of audio in each one after), and where a result keeps its end time and its word times. `SpeechToTextProvider` owns the queue, the barriers, and the stream rotation either way, so both give the chat the same interims, finals, and word timestamps.
 * **Which model, and where.** English and German use `long`, the model v1 calls `latest_long`: in tests the two gave the same interims, word times, and finals. It sends an interim every tenth of a second or so. On v1 it runs at Google's global endpoint, with no fixed location. On v2 it runs in the `us` multi-region, the US location that offers it for all three languages (`us-central1` has it for US English only). Google's Locations API lists what each location offers per language: `GET https://<location>-speech.googleapis.com/v2/projects/<project>/locations/<location>`.

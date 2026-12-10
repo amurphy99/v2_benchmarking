@@ -33,7 +33,7 @@ from typing      import Literal
 import re, unicodedata
 
 # The named Chirp 3: HD voice every language speaks with (a placeholder until the study picks one)
-TTS_PERSONA = "Algenib"
+TTS_PERSONA = "Achernar"
 
 # The API that recognizes English and German, and what each API calls their model (the same one)
 # TODO: Back to "v2" once the deployed key has `roles/speech.client` (`services/speech/README.md`)

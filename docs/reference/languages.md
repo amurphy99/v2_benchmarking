@@ -16,7 +16,7 @@ A chat runs in one language from start to finish. Each participant's language (`
 | | English (US, UK) | German | Greek |
 |---|:---:|:---:|:---:|
 | **Speech-to-text** | ✅<br>v1 `latest_long`<br>(`STT_LONG_API = "v1"`) | ⚠️<br>Same v1 model as English, but not yet tested live on v1 | ✅<br>v1 `default`. No punctuation, and it ends utterances more slowly (1.6–2.5 s) |
-| **Text-to-speech** | ✅<br>Chirp 3 HD "Algenib" | ✅<br>Same voice | ✅<br>Same voice |
+| **Text-to-speech** | ✅<br>Chirp 3 HD "Achernar" | ✅<br>Same voice | ✅<br>Same voice |
 | **LLM replies** | ✅ | ✅<br>English prompts plus German rules, formal *Sie* | ✅<br>English prompts plus Greek rules, formal *εσείς* |
 | **Speech Tasks**<br> (planning, Map Task, speech elicitation) | ✅ | ✅ | ✅ |
 | **Other chat types**<br> (active listening, unguided, activity) | ✅ | ❌<br>Runs in English instead | ❌<br>Runs in English instead |
