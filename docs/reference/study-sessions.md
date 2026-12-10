@@ -34,9 +34,10 @@ The participant completes the session, pressing "Start" or "Continue" on each st
 **(5) Finish**\
 After the last step the participant sees a thank-you screen, and the data is saved automatically.
 
-| Choices and typed answers (pre-session) | Ratings (mid-session) |
-|:---:|:---:|
-| <img src="../images/study/session-answers-choices.webp" width="400" alt="A finished session's pre-session questionnaire opened on its session page: each question beside its answer, with chosen options, a typed answer, Not asked, and Not answered"> | <img src="../images/study/session-answers-ratings.webp" width="400" alt="The same session's mid-session questionnaire: each statement beside its rating, as a number, five dots, and the point's label"> |
+<img src="../images/study/session-finished.webp" width="760" alt="A finished session's page, opened from Study Sessions: the participant ID, study account, and protocol, the Finished summary, and the pre-session questionnaire step opened to show each question beside its answer">
+<br><br>
+<img src="../images/study/session-finished-ratings.webp" width="760" alt="Further down the same page, the mid-session questionnaire step opened: each statement beside its rating, as a number, five dots, and the point's label">
+<br><br>
 
 
 <br>
