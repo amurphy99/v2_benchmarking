@@ -3,10 +3,12 @@ REST endpoints for studies: the library, protocols, and sessions.
 --------------------------------------------------------------------------------
 `backend.chat_app.api.study.views`
 
-The library, the protocols, and the sessions' own endpoints are for staff and
-researchers only (`mixins.is_researcher`). The library is every questionnaire
-and text page a study protocol can use, in each language it has
-(`services/study/library.py`). Protocols are one shared set: any researcher
+The library, the speech task materials, the protocols, and the sessions' own
+endpoints are for staff and researchers only (`mixins.is_researcher`). The
+library is every questionnaire and text page a study protocol can use, in each
+language it has (`services/study/library.py`), and the task materials are what
+every speech task variant holds: its maps, its card and constraints, or its
+topic (`services/study/task_materials.py`). Protocols are one shared set: any researcher
 reads, changes, copies, and deletes any of them, and a lock keeps a finished one
 as it is. A researcher reaches only the sessions on the study accounts linked to
 them (`mixins.monitored_profiles`), and staff reach every one.
@@ -38,6 +40,7 @@ from ...models                          import StudyProtocol, StudySession, Stud
 from ...services.study.library          import library_view
 from ...services.study.participant_view import participant_view
 from ...services.study.sessions         import AnswersRefused, StudyRefused, StudyService
+from ...services.study.task_materials   import task_materials_view
 from  ..mixins                          import is_researcher, monitored_profiles, owns_study_account
 from   .serializers                     import AnswersSerializer, StudyProtocolSerializer, StudySessionDetailSerializer, StudySessionSerializer, StudySessionStartSerializer
 
@@ -74,6 +77,21 @@ class StudyLibraryView(APIView):
     # The files as they were loaded when the backend started
     def get(self, request: Request) -> Response:
         return Response(library_view())
+
+# Let staff and researchers read what every speech task variant holds: its maps, card, or topic
+class StudyTaskMaterialsView(APIView):
+    """
+    GET /api/study/tasks/ => {"tasks"}: each task chat type's variants, whole, in each
+                             language its chat type runs in
+
+    Staff and researchers only: it holds the avatar's map and private constraints,
+    which a participant must never see.
+    """
+    permission_classes = [permissions.IsAuthenticated, IsResearcher]
+
+    # The variants as the chats loaded them when the backend started
+    def get(self, request: Request) -> Response:
+        return Response(task_materials_view())
 
 
 # --------------------------------------------------------------------------------

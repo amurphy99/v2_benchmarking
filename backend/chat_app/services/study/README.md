@@ -21,8 +21,9 @@ What a study is built from, apart from the chats themselves.
 Staff and researchers reach all three from the admin **Studies** tab
 (`frontend/src/pages/admin/study/`). Its own tabs are, in order: the Protocols page,
 where it opens, which leads to each protocol's designer; the Study Materials page, which
-shows every file in the library as a participant sees it in each language (the study
-pages, and the refusals they show, call the library "the study materials"); and the
+shows every file in the library as a participant sees it in each language, and what every
+speech task variant holds ("Speech task materials", below; the study pages, and the
+refusals they show, call the library "the study materials"); and the
 Study Sessions page, which lists every session and starts one, and leads to each
 session's own page, which follows it live and steers it. A study account itself opens
 one page, `/study` (`frontend/src/pages/study/`), which shows whatever step its session
@@ -43,6 +44,7 @@ backend/chat_app/services/study/
 +├── protocols.py                   # A protocol step's shape for each kind, and the checks before one is saved
 +├── sessions.py                    # Starting a session, where each step stands, and every move through one
 +├── participant_view.py            # What a study account's page is sent about its session
++├── task_materials.py              # What every speech task variant holds, for the Study Materials page
  │
 +├── questionnaires/                # One file per questionnaire; its name is its id
  │   ├── pre_session.json           # The study's own questionnaires, as drafts: long on purpose until the
@@ -525,7 +527,7 @@ A text page is a page of text. The participant's page adds the Continue button u
 | Key | Meaning |
 |---|---|
 | `description` | What it is for. Only researchers see it |
-| `kind` | `instructions` or `break`: what the page is. The study pages never say "text page": they name a page by its kind ("Instructions", "Break"), draw it with that kind's icon, and group the Study Materials page and the pickers by it |
+| `kind` | `instructions` or `break`: what the page is. The study pages never say "text page": they name a page by its kind ("Instructions", "Break"), draw it with that kind's icon, and group the pickers by it. The Study Materials page lists both kinds under its Info Pages tab, grouped the same way |
 | `title` | The heading participants see |
 | `blocks` | One or more of: `{"type": "text", "text"}` (a paragraph), `{"type": "heading", "text"}` (a smaller heading), `{"type": "list", "items": [...]}` (a list of points) |
 
@@ -556,6 +558,44 @@ NOTE: The German and Greek stand-ins were written alongside the code, not by a n
       speaker. Each file's `description` says so. The study's own questionnaires
       (`pre_session`, `mid_session`, `post_session`) and round pages (`round_1`,
       `round_2`) are English only so far.
+
+<br>
+
+<!-- -------------------------------------------------------------------------------- -->
+<!-- Speech Task Materials                                                            -->
+<!-- -------------------------------------------------------------------------------- -->
+## Speech task materials
+
+A protocol's chat step names a chat type and one of its variants (a map, a scenario, a
+topic). Those are not library files: each chat type keeps its own in its harness folder
+(`websocket/harnesses/README.md`). The Study Materials page shows them beside the library,
+from `GET /api/study/tasks/` (staff and researchers; `task_materials.py`):
+
+```json
+{"tasks": [
+    {"chat_type": "map_task",             "variants": [{"id": "demo",         "translations": {"en": {...}, "de": {...}, "el": {...}}}]},
+    {"chat_type": "cooperative_planning", "variants": [{"id": "dinner_party", "translations": {"en": {...}, "de": {...}, "el": {...}}}]},
+    {"chat_type": "speech_elicitation",   "variants": [{"id": "pet_person",   "translations": {"en": {...}, "de": {...}, "el": {...}}}]}
+]}
+```
+
+Variants are in the order clients pick them, each in every content language its chat type
+runs in, as the chats loaded them when the backend started. What one holds depends on its
+chat type:
+
+| Chat type | One variant in one language |
+|---|---|
+| `map_task` | `description` (where the map comes from), `giver` and `follower` (the participant's map with its route, and the avatar's with its start, as clients draw them), and `lines` |
+| `cooperative_planning` | `description`, `card` (the participant's card exactly as a chat first sends it: a `task_card` frame's data, with a blank line per item), `avatar` (`brief` and `constraints`, which the participant never sees), `items` (each with its `label` and the other names it is heard as, `also_called`), and `lines` |
+| `speech_elicitation` | `opening` (the avatar's first words) and `angles` (the fresh directions the reply prompt offers, which stay in English) |
+
+`lines` are what the avatar opens the task with (`harnesses/features/intro/`): `about`
+(what the task is), `rules` (how it works, for someone new to it), and `start` (the task's
+own first line). A scenario's also has `closing`, its last line.
+
+A new or changed map, scenario, or topic shows here once the backend has restarted with it.
+This answer holds the avatar's map and its private constraints, so a participant's login is
+refused, as is a caregiver's.
 
 <br>
 
@@ -660,6 +700,7 @@ it and adding another.
 | File | Covers |
 |---|---|
 | `chat_app/tests/test_study_library.py` | No shipped translation is left in English; what loading refuses (a translation that changes more than wording, an unknown key, a rating without a scale, a repeated id, a condition that reads no earlier choice, a text page without a kind); what a client is sent; answer checking for each item type, for a question that wasn't asked, and for a scale's answer apart from its points; and who may read the library |
+| `chat_app/tests/test_study_task_materials.py` | Every variant of the three task chat types is sent in each language; a map's two maps and opening lines; a scenario's starting card, the avatar's side, and its lines; a topic's opening and angles; and who may read them |
 | `chat_app/tests/test_study_protocols.py` | What a step may hold for each kind, and what `check_steps` refuses; who reaches protocols; saving one whole; locking; and copying |
 | `chat_app/tests/test_study_sessions.py` | Starting a session: what it copies, and what is refused (a busy account, an account that isn't the caller's study account, a protocol that can't run, a missing language); a pilot starting before its files are translated, and keeping its mark; who reaches sessions; and each of the researcher's moves |
 | `chat_app/tests/test_study_participant.py` | What the participant's page is sent and never sent, in the session's language, a pilot's untranslated file coming in English with its answers saying so, which language the page's own words are in, and what each of the participant's moves needs |

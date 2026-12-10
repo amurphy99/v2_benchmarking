@@ -14,12 +14,12 @@ from django.urls import path, include
 
 from .health      import health
 from .study.views import StudyLibraryView, StudyProtocolViewSet, StudySessionViewSet                      # Study library, protocols, and sessions (staff and researchers)
+from .study.views import StudyTaskMaterialsView                                                            # What every speech task variant holds (staff and researchers)
 from .study.views import StudyParticipantView, StudyParticipantCompleteView, StudyParticipantResponseView  # A study account's own session
 from .views import (
     AdminProfileViewSet,                     # Admin participant settings
     AdminCaregiverViewSet,                   # Admin caregiver links
     AdminCreateAccountView,                  # Admin account creation
-    MapTaskMapsView,                         # Staff Map Task map preview
     GoalView, UserSettingsView,              # One-off endpoints
     ProfileView, AccountView,                # Profile & account
     AccessViewSet,                           # Who a profile is shared with
@@ -77,12 +77,12 @@ urlpatterns = [
     path("profile/", ProfileView.as_view(), name="profile"),
     path("account/", AccountView.as_view(), name="account"),
 
-    # Staff-only account creation, and the Map Task map files
+    # Staff-only account creation
     path("admin/accounts/", AdminCreateAccountView.as_view(), name="admin_create_account"),
-    path("map-task/maps/",  MapTaskMapsView       .as_view(), name="map_task_maps"       ),
     
     # Study pages (staff and researchers)
-    path("study/library/", StudyLibraryView.as_view(), name="study_library"),
+    path("study/library/", StudyLibraryView      .as_view(), name="study_library"),
+    path("study/tasks/",   StudyTaskMaterialsView.as_view(), name="study_tasks"  ),
 
     # A study account's own session: what its page shows now, and the participant's moves
     path("study/session/",                               StudyParticipantView        .as_view(), name="study_participant"         ),
