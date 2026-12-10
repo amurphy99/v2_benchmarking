@@ -30,7 +30,6 @@ export { AdminChatActivities } from "@/pages/admin/AdminChatActivities";
 export { TranscriptPlayback  } from "@/pages/transcript_playback/TranscriptPlayback";
 export { AdminParticipants   } from "@/pages/admin/AdminParticipants";
 export { AdminCreateAccount  } from "@/pages/admin/AdminCreateAccount";
-export { AdminMapTaskMaps    } from "@/pages/admin/AdminMapTaskMaps";
 export { AdminStudyLibrary   } from "@/pages/admin/study/AdminStudyLibrary";
 export { AdminProtocols      } from "@/pages/admin/study/AdminProtocols";
 export { AdminProtocolEditor } from "@/pages/admin/study/AdminProtocolEditor";

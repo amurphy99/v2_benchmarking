@@ -2,8 +2,8 @@
 --------------------------------------------------------------------------------
 `@frontend/src/components/Header`
 
-Staff on the Monitor page and its tools (Studies, Activity Instructions, Map Task
-Maps, Accounts) get the admin version: the same profile menu and "Monitor" title,
+Staff on the Monitor page and its tools (Studies, Activity Instructions,
+Accounts) get the admin version: the same profile menu and "Monitor" title,
 with tabs for Chat History and each of those tools. A researcher gets the admin
 version too, with only the tabs they can open: Chat History, Studies, and the
 Accounts page under the name "Participants" (it shows them only their own
@@ -23,7 +23,7 @@ import { Profile } from "@/api";
 import { useProfile } from "@/hooks/queries/useProfile";
 import { Spinner } from "react-bootstrap";
 import type { IconType } from "react-icons";
-import { LuClipboardList, LuFlaskConical, LuMap, LuMessagesSquare, LuSettings2, LuUsers } from "react-icons/lu";
+import { LuClipboardList, LuFlaskConical, LuMessagesSquare, LuSettings2, LuUsers } from "react-icons/lu";
 import { STUDY_PAGES     } from "@/pages/admin/study/components/StudyPageHeader";
 import { usesAdminHeader } from "@/routes/Protected";
 
@@ -39,7 +39,6 @@ const ADMIN_NAV: (AdminTab & {researcherLabel: string | null})[] = [
     {to: "/admin",                 covers: ["/admin"],                 label: "Chat History",          researcherLabel: "Chat History", icon: LuMessagesSquare},
     {to: STUDY_PATHS[0],           covers: STUDY_PATHS,                label: "Studies",               researcherLabel: "Studies",      icon: LuFlaskConical  },
     {to: "/admin/chat/activities", covers: ["/admin/chat/activities"], label: "Activity Instructions", researcherLabel: null,           icon: LuClipboardList },
-    {to: "/admin/map-task/maps",   covers: ["/admin/map-task/maps"],   label: "Map Task Maps",         researcherLabel: null,           icon: LuMap           },
     {to: "/admin/participants",    covers: ["/admin/participants"],    label: "Accounts",              researcherLabel: "Participants", icon: LuUsers         },
 ];
 

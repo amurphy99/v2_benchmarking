@@ -15,7 +15,7 @@ takes you to a more detailed page to inspect more information for that chat: a
 live chat's row to the "Live Chat" (AdminChat.tsx) page, and a ChatSessionCard
 from the inactive chat list to the "Inactive Chat" (AdminChatInactive.tsx) page.
 
-Staff reach the Activity Instructions, Map Task Maps, and Accounts pages from the
+Staff reach the Activity Instructions and Accounts pages from the
 admin header (`components/Header.tsx`), and a researcher their participants'
 settings; a caregiver gets a card between the two lists that links to their
 Participant Settings page. A filter bar above the lists
