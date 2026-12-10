@@ -33,7 +33,8 @@ import      { formText                                                          
 import      { askedAnswers, unansweredRequired, withAnswer                                           } from "@/components/study/questionnaireAnswers";
 import      { AdminButton                                                                            } from "../../components/ui/AdminButton";
 import      { Pill                                                                                   } from "../../components/ui/Pill";
-import      { contentLanguageName, QUESTIONNAIRE_KIND_LABELS, TEXT_PAGE_KIND_LABELS                  } from "../libraryLabels";
+import      { QUESTIONNAIRE_KIND_LABELS, TEXT_PAGE_KIND_LABELS                                       } from "../libraryLabels";
+import      { PREVIEW_CHOICE_CLASS, PREVIEW_PICKED_CLASS, PREVIEW_UNPICKED_CLASS, PreviewLanguages   } from "./PreviewLanguages";
 
 // One file to preview: a questionnaire or a text page, in each language it has
 export type LibraryFile =
@@ -42,13 +43,6 @@ export type LibraryFile =
 
 // How wide the participant's page is drawn: as on a laptop, or about a phone's width
 const PREVIEW_WIDTHS = {wide: "max-w-5xl", narrow: "max-w-[26rem]"};
-
-// A row of buttons where one is picked
-const PREVIEW_CHOICE_CLASS = "rounded-md! border px-3 py-1 text-sm! font-medium disabled:cursor-not-allowed disabled:opacity-40";
-
-// How a picked and an unpicked button of such a row look
-const PREVIEW_PICKED_CLASS   = "border-admin-accent! bg-admin-accentSoft text-admin-accent2";
-const PREVIEW_UNPICKED_CLASS = "border-admin-border! bg-admin-panel text-admin-text hover:bg-admin-muted";
 
 
 // ================================================================================
@@ -89,21 +83,7 @@ export function LibraryPreview({file, languages}: {
 
                 {/* Language and width */}
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    <div aria-label="Preview language" className="flex items-center gap-1" role="group">
-                        {languages.map((content: ContentLanguage) => (
-                            <button
-                                aria-pressed = {content === shown}
-                                className    = {`${PREVIEW_CHOICE_CLASS} ${(content === shown) ? PREVIEW_PICKED_CLASS : PREVIEW_UNPICKED_CLASS}`}
-                                disabled     = {!(content in file.translations)}
-                                key          = {content}
-                                onClick      = {() => setLanguage(content)}
-                                title        = {(content in file.translations) ? undefined : "This file has no translation in this language yet"}
-                                type         = "button"
-                            >
-                                {contentLanguageName(content)}
-                            </button>
-                        ))}
-                    </div>
+                    <PreviewLanguages languages={languages} available={Object.keys(file.translations)} shown={shown} onPick={setLanguage} />
                     <div aria-label="Preview width" className="flex items-center gap-1" role="group">
                         {[false, true].map((option: boolean) => (
                             <button

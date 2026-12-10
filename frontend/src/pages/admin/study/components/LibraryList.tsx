@@ -1,17 +1,16 @@
-/* The Study Materials page's list: every questionnaire and text page, by kind.
+/* The Study Materials page's list of files: questionnaires, or info pages.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/study/components/LibraryList`
 
-Each entry shows its kind's icon in its color (the one a protocol's timeline
-draws it with), the file's English heading, and its id (the name a protocol
-refers to it by), and flags a file that is missing a translation. Picking one
-shows it in the preview beside the list. Questionnaires are grouped by when in
-a session each is meant for, and text pages by what each is: instructions, or a
-break.
+Lists one kind of library file, for the page's tab of that kind. Each entry
+shows its kind's icon in its color (the one a protocol's timeline draws it
+with), the file's English heading, and its id (the name a protocol refers to it
+by), and flags a file that is missing a translation. Picking one shows it in the
+preview beside the list. Questionnaires are grouped by when in a session each is
+meant for, and text pages by what each is: instructions, or a break.
 
-Bootstrap's rules for buttons, borders, and paragraphs outrank Tailwind's
-classes, so an entry's corners, border color, and margins carry the `!`
-modifier.
+Bootstrap's rules for paragraphs outrank Tailwind's classes, so a group's empty
+note carries the `!` modifier on its margins.
 
 */
 import type { ReactElement, ReactNode } from "react";
@@ -23,7 +22,7 @@ import      { LIBRARY_SOURCE_LANGUAGE, QUESTIONNAIRE_KIND_LABELS, QUESTIONNAIRE_
 import      { TEXT_PAGE_GROUP_LABELS, TEXT_PAGE_KINDS                                              } from "../libraryLabels";
 import type { StepLook                                                                             } from "../stepLooks";
 import      { QUESTIONNAIRE_LOOK, TEXT_PAGE_LOOKS                                                  } from "../stepLooks";
-import      { StepTile                                                                             } from "./StepTile";
+import      { MaterialsEntry                                                                       } from "./MaterialsEntry";
 
 // Which file the page is previewing: a questionnaire or a text page, by its id
 export type LibraryPick = {kind: "questionnaire" | "text_page"; id: string};
@@ -35,32 +34,27 @@ const LIBRARY_EMPTY_GROUP = "None yet.";
 // ================================================================================
 // Library List
 // ================================================================================
-// Questionnaires grouped by kind, then text pages grouped by kind, each entry a button
-export function LibraryList({library, picked, onPick}: {
+// One kind of file, grouped, each entry a button
+export function LibraryList({library, kind, picked, onPick}: {
     library : StudyLibrary;                  // Every file, in each language it has
-    picked  : LibraryPick | null;            // The entry being previewed (null before there is one)
+    kind    : LibraryPick["kind"];           // The kind of file to list
+    picked  : LibraryPick | null;            // The entry being previewed (null when its kind has no file)
     onPick  : (pick: LibraryPick) => void;   // Preview another entry
 }): ReactElement {
-    // One entry's button, marked when it is the one being previewed
-    const entry = (kind: LibraryPick["kind"], file: LibraryQuestionnaire | LibraryTextPage, look: StepLook): ReactElement => {
-        const current = (picked?.kind === kind) && (picked.id === file.id);
+    // One entry's button: marked when previewed, and flagged when a translation is missing
+    const entry = (file: LibraryQuestionnaire | LibraryTextPage, look: StepLook): ReactElement => {
         const missing = library.languages.length - Object.keys(file.translations).length;
         return (
-            <button
-                aria-current = {current}
-                className    = {`flex w-full items-center gap-3 rounded-lg! border px-3 py-2 text-left ${current ? "border-admin-accent! bg-admin-accentSoft" : "border-admin-border! bg-admin-panel hover:bg-admin-muted2"}`}
-                key          = {file.id}
-                onClick      = {() => onPick({kind, id: file.id})}
-                type         = "button"
+            <MaterialsEntry
+                current = {(picked?.kind === kind) && (picked.id === file.id)}
+                id      = {file.id}
+                key     = {file.id}
+                look    = {look}
+                onPick  = {() => onPick({kind, id: file.id})}
+                title   = {file.translations[LIBRARY_SOURCE_LANGUAGE].title}
             >
-                {/* Its kind's icon, as a protocol's timeline draws it */}
-                <StepTile look={look} />
-                <span className="flex min-w-0 flex-col items-start gap-1">
-                    <span className="text-sm font-semibold text-admin-text">{file.translations[LIBRARY_SOURCE_LANGUAGE].title}</span>
-                    <span className="font-mono text-xs text-admin-subtext">{file.id}</span>
-                    {(missing > 0) ? <Pill variant="severity-moderate" value={`Missing ${missing} translation${(missing === 1) ? "" : "s"}`} /> : null}
-                </span>
-            </button>
+                {(missing > 0) ? <Pill variant="severity-moderate" value={`Missing ${missing} translation${(missing === 1) ? "" : "s"}`} /> : null}
+            </MaterialsEntry>
         );
     };
 
@@ -68,21 +62,21 @@ export function LibraryList({library, picked, onPick}: {
     const entries = (found: ReactElement[]): ReactNode => (found.length === 0) ? <p className="m-0! text-sm text-admin-subtext">{LIBRARY_EMPTY_GROUP}</p> : found;
 
     return (
-        <nav aria-label="Study materials" className="flex flex-col gap-5">
+        <div className="flex flex-col gap-5">
             {/* Questionnaires, by when in a session each is meant for */}
-            {QUESTIONNAIRE_KINDS.map((kind: QuestionnaireKind) => (
-                <ListGroup key={kind} title={`${QUESTIONNAIRE_KIND_LABELS[kind]} questionnaires`}>
-                    {entries(library.questionnaires.filter((file: LibraryQuestionnaire) => file.kind === kind).map((file: LibraryQuestionnaire) => entry("questionnaire", file, QUESTIONNAIRE_LOOK)))}
+            {(kind === "questionnaire") ? QUESTIONNAIRE_KINDS.map((group: QuestionnaireKind) => (
+                <ListGroup key={group} title={`${QUESTIONNAIRE_KIND_LABELS[group]} questionnaires`}>
+                    {entries(library.questionnaires.filter((file: LibraryQuestionnaire) => file.kind === group).map((file: LibraryQuestionnaire) => entry(file, QUESTIONNAIRE_LOOK)))}
                 </ListGroup>
-            ))}
+            )) : null}
 
             {/* Text pages, by what each is */}
-            {TEXT_PAGE_KINDS.map((kind: TextPageKind) => (
-                <ListGroup key={kind} title={TEXT_PAGE_GROUP_LABELS[kind]}>
-                    {entries(library.text_pages.filter((file: LibraryTextPage) => file.kind === kind).map((file: LibraryTextPage) => entry("text_page", file, TEXT_PAGE_LOOKS[kind])))}
+            {(kind === "text_page") ? TEXT_PAGE_KINDS.map((group: TextPageKind) => (
+                <ListGroup key={group} title={TEXT_PAGE_GROUP_LABELS[group]}>
+                    {entries(library.text_pages.filter((file: LibraryTextPage) => file.kind === group).map((file: LibraryTextPage) => entry(file, TEXT_PAGE_LOOKS[group])))}
                 </ListGroup>
-            ))}
-        </nav>
+            )) : null}
+        </div>
     );
 }
 

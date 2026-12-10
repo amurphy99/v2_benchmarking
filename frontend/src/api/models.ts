@@ -8,6 +8,9 @@ Nothing checks these against the backend, so a serializer change updates this
 file in the same change.
 
 */
+// From this project (a planning scenario's card is the one a chat's `task_card` frame carries)
+import type { PlanningCard } from "@/hooks/live-chat/taskCardFrame";
+
 // =======================================================================
 // Misc. Models
 // =======================================================================
@@ -303,7 +306,7 @@ export interface ChatSession extends ChatSessionSummary {
 
 // =======================================================================
 // Map Task maps (`backend/chat_app/websocket/harnesses/map_task/maps.py`:
-// `giver_view`, `follower_view`, and `map_file_previews`)
+// `giver_view` and `follower_view`)
 // =======================================================================
 // A point on a Map Task map: 0-1 across and down from its top-left, as the avatar reads it
 export type MapPoint = [number, number];
@@ -332,15 +335,6 @@ export interface MapTaskFollowerMap {
     shape     : MapShape;
     landmarks : MapTaskLandmark[];
     start     : MapPoint;
-}
-
-// One map file in the staff preview (`error` instead of its maps when it doesn't load)
-export interface MapTaskMapFile {
-    variant    : string;                      // The file's name, which a client picks it by
-    registered : boolean;                     // Listed in `MAP_TASK_VARIANTS`, so clients can pick it
-    error      : string | null;               // Why it doesn't load (null when it does)
-    giver      : MapTaskGiverMap    | null;
-    follower   : MapTaskFollowerMap | null;
 }
 
 // =======================================================================
@@ -521,6 +515,44 @@ export type StudyLibrary         = {
     questionnaires : LibraryQuestionnaire[];
     text_pages     : LibraryTextPage[];
 };
+
+// =======================================================================
+// Speech Task Materials (`backend/chat_app/services/study/task_materials.py`)
+// =======================================================================
+// The lines the avatar opens a task with: what it is, how it works, and the task's own first line
+export type TaskOpeningLines = {about: string; rules: string; start: string};
+
+// One Map Task map in one language
+export type MapTaskMaterials = {
+    description : string;               // Where the map comes from
+    giver       : MapTaskGiverMap;      // The participant's map, with its route
+    follower    : MapTaskFollowerMap;   // The avatar's map, with its start
+    lines       : TaskOpeningLines;     // What the avatar opens the task with
+};
+
+// One planning scenario in one language
+export type PlanningMaterials = {
+    description : string;                                                 // Where the scenario comes from
+    card        : PlanningCard;                                           // The participant's card as a chat first sends it (a `task_card` frame's data)
+    avatar      : {brief: string; constraints: string[]};                 // The avatar's own side, which the participant never sees
+    items       : {id: string; label: string; also_called: string[]}[];   // What the two agree on, each with the other names it is heard as
+    lines       : TaskOpeningLines & {closing: string};                   // What the avatar opens the task with, and its last line
+};
+
+// One speech elicitation topic in one language (its angles are English in every language)
+export type ElicitationMaterials = {opening: string; angles: string[]};
+
+// One variant of a task chat type, in each content language its chat type runs in
+export type StudyTaskVariant<Materials> = {id: string; translations: Record<string, Materials>};
+
+// One task chat type's variants, in the order clients pick them
+export type StudyTask =
+    | {chat_type: "map_task";             variants: StudyTaskVariant<MapTaskMaterials>[]    }
+    | {chat_type: "cooperative_planning"; variants: StudyTaskVariant<PlanningMaterials>[]   }
+    | {chat_type: "speech_elicitation";   variants: StudyTaskVariant<ElicitationMaterials>[]};
+
+// What every speech task variant holds, from `GET /api/study/tasks/` (staff and researchers)
+export type StudyTaskMaterials = {tasks: StudyTask[]};
 
 // =======================================================================
 // Study Protocols
