@@ -23,9 +23,10 @@ channel (`passiveMotions.ts`), so it runs under every other layer.
 */
 import { smoothstep } from "../actions/faceMotions";
 
-// Rhythm while awake and while asleep (`depth` is the size change at the top of a breath, as a fraction)
-const SMILEY_BREATH_AWAKE  = {periodMs: 4_000, depth: 0.012};
-const SMILEY_BREATH_ASLEEP = {periodMs: 6_500, depth: 0.03 };
+// Rhythm while awake and while asleep (`depth` is the size change at the top of a breath, as a fraction).
+// The waking one is exported for lights that swell with the breath (the Robot's halos and glass glow)
+export const SMILEY_BREATH_AWAKE  = {periodMs: 4_000, depth: 0.005};  // Original: `depth: 0.012`
+const        SMILEY_BREATH_ASLEEP = {periodMs: 6_500, depth: 0.030};
 
 // Rhythm shape and how it follows a change of state
 const SMILEY_BREATH_IN_SHARE     = 0.4;   // Share of each breath spent breathing in

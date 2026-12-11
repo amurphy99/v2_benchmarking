@@ -12,11 +12,11 @@ runs.
 
 */
 import type { AnimationAction, AutoBehaviors, AvatarFeedback, AvatarPlan, AvatarSetup, BlinkAction, BreathAction } from "./avatarPlanFrames";
-import type { FaceAction, GazeAction, GazeFrame, GazeLook, LightAction, LightColor, LightZone, MoveAction        } from "./avatarPlanFrames";
-import type { PlanCatalog, PlanMoment, PlanPoint, PlanRgb, PlanState, PlanStep, PoseAction, PropAction           } from "./avatarPlanFrames";
-import type { SetupSound, SoundAction, StepActions                                                               } from "./avatarPlanFrames";
-import      { AUTO_BEHAVIORS, GAZE_FRAMES, LIGHT_COLORS, LIGHT_ZONES, PLAN_FEEDBACK_MODES, PLAN_MOMENT_NAMES     } from "./avatarPlanFrames";
-import      { PLAN_STATES, PROP_NAMES, isPropFrame                                                               } from "./avatarPlanFrames";
+import type { FaceAction, GazeAction, GazeFrame, GazeLook, LightAction, LightColor, LightLook, LightPulse        } from "./avatarPlanFrames";
+import type { LightZone, MoveAction, PlanCatalog, PlanMoment, PlanPoint, PlanRgb, PlanState, PlanStep            } from "./avatarPlanFrames";
+import type { PoseAction, PropAction, SetupSound, SoundAction, StateLights, StepActions                          } from "./avatarPlanFrames";
+import      { AUTO_BEHAVIORS, GAZE_FRAMES, LIGHT_COLORS, LIGHT_STATES, LIGHT_ZONES, PLAN_FEEDBACK_MODES          } from "./avatarPlanFrames";
+import      { PLAN_MOMENT_NAMES, PLAN_STATES, PROP_NAMES, isPropFrame                                            } from "./avatarPlanFrames";
 
 // Limits a plan stays within (`HARNESS_PROTOCOL.md` §7)
 const PLAN_MAX_STEPS         = 64;
@@ -49,6 +49,11 @@ const PLAN_SCAN_MAX_RADIUS = {map: 1, other: 2};
 // A `light` color the plan picks itself, instead of one of the names
 const PLAN_HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
+// A light's pulse (§7): no faster than 2.5 swells a second, so nothing on the avatar ever flashes
+const PLAN_PULSE_MS_RANGE      = [400, 10_000] as const;   // One swell and dim
+const PLAN_PULSE_MAX_COUNT     = 10;                       // Most swells a counted pulse has
+const PLAN_PULSE_DEFAULT_LOW   = 0.5;                      // Share of its light's strength it dims to when the frame leaves `low` out
+
 // Waiting steps are dropped this long after their plan arrives, unless the plan says otherwise
 export const PLAN_DEFAULT_EXPIRE_MS = 15_000;
 
@@ -56,10 +61,11 @@ export const PLAN_DEFAULT_EXPIRE_MS = 15_000;
 const PLAN_KEYS   = ["id", "turn", "feedback", "expire_ms", "steps"] as const;
 const TIMING_KEYS = ["start_on", "wait_ms", "hold_audio_ms", "response_id", "ms"] as const;
 const ACTION_KEYS = ["reset", "face", "move", "animation", "pose", "gaze", "prop", "breath", "blink", "sound", "light", "state"] as const;
-const SETUP_KEYS  = ["rest", "auto", "sounds"] as const;
+const SETUP_KEYS  = ["rest", "auto", "sounds", "lights"] as const;
+const LOOK_KEYS   = ["color", "zones", "strength", "in_ms", "pulse"] as const;
 
 // Each automatic behavior when a setup leaves it out (today's chat page)
-const SETUP_DEFAULT_AUTO: AutoBehaviors = {idle_glances: true, thinking_look: true, speech_gaze: false, listening_motions: true};
+const SETUP_DEFAULT_AUTO: AutoBehaviors = {idle_glances: true, thinking_look: true, speech_gaze: false, listening_motions: true, state_eyes: true};
 
 // A checked frame, or the rejection to send back instead
 export type ParsedFrame<T> = {ok: true; frame: T} | {ok: false; rejection: AvatarFeedback};
@@ -344,17 +350,37 @@ function readBlink(value: unknown, path: string): BlinkAction {
     return {ms: readRequiredNumber(blink, "ms", path, PLAN_BLINK_MS_RANGE[0], PLAN_BLINK_MS_RANGE[1], true)};
 }
 
-// A color to show on some of the avatar's lights (every zone when `zones` is left out), or "rest"
+// A color to show on some of the avatar's lights for a hold, or "rest"
 function readLight(value: unknown, path: string): LightAction {
     if (value === "rest") return "rest";
-    const light = readObject(value, path, ["color", "zones", "strength", "hold_ms", "in_ms", "out_ms"]);
+    const light = readObject(value, path, [...LOOK_KEYS, "hold_ms", "out_ms"]);
+    return {
+        ...readLightLook(light, path),
+        hold_ms : readNullableWhole(light, "hold_ms", path, 0, PLAN_MAX_MS) ?? null,
+        out_ms  : readWhole(light, "out_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+    };
+}
+
+// What a light looks like: its color, its zones (every one when left out), its strength, its fade in, and its pulse
+function readLightLook(light: Record<string, unknown>, path: string): LightLook {
+    const strength = readNumber(light, "strength", path, 0, 1) ?? 1;
     return {
         color    : readLightColor(light.color, `${path}.color`),
         zones    : (light.zones === undefined) ? [...LIGHT_ZONES] : readLightZones(light.zones, `${path}.zones`),
-        strength : readNumber(light, "strength", path, 0, 1) ?? 1,
-        hold_ms  : readNullableWhole(light, "hold_ms", path, 0, PLAN_MAX_MS) ?? null,
-        in_ms    : readWhole(light, "in_ms",  path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
-        out_ms   : readWhole(light, "out_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+        strength : strength,
+        in_ms    : readWhole(light, "in_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+        pulse    : (light.pulse === undefined) ? null : readPulse(light.pulse, `${path}.pulse`, strength),
+    };
+}
+
+// A light's pulse: one swell's length, the strength it dims to (no more than the light's own), and how many swells
+// (null, or left out, keeps going)
+function readPulse(value: unknown, path: string, strength: number): LightPulse {
+    const pulse = readObject(value, path, ["ms", "low", "count"]);
+    return {
+        ms    : readRequiredNumber(pulse, "ms", path, PLAN_PULSE_MS_RANGE[0], PLAN_PULSE_MS_RANGE[1], true),
+        low   : readNumber(pulse, "low", path, 0, strength) ?? (strength * PLAN_PULSE_DEFAULT_LOW),
+        count : readNullableWhole(pulse, "count", path, 1, PLAN_PULSE_MAX_COUNT) ?? null,
     };
 }
 
@@ -392,13 +418,27 @@ function readSetup(data: unknown): AvatarSetup {
     return {
         rest   : (setup.rest === undefined) ? null : readName(setup, "rest", "", PLAN_MAX_NAME_CHARS),
         sounds : (setup.sounds === undefined) ? {} : readSounds(setup.sounds, "sounds"),
+        lights : (setup.lights === undefined) ? {} : readStateLights(setup.lights, "lights"),
         auto   : {
             idle_glances      : readBoolean(auto, "idle_glances",      "auto") ?? SETUP_DEFAULT_AUTO.idle_glances,
             thinking_look     : readBoolean(auto, "thinking_look",     "auto") ?? SETUP_DEFAULT_AUTO.thinking_look,
             speech_gaze       : readBoolean(auto, "speech_gaze",       "auto") ?? SETUP_DEFAULT_AUTO.speech_gaze,
             listening_motions : readBoolean(auto, "listening_motions", "auto") ?? SETUP_DEFAULT_AUTO.listening_motions,
+            state_eyes        : readBoolean(auto, "state_eyes",        "auto") ?? SETUP_DEFAULT_AUTO.state_eyes,
         },
     };
+}
+
+// The light each conversation state shows (a state left out shows the avatar's own color), and the color standing in
+// for the avatar's own
+function readStateLights(value: unknown, path: string): StateLights {
+    const given  = readObject(value, path, [...LIGHT_STATES, "own"]);
+    const lights : StateLights = {};
+    if (given.own !== undefined) lights.own = readLightColor(given.own, fieldPath(path, "own"));
+    for (const state of LIGHT_STATES) {
+        if (given[state] !== undefined) lights[state] = readLightLook(readObject(given[state], fieldPath(path, state), LOOK_KEYS), fieldPath(path, state));
+    }
+    return lights;
 }
 
 // The short sounds a setup carries, by the name a plan's `sound` uses

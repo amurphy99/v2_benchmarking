@@ -36,7 +36,7 @@ and a task chat's run saves it.
 |---|---|---|---|---|
 | `smiley` | A code-drawn 2D emoji face, redrawn every animation frame | yes | yes | gaze, conversation state, speech level, speech gaze, sleep |
 | `smiley-brows` | The same face, with its eyebrows always showing | yes | yes | the same |
-| `robot` | The same face drawn as a silver robot: a wide head with antennas, and the face in light on a dark screen | yes | yes, and its lights take a plan's color | the same |
+| `robot` | The same face drawn as a silver robot: a wide head with antennas, and the face in light on a dark screen | yes | yes, and its lights show each conversation state's light and a plan's color | the same |
 | `qt`, `buddy` | Clip-based 3D models of the two robots, shown in the web app | yes (their own clip names) | no | none |
 
 * `AvatarEntry.plans` is the avatar's **plan catalog**: the names a plan may
@@ -49,8 +49,9 @@ and a task chat's run saves it.
   it too. `smiley/README.md` covers what the two share and where the Robot is
   tuned.
 * `smiley` and `robot` are `UserSettings.modelChoice` values, so a participant
-  can be given either. `smiley-brows` is not, so it can only be picked for one
-  chat in the chat page's setup, or on the avatar demo page.
+  can be given either, and a new account starts with `robot`. `smiley-brows` is
+  not, so it can only be picked for one chat in the chat page's setup, or on the
+  avatar demo page (which opens on the Robot).
 * Every id here is also in `ChatRun.AVATAR_CHOICES`
   (`backend/chat_app/models/runs/run.py`), the avatars a chat's socket may name.
   A new avatar goes in both, or the backend refuses chats that show it (close
@@ -99,8 +100,9 @@ waiting steps.
 
 ### 2.3 Plans
 
-A **setup** (`avatar_setup`) sets the session's resting face and which automatic
-behaviors run, and hands the conversation state to the backend. A **plan**
+A **setup** (`avatar_setup`) sets the session's resting face, which automatic
+behaviors run, and the light each conversation state shows, and hands the
+conversation state to the backend. A **plan**
 (`avatar_plan`) is a list of steps that run in order on the client's clock.
 Each step does one or more actions at a moment: when the step before ends, or a
 moment in a reply. The client reports back (`avatar_feedback`) when a plan asks,
@@ -115,7 +117,9 @@ there is no handshake.
   `smiley/useFaceController.ts`).
 * **Gaze**, highest first: the demo's gaze pad, a plan's look, the speech
   phase's look (when speech gaze is on), the conversation state's look, then
-  idle glances (`smiley/behavior/gaze.ts`).
+  the idle look (`smiley/behavior/gaze.ts`).
+* **Lights:** the light of the state the face shows (from the setup's `lights`),
+  with a plan's `light` over it (`smiley/behavior/lights.ts`).
 * **Face:** a plan's `face` and a `robot_action` emotion use the same expression
   layer, and the newest wins. A new movement replaces the one playing.
 * **Holds outlive their plan:** a held face, look, pose, or light, or the
@@ -128,13 +132,17 @@ there is no handshake.
 | Blinks at random gaps (a plan can add one) | always on |
 | Breathing (a plan can take a deliberate breath; the Robot's lights swell with each one) | always on |
 | Lip sync, and easing between targets | always on |
-| Small idle glances around the user | `idle_glances` |
+| The idle look: eyes on the user for the first 3 s idle, then small glances around them, then wider looks around the room (the head following) once it has been idle 8 s. Outside `idle`, the small glances | `idle_glances` |
 | Eyes drifting up and aside while thinking | `thinking_look` |
 | Speech gaze: away at pauses, aside over the last words, back at the end | `speech_gaze` (the page must also send speech phases) |
 | A slight sway, and now and then a head cock, while listening | `listening_motions` |
+| Slightly wider eyes while listening, and slower blinks while thinking | `state_eyes` |
+| The shown state's light, on an avatar drawn with lights | the setup's `lights` (none without a setup) |
 
 Without a setup, every switch is on. A setup sets each one, and a switch it
-leaves out takes the protocol's default: on, except `speech_gaze`.
+leaves out takes the protocol's default: on, except `speech_gaze`. With every
+switch off, the face looks the same in every state (what a chat without cues
+gets), and a state's light still shows.
 
 <br>
 
@@ -149,7 +157,7 @@ A summary; every field, default, and limit is in `HARNESS_PROTOCOL.md` §2-§3.
 
 | Frame | Direction | What it carries |
 |---|---|---|
-| `avatar_setup` | backend → client | `rest` (the resting face) and `auto` (the switches in §2.5). Each setup replaces the last, and plans never cancel it |
+| `avatar_setup` | backend → client | `rest` (the resting face), `auto` (the switches in §2.5), `sounds` (short clips a plan can play), and `lights` (a light for each conversation state). Each setup replaces the last, and plans never cancel it |
 | `avatar_plan` | backend → client | `{id, turn?, feedback?, expire_ms?, steps}`: up to 64 steps that run in order. No steps is a pure cancel |
 | `avatar_feedback` | client → backend | `rejected` always; `started`, `step`, `dropped`, `ended` when the plan asks (§4.6) |
 
@@ -182,9 +190,9 @@ Each step has a moment, a length, and its actions.
 | `breath` | One deliberate breath: in, held (a null hold lasts until "speaking" starts, at most 2.5 s), and out |
 | `blink` | One blink now |
 | `sound` | Plays one of the setup's short sounds ("mm-hm") beside any reply's audio. The plans hook plays it (`plans/planSounds.ts`), not the face |
-| `light` | Puts a color on some of the Robot's lights (its antenna tips, the face on its screen, the glow on its glass) at a strength, for a hold, with its own fade times. `"rest"` goes back to its own color. The Smiley has no lights and shows nothing |
-| `state` | Sets the conversation state: `idle`, `listening`, or `thinking` (the client owns `speaking`) |
-| `reset` | Face back to rest, the movement stopped, the look and pose released, breathing back to its rhythm, and the lights back to their own color (the map and the state stay) |
+| `light` | Puts a color on some of the Robot's lights (its antenna tips, the face on its screen, the glow on its glass), over the light of the state it is in, at a strength, for a hold, with its own fade times and, if asked, a pulse. `"rest"` goes back to the state's light. The Smiley has no lights and shows nothing |
+| `state` | Sets the conversation state: `idle`, `listening`, or `thinking` (the client owns `speaking`). The Robot's lights fade to that state's light |
+| `reset` | Face back to rest, the movement stopped, the look and pose released, breathing back to its rhythm, and a plan's color off the lights (the map, the state, and the state's light stay) |
 
 ### 3.4 Coordinates
 
@@ -263,10 +271,12 @@ moments, and passes the scheduler's audio hold to the player.
 On the chat page, the backend's setups and plans reach the hook through
 `plans/useCueHiding.ts`, which debug mode's cues switch uses to hide the cues in
 this browser only. While they are hidden, a setup applies with every automatic
-behavior off, and plans are ignored (the session's first one is kept). Hiding
-also drops the running plan, puts the held prop away, and rests the avatar.
-Showing them again applies the latest setup as sent and runs the session's first
-plan again, which picks the prop back up.
+behavior off, and each plan runs cut down to the conversation state it sets
+(the session's first one is kept whole). That is what a chat without cues is
+sent, so the Robot's state lights keep following the chat. Hiding also drops the
+running plan, puts the held prop away, and rests the avatar. Showing them again
+applies the latest setup as sent and runs the session's first plan again, which
+picks the prop back up.
 
 ### 4.3 The scheduler (`plans/planScheduler.ts`)
 
@@ -304,7 +314,7 @@ only change the layers' state; the frame loop builds the next frame from them.
 | `prop` | The map or the card: which one, how far into view, and how far raised | `behavior/mapTask.ts`, `render_2d/SmileyMap2D.tsx` |
 | `breath` | A deliberate breath over the breathing rhythm | `behavior/breathing.ts` |
 | `blink`, `state` | A blink request, and the backend's conversation state | `useFaceController.ts` |
-| `light` | The color on each zone of the lights, fading in and back (the Robot draws it; the Smiley has none) | `behavior/lights.ts`, `robot/render_2d/robotColors.ts` |
+| `light` | A plan's color on each zone of the lights, fading in and back over the state's light (the Robot draws it; the Smiley has none) | `behavior/lights.ts`, `robot/render_2d/robotColors.ts` |
 
 Every name was checked against the catalog before the plan ran, so a name the
 runner can't find is a bug and fails loudly.
@@ -313,10 +323,17 @@ runner can't find is a bug and fails loudly.
 
 `applySetup(setup)` sets the automatic-behavior switches, makes the backend the
 owner of the conversation state (starting at `idle`, unless a plan already set
-one), and sets the resting face (`rest`, by default Slightly Smiling Face). Each
-setup replaces the last one completely. `applySetup(null)` turns every switch
-back on and gives the conversation state back to the page. The resting face
-stays as the setup left it (the demo page puts its own back).
+one), sets the resting face (`rest`, by default Slightly Smiling Face), and
+hands the light layer the setup's `lights`. From then on, each time the state
+the face shows changes (the page's own "speaking" too), the light that was
+showing fades out and the new state's light comes in over it at its own pace.
+A state with none shows the color the lights rest on, and so does a sleeping
+avatar: the avatar's own, or the setup's `lights.own` in its place (it fades
+over 600 ms when a setup changes it, and it hides an emotion's tint on the
+lights). Each setup replaces the last one completely. `applySetup(null)` turns every
+switch back on, gives the conversation state back to the page, and leaves no
+state with a light. The resting face stays as the setup left it (the demo page
+puts its own back).
 
 ### 4.6 Feedback
 
@@ -431,25 +448,52 @@ pause for a reply with no audio left to hold is ignored.
 <!-- -------------------------------------------------------------------------------- -->
 ## 6. Trying it without a backend: the demo page
 
-`/avatar-demo` (`pages/avatar_demo/`) needs no backend. Next to the action
-buttons (the `robot_action` path) it has four groups of example plans for
-avatars that can run plans:
+`/avatar-demo` (`pages/avatar_demo/`) needs no backend. The avatar sits in a
+panel of its own, and a switch in the panel's corner puts it on a dark
+background (a dark wall over a lit floor, so its shadow still shows).
+Everything else is in two sets of tabs, one group showing at a time:
+
+* **Under the avatar:** Face Controls, State Lights, Lights, and Props, which
+  has a second row of tabs: the Map and the Planning Card, then Hands and
+  Hearts (each only for avatars that support it). Hands and hearts are not
+  props: each belongs to a face, so those two tabs are shortcuts to the faces
+  and animations that show one.
+* **Beside it:** Actions (the action buttons, the `robot_action` path), Plans
+  (the example plans), Sent (the log of everything sent), and Setup (the
+  avatar, its resting face, and each action's hold and strength).
+
+The groups of example plans, for avatars that can run plans:
 
 * **Example Plans:** chains on the face alone. Look Away and Back, Puzzle It
   Out, Z Look, Lean In, and two timed to the sample reply: Turn-Yielding Reply
   (away 0.4 s into it, aside at sentence 2, back 0.4 s before the end) and
   Breath Before Speaking (a breath 0.6 s before the voice, the audio held for
   it).
-* **Map Task:** a picture of the avatar's made-up map (`utils/sampleMap.ts`),
+* **Props, Map:** a picture of the avatar's made-up map (`utils/sampleMap.ts`),
   the map by hand (hold, put away, raise, lower), and six examples: finding the
   bridge, tracing the way to the bus, the missing castle, a barge-in, a Z across
   the map, and a glance at it while listening.
-* **Planning Card:** a picture of the avatar's dinner party card
+* **Props, Planning Card:** a picture of the avatar's dinner party card
   (`utils/sampleCard.ts`), the card by hand, and eight examples copying what the
   cooperative planning chat sends with cues: the card read over while a reply is
   worked out, then one reply behavior each (checking its constraints, glancing at
   an item, writing a choice in, pondering, apologizing, the approved plan), plus
   the item-glance and back-to-listening cues.
+* **State Lights** (avatars drawn with lights: the Robot): a table, with a
+  row per conversation state for that state's light (its color or none, its
+  zones, its strength, its onset, and whether it is steady or pulses; a pulse
+  also picks the strength it dims to and how long a swell takes), then the
+  color the lights rest on ("Rests on": the avatar's own, or another in its
+  place). A state's button shows it on the avatar, and so does any
+  change to its row: each one sends a setup carrying the whole table and a plan
+  that sets the state. Four tables to start from (white, green, yellow, which
+  is the backend's; then three on the Robot's lilac: green, amber, lilac; blue,
+  green, lilac; green, white, lilac), "Copy table", which gives the table in the
+  setup's form (`harnesses/features/state_lights/config.py` holds its `own`
+  apart, as `STATE_LIGHT_OWN_COLOR`), and
+  three runs through a turn with the sample reply: a whole turn, a long think,
+  and an unfinished thought (a sign's flash, a false start, and the two soft
+  pulses that tell the user to go on). "Lights off" forgets the setup.
 * **Lights** (avatars drawn with lights: the Robot): a button per color, sent
   as a one-step plan with the choices beside it (which zones take the color,
   how strongly, for how long, and how fast it fades). Changing a choice shows
@@ -457,8 +501,9 @@ avatars that can run plans:
   action buttons, so combinations can be compared. Three examples: a thinking
   light on the antennas, a smile and a nod in yellow, and two quick flashes.
 
-The avatar stays in view while the controls scroll: side by side, each column
-scrolls on its own; stacked on a narrow screen, the avatar is pinned to the top.
+The avatar stays in view while the controls scroll: side by side, each tab's
+panel scrolls on its own; stacked on a narrow screen, the avatar is pinned to
+the top.
 
 `utils/usePlanExamples.ts` plays the backend's part. Each example
 (`utils/planExamples.ts`) is a list of frames in wire format, sent at set times
@@ -474,9 +519,15 @@ a new reply, its two sentences numbered the way the backend will number them
   it like a newer command, but a reply already playing plays on.
 * Every map example turns on the Map Task setup, so plans own the conversation
   state, and the face controls' state buttons have no effect. "Put it away"
-  clears the setup.
+  clears the setup. The State Lights group's setup does the same until "Lights
+  off".
+* Only the page can show "speaking" (it hears the reply), so the State Lights
+  group's Speaking button asks the page for it, and its runs leave it to the
+  sample reply.
 * Adding an example is one entry in `utils/planExamples.ts`; its button appears
-  on its own. The examples are realistic sequences a backend can copy.
+  on its own. The examples are realistic sequences a backend can copy. The State
+  Lights runs are built from the table being edited
+  (`utils/stateLightExamples.ts`).
 
 <br>
 
@@ -513,6 +564,14 @@ has the details.
    warning. Nothing waits on it, and it isn't stored yet.
 6. **Long waits:** a plan waiting on the end of a long reply sets `expire_ms`
    above the 15 s default (the planning harness's reply plans use 45 s).
+7. **The conversation state** comes from one shared cue in both conditions
+   (`TurnState` in `websocket/harnesses/cues.py`): `listening` as the user's
+   first new words arrive, `thinking` as a reply attempt starts, `idle` after
+   2 s with nothing new, and each reply's plan sets `idle` as its audio starts.
+   A chat without cues is sent the same states with nothing else in its plans.
+8. **State lights** are a shared feature (`websocket/harnesses/features/state_lights/`):
+   while it is on, the setup carries its table, and each sign of listening
+   carries a `light` flash.
 
 <br>
 
@@ -559,8 +618,12 @@ has the details.
 * No handshake: the chat type picks the pathway. The client rejects anything it
   can't run, and a bad plan is rejected whole.
 * The backend owns the conversation state and every decision about what the
-  avatar does. The client keeps blinks, breathing, idle glances (when on), lip
+  avatar does. The client keeps blinks, breathing, the idle look (when on), lip
   sync, and timing steps to its own audio.
+* Each state's light follows the state on the client, from a table the setup
+  carries. A plan never carries a state's light, so the rule that a newer plan
+  drops older waiting steps can't lose one, and the light changes at the moment
+  the reply's audio starts and ends, which only the client knows.
 * In the Map Task, the thinking look, the speech-pause look-aways, the listening
   sway and head cock, and raising the map are the backend's job (the Map Task
   setup turns the automatic ones off).
@@ -611,7 +674,7 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │   │   ├── useFaceController.ts      # The frame loop, the handle, the plan levers, and setups
      │   │   ├── plans/smileyStepRunner.ts # One plan step, through the levers
      │   │   ├── actions/smileyActions.ts  # Name lookup, the moods, and the plan catalog
-     │   │   └── behavior/                 # Gaze and poses, the map, breathing, listening motions, antenna sway, lights
+     │   │   └── behavior/                 # Gaze and poses (the idle look too), the map, breathing, listening motions, antenna sway, each state's light and a plan's
      │   ├── robot/                        # The Robot: the Smiley's face controller, drawn as a silver robot
      │   │   ├── RobotAvatar.tsx           # Entry component: the controller as the avatar handle, drawn by its renderer
      │   │   ├── robotExpressions.ts       # The expressions it reshapes for its screen
@@ -637,13 +700,14 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      ├── avatar_demo/
      │   ├── AvatarDemo.tsx                # The demo page
      │   ├── utils/planExamples.ts         # The example plans (frames in wire format)
+     │   ├── utils/stateLightExamples.ts   # The State Lights group's table, its presets, and its runs through a turn
      │   ├── utils/usePlanExamples.ts      # Sends them like a backend, plays their replies, reports how each ended
      │   ├── utils/sampleMap.ts            # The made-up map's landmarks and start
      │   ├── utils/sampleCard.ts           # The planning card's constraints and item lines
      │   ├── utils/useSampleReply.ts       # Plays the sample reply through the chat's audio player, sentences numbered
      │   ├── utils/useSimulatedTurn.ts     # "Think, then reply" on the `robot_action` path
      │   ├── utils/useActionLog.ts         # The log of everything sent
-     │   └── components/                   # The groups (Lights, Map Task, Planning Card, Example Plans, the pictures, the log, …)
+     │   └── components/                   # The groups (State Lights and its rows, Lights, Map Task, Planning Card, Example Plans, the pictures, the log, …)
      │
      └── admin/
          ├── capabilities/profiles.ts      # Each avatar's admin and demo buttons
@@ -664,6 +728,8 @@ The protocol's own list is `HARNESS_PROTOCOL.md` §12. From the client's side:
   plan.
 * **Holds outlive their plan.** Clear them with `"rest"`, `"release"`, or
   `reset`. A `light` with no `hold_ms` is one of them.
+* **A state's light isn't a hold.** It belongs to the setup, so `"rest"` and
+  `reset` leave it, and it changes only with the state or a new setup.
 * **The client owns "speaking"** and shows it from about 0.2 s before the voice
   until the queued audio runs out, then returns to the last state the backend
   set. It does the same while the backend holds a reply's audio (§5.5).

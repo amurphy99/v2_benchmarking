@@ -26,8 +26,9 @@ Each animation frame combines several layers into one `FaceState`:
   6) the mouth following the voice level the page reports
   7) how far the antenna tips trail the head (`antenna.ts`), for avatars drawn
      with antennas
-  8) a plan's color on the lights (`lights.ts`), and the breath they swell with,
-     for avatars drawn with lights
+  8) the lights (`lights.ts`): the shown conversation state's light, a plan's
+     color over it, and what they swell with (the breath, or a pulsing light's
+     pulse), for avatars drawn with lights
 
 Actions arrive two ways. A `robot_action` comes through `performAction` and is
 played by its name's category (`smileyActions.ts`): an expression, a movement,
@@ -99,7 +100,7 @@ const SMILEY_LISTENING_EYE_BOOST = 0.08;
 
 // Which automatic behaviors run before any setup (all of them, as before plans existed; the page decides whether to
 // send speech phases at all)
-const SMILEY_AUTO_DEFAULT: AutoBehaviors = {idle_glances: true, thinking_look: true, speech_gaze: true, listening_motions: true};
+const SMILEY_AUTO_DEFAULT: AutoBehaviors = {idle_glances: true, thinking_look: true, speech_gaze: true, listening_motions: true, state_eyes: true};
 
 // Mouth openness at full voice level
 const SMILEY_SPEECH_MOUTH_GAIN = 0.667; // 0.42;
@@ -167,7 +168,7 @@ export function useFaceController(
     const mapTask   = useMemo(createMapTask,   []);
     const gaze      = useMemo(() => createGaze(performance.now()), []);
 
-    // How far the antenna tips trail the head, and a plan's color on the lights (for avatars drawn with them)
+    // How far the antenna tips trail the head, and what the lights show (for avatars drawn with them)
     const antennaSway = useMemo(createAntennaSway, []);
     const lights      = useMemo(() => createLights(lightColors), [lightColors]);
 
@@ -235,7 +236,7 @@ export function useFaceController(
         };
 
         // Back to the resting face now: the movement and an animation's face stop, a plan's look and pose release, a
-        // held breath lets go, and the lights go back to their own color (the map and the conversation state stay)
+        // held breath lets go, and a plan's color leaves the lights (the map, the conversation state, and its light stay)
         const reset = (): void => {
             const nowMs = performance.now();
             startTransition(restingRef.current, SMILEY_EXPRESSION_OUT_MS, nowMs);
@@ -304,7 +305,7 @@ export function useFaceController(
             setRestingExpression,
 
             // Doze off: Neutral means the sleeping face until `wake` (the face settles there after any emotion), breathing slow
-            // and deep, with the lights back on their own color
+            // and deep, with the lights back on their own color (the frame loop shows no state's light while asleep)
             sleep: (): void => {
                 const nowMs = performance.now();
                 asleepRef       .current = true;
@@ -336,12 +337,13 @@ export function useFaceController(
                 conversationRef.current = state;
             },
 
-            // A backend plan's step, and the session's settings (null: no setup, so every automatic behavior runs and the
-            // page's conversation state counts again)
+            // A backend plan's step, and the session's settings (null: no setup, so every automatic behavior runs, the
+            // page's conversation state counts again, and no state has a light)
             runPlanStep : (actions: StepActions): number => runSmileyStep(actions, levers, variants),
             applySetup  : (setup: AvatarSetup | null): void => {
                 autoRef        .current = (setup === null) ? SMILEY_AUTO_DEFAULT : setup.auto;
                 backendStateRef.current = (setup === null) ? null : (backendStateRef.current ?? "idle");
+                lights.setStateLights((setup === null) ? {} : setup.lights);
                 if (setup !== null) setRestingExpression(setup.rest ?? SMILEY_DEFAULT_RESTING_EXPRESSION);
             },
 
@@ -422,6 +424,7 @@ export function useFaceController(
                 wander         : expression.wander,
                 mapRaise       : map.raise,
                 motionPlaying  : playing !== null,
+                asleep         : asleepRef.current,
                 auto,
             });
 
@@ -429,7 +432,7 @@ export function useFaceController(
             const requestedMs = blinkRequestRef.current;
             blinkRequestRef.current = null;
             if ((requestedMs !== null) || (nowMs >= nextBlinkAt)) {
-                const slowdown = (conversation === "thinking") ? SMILEY_THINKING_BLINK_SLOWDOWN : 1;
+                const slowdown = (auto.state_eyes && (conversation === "thinking")) ? SMILEY_THINKING_BLINK_SLOWDOWN : 1;
                 blinkStartAt   = nowMs;
                 blinkMs        = (requestedMs === null) ? SMILEY_BLINK_DURATION_MS : requestedMs;
                 nextBlinkAt    = nowMs + (randomBetween(SMILEY_BLINK_INTERVAL_MIN_MS, SMILEY_BLINK_INTERVAL_MAX_MS) * slowdown);
@@ -441,8 +444,8 @@ export function useFaceController(
                 else        blink        = 1 - Math.sin(Math.PI * u);
             }
 
-            // 6) The listening look and the voice level
-            const listeningTarget = (conversation === "listening") ? 1 : 0;
+            // 6) The listening look (when the state's eyes are on) and the voice level
+            const listeningTarget = (auto.state_eyes && (conversation === "listening")) ? 1 : 0;
             listening += (listeningTarget         - listening) * easeStep( SMILEY_STATE_EASE_PER_SEC, dtSec);
             speech    += (speechTargetRef.current - speech   ) * easeStep(SMILEY_SPEECH_EASE_PER_SEC, dtSec);
 
@@ -464,7 +467,8 @@ export function useFaceController(
                 gazeY         : clampRange(expression.gazeY + look.eyes.y + (offsets.gazeY ?? 0), -1, 1),
                 antennaSwayX  : sway.x,
                 antennaSwayY  : sway.y,
-                lights        : lights.step(nowMs),
+                lights        : lights.step(nowMs, conversation, !asleepRef.current),
+                pulseSwell    : lights.swell(nowMs),
                 breath        : breath,
                 objects       : fadeHands(applyObjectOffsets(expression.objects, offsets.objects ?? {}), 1 - map.held),
                 eyeOpen       : expression.eyeOpen * blink,

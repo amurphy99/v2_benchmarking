@@ -7,15 +7,17 @@ The reply calls pick a behavior by name (`response_models.Behavior`), and code
 turns it into an avatar plan built from the Smiley's own names
 (`HARNESS_PROTOCOL.md` §9): one of the avatar's two looks at its card, or one of
 the shared reactions (`harnesses/reactions.py`). Every reply's plan starts with
-the reply's audio: the card comes down, the avatar looks at the user (and listens
-again once it stops talking), and the behavior plays on top. When the exchange
+the reply's audio: the card comes down, the avatar looks at the user (and is idle
+once it stops talking), and the behavior plays on top. When the exchange
 settled an item, the avatar then looks down at that item's line on its card and
 nods, as if writing the choice in. The reactions with a hand are left out of this
 chat's menu, since the avatar's own hands fade while it holds the card (Ponder
 keeps its look up and away, without the hand on the chin).
 
-The cues and the harness send these only in the `cues` condition, where the
+The cues and the harness send these whole only in the `cues` condition, where the
 avatar holds its own card: its constraints at the top, then a line for each item.
+Without cues, a plan that sets the conversation state goes out cut down to that
+state (`avatar.condition_plan`).
 Card points are 0-1 across and down the card as the avatar reads it, from its
 top-left corner (`HARNESS_PROTOCOL.md` §8.2).
 
@@ -36,9 +38,10 @@ if TYPE_CHECKING:
     from  .response_models import Behavior
     from  .scenarios       import Scenario
 
-# Session settings in each condition (with cues, the client's idle glances and listening sway run too)
+# Session settings in each condition (with cues, the client's idle glances and listening sway run too;
+# without them, not even the small changes of the eyes with the state)
 PLANNING_SETUP_CUES    = {"rest": "Slightly Smiling Face", "auto": {"idle_glances": True,  "thinking_look": False, "speech_gaze": False, "listening_motions": True }}
-PLANNING_SETUP_NO_CUES = {"rest": "Slightly Smiling Face", "auto": {"idle_glances": False, "thinking_look": False, "speech_gaze": False, "listening_motions": False}}
+PLANNING_SETUP_NO_CUES = {"rest": "Slightly Smiling Face", "auto": {"idle_glances": False, "thinking_look": False, "speech_gaze": False, "listening_motions": False, "state_eyes": False}}
 
 # --------------------------------------------------------------------------------
 # The Avatar's Card
@@ -94,14 +97,15 @@ PLANNING_SIGNS: tuple[dict[str, object], ...] = (
 # ================================================================================
 # Setup and Standing Plans
 # ================================================================================
-# Session settings for the chat's condition, with the signs' sound in either (each setup replaces the last)
-def setup_for(with_cues: bool, sounds: AvatarSounds) -> AvatarSetup:
+# Session settings for the chat's condition, with the signs' sound in either and each state's light while
+# those are on (each setup replaces the last)
+def setup_for(with_cues: bool, sounds: AvatarSounds, lights: dict[str, object]) -> AvatarSetup:
     setup = PLANNING_SETUP_CUES if with_cues else PLANNING_SETUP_NO_CUES
-    return {**setup, "sounds": sounds}
+    return {**setup, "sounds": sounds, "lights": lights}
 
-# Pick the card up as the chat starts, and listen
+# Pick the card up as the chat starts, idle
 def start_plan() -> AvatarPlan:
-    return {"id": "start", "steps": [{"prop": {"hold": "card"}, "state": "listening"}]}
+    return {"id": "start", "steps": [{"prop": {"hold": "card"}, "state": "idle"}]}
 
 # Raise the card and read it over while a reply is being prepared
 def thinking_plan(turn: int) -> AvatarPlan:
@@ -148,8 +152,8 @@ def _writing_steps(scenario: Scenario, settled: Sequence[str], moment: dict[str,
 
 # The steps a behavior plays from the start of the reply's audio
 def _behavior_steps(scenario: Scenario, behavior: Behavior, about: str | None) -> list[dict[str, object]]:
-    # Every reply starts the same way: the card comes down, and the avatar listens again once it stops talking
-    start   = {"start_on": "reply_audio", "state": "listening"}
+    # Every reply starts the same way: the card comes down, and the avatar is idle once it stops talking
+    start   = {"start_on": "reply_audio", "state": "idle"}
     at_user = {"on": "user", "hold_ms": PLANNING_LOOK_BACK_MS}
 
     # A quick look at the item it is talking about (or the card's lines), then back to the user

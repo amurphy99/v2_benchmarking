@@ -6,7 +6,7 @@ The stalk's shape comes from `antennaGeometry`, which turns it with the head,
 stretches or droops it, and bends it by how far its tip trails. The ball and
 the halo around it are filled from `RobotShell2D`'s gradients, which carry the
 light's color and brightness. `RobotShell2D` also says how far the halo reaches
-this frame, since it swells with the breath.
+this frame, since it swells with the breath or a pulsing light.
 
 */
 import type { ReactElement } from "react";
@@ -22,10 +22,9 @@ const ROBOT_STALK_SHINE_SHIFT   = -0.8;
 const ROBOT_STALK_SHINE_HEX     = "#ffffff";
 const ROBOT_STALK_SHINE_OPACITY = 0.5;
 
-// Ball at the tip, and the halo of its light (as a multiple of the ball's radius, between breaths)
+// Ball at the tip (the halo's reach is `ROBOT_HALO_REACH` in `RobotShell2D`)
 const ROBOT_BALL_R      = 7;
 const ROBOT_BALL_EDGE_W = 0.9;
-const ROBOT_HALO_REACH  = 2.7;
 
 
 // --------------------------------------------------------------------------------
@@ -38,14 +37,14 @@ export default function RobotAntenna2D({side, face, edge, ball, halo, haloReach}
     edge      : string;      // Stalk and ball outline color
     ball      : string;      // Ball fill
     halo      : string;      // Halo fill (fades to nothing at its edge)
-    haloReach : number;      // How far the halo reaches this frame, as a multiple of its usual reach
+    haloReach : number;      // How far the halo reaches this frame, as a multiple of the ball's radius
 }): ReactElement {
     const antenna = antennaGeometry(side, face);
     return (
         <g fill="none" strokeLinecap="round">
             <path d={antenna.stalk} stroke={edge} strokeWidth={ROBOT_STALK_W} />
             <path d={antenna.stalk} stroke={ROBOT_STALK_SHINE_HEX} strokeWidth={ROBOT_STALK_SHINE_W} opacity={ROBOT_STALK_SHINE_OPACITY} transform={`translate(${ROBOT_STALK_SHINE_SHIFT} 0)`} />
-            <circle cx={antenna.tipX} cy={antenna.tipY} r={ROBOT_BALL_R * ROBOT_HALO_REACH * haloReach} fill={halo} />
+            <circle cx={antenna.tipX} cy={antenna.tipY} r={ROBOT_BALL_R * haloReach} fill={halo} />
             <circle cx={antenna.tipX} cy={antenna.tipY} r={ROBOT_BALL_R} fill={ball} stroke={edge} strokeWidth={ROBOT_BALL_EDGE_W} />
         </g>
     );

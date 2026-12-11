@@ -1,18 +1,18 @@
-/* Demo Setup's pickers (avatar, resting face, hold, strength) and its reset button.
+/* The demo's setup: its avatar, resting face, hold, strength, and reset button.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/avatar_demo/components/DemoSetupGroup`
 
-Shown inside `DemoSetupModal`, which gives it its title and frame.
+A tab of the page's side panel. Each control applies the moment it changes.
 
 */
 import type { ChangeEvent, ReactElement } from "react";
 
 // From this project
-import      { btnClass                    } from "@/hooks/chat-listener/chat-controls/styles";
-import type { AvatarEntry, RestingOption  } from "@/pages/common/avatar/avatarRegistry";
-import      { AVATARS                     } from "@/pages/common/avatar/avatarRegistry";
-import type { DurationOption              } from "../utils/durationOptions";
-import      { DEMO_DURATION_OPTIONS       } from "../utils/durationOptions";
+import      { btnClass, buttonSectionHeader, groupDivStyle } from "@/hooks/chat-listener/chat-controls/styles";
+import type { AvatarEntry, RestingOption                   } from "@/pages/common/avatar/avatarRegistry";
+import      { AVATARS                                      } from "@/pages/common/avatar/avatarRegistry";
+import type { DurationOption                               } from "../utils/durationOptions";
+import      { DEMO_DURATION_OPTIONS                        } from "../utils/durationOptions";
 
 // Shared look of the two pickers
 const DEMO_SELECT_CLASS = "mt-1 w-full rounded border border-admin-border bg-white px-2 py-1.5 text-sm";
@@ -47,9 +47,11 @@ export default function DemoSetupGroup({avatarId, onAvatarChange, restingOptions
     onReset : () => void;   // Send the avatar back to Neutral
 }): ReactElement {
     return (
-        <div>
-            {/* Pickers, side by side when there is room */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className={groupDivStyle}>
+            <div className={buttonSectionHeader}>Demo Setup</div>
+
+            {/* Pickers, one above the other (the side panel is narrow) */}
+            <div className="mt-2 grid grid-cols-1 gap-3">
                 {/* Avatar picker */}
                 <div>
                     <label className="block text-xs opacity-60" htmlFor="avatar-demo-picker">Avatar</label>

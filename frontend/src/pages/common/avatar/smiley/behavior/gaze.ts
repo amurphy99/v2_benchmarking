@@ -16,9 +16,14 @@ expression's pose). The eyes go, in order of priority, to:
      last few words, back at the user as it finishes), when speech gaze is on
   4) the conversation state's look: at the user while listening, up and to the
      side while thinking (when the thinking look is on, else at the user)
-  5) small idle glances around the user (when they are on), or the user
+  5) while idle and awake, the idle look in stages (when idle glances are on):
+     at the user for the first few seconds, since they may be about to answer,
+     then small glances around the user, then, once it has been idle a while,
+     wider looks around the room that the head turns part of the way with
+  6) otherwise small idle glances around the user (when they are on), or the user
 
-The eyes jump to each new target with a fast ease. Expressions that set
+The eyes jump to each new target with a fast ease, so they are back on the user
+at once when the state changes to listening. Expressions that set
 `wander` (Ponder) add a slow drift around the expression's pose: the eyes hop
 between nearby points, the head turns after them more slowly, and its lean
 sways; it fades out under a plan's look. A plan can also hold the head in a
@@ -49,6 +54,17 @@ const SMILEY_GLANCE_INTERVAL_MIN_MS = 1_200;   // Shortest time between glances
 const SMILEY_GLANCE_INTERVAL_MAX_MS = 3_500;   // Longest time between glances
 const SMILEY_GLANCE_RANGE           = 0.35;    // Farthest a glance strays from the user (gaze units)
 const SMILEY_GLANCE_CENTER_CHANCE   = 0.40;    // Chance a glance comes back to the user
+
+// The idle look's stages, counted from when the avatar went idle (awake, with idle glances on)
+const SMILEY_IDLE_ATTEND_MS     = 3_000;   // At first the eyes stay on the user (they may be about to answer)
+const SMILEY_IDLE_ROAM_AFTER_MS = 8_000;   // Idle this long, the glances give way to wider looks around the room
+
+// Wide idle looks
+const SMILEY_ROAM_INTERVAL_MIN_MS = 1_800;                                 // Shortest stay on one look
+const SMILEY_ROAM_INTERVAL_MAX_MS = 4_200;                                 // Longest stay
+const SMILEY_ROAM_REACH           = {across: 0.75, up: 0.35, down: 0.2};   // Farthest a look strays from the user (gaze units)
+const SMILEY_ROAM_CENTER_CHANCE   = 0.25;                                  // Chance a look comes back to the user
+const SMILEY_ROAM_HEAD_SHARE      = 0.35;                                  // Share of a wide look the head turns too
 
 // The thinking look, and the speech-phase looks while it speaks (gaze offsets from the user; "finishing" looks straight at the user)
 const SMILEY_THINKING_GAZE = {x:  0.55, y: -0.55};   // Eyes drift up and to the side
@@ -97,6 +113,7 @@ export type GazeInput = {
     wander         : number;          // The expression's `wander`, 0 to 1
     mapRaise       : number;          // How far the map is raised (map points follow it)
     motionPlaying  : boolean;         // A movement or animation is playing (no idle glances meanwhile)
+    asleep         : boolean;         // The face is asleep (the idle look's stages wait until it wakes)
     auto           : AutoBehaviors;   // Which automatic looks run
 };
 
@@ -148,6 +165,11 @@ export function createGaze(startMs: number): Gaze {
     let wanderMix    : number    = 1;              // 0 under a plan's look
     let nextWanderAt : number    = startMs;
 
+    // The idle look: when the avatar went idle (null while it isn't, or is asleep), and its wide looks
+    let idleSince  : number | null = null;
+    let roamGaze   : GazePoint     = SMILEY_USER_GAZE;
+    let nextRoamAt : number        = startMs;
+
     // Ease a held pose back to no added pose over its own move time
     const easeOutOfPose = (nowMs: number): void => {
         pose = {...poseToward(pose, [0, 0], 0, pose.moveMs, nowMs), releaseAtMs: null};
@@ -170,21 +192,36 @@ export function createGaze(startMs: number): Gaze {
             nextGlanceAt = nowMs + randomBetween(SMILEY_GLANCE_INTERVAL_MIN_MS, SMILEY_GLANCE_INTERVAL_MAX_MS);
         }
 
-        // 3) The eyes' target: the page's point, else a plan's look (landing where it says), else the automatic look
+        // 3) How long the avatar has been idle and awake, and its wide looks once that is a while
+        //    (each a fresh spot or back to the user; none during a movement, or right after one)
+        if ((input.conversation !== "idle") || input.asleep) idleSince = null;
+        else if (idleSince === null)                         idleSince = nowMs;
+        const idleMs  = (idleSince === null) ? null : (nowMs - idleSince);
+        const roaming = input.auto.idle_glances && (idleMs !== null) && (idleMs >= SMILEY_IDLE_ROAM_AFTER_MS);
+        if (input.motionPlaying) nextRoamAt = Math.max(nextRoamAt, nowMs + SMILEY_ROAM_INTERVAL_MIN_MS);
+        if (roaming && (nowMs >= nextRoamAt)) {
+            roamGaze   = (Math.random() < SMILEY_ROAM_CENTER_CHANCE) ? SMILEY_USER_GAZE : fromUser({x: randomBetween(-SMILEY_ROAM_REACH.across, SMILEY_ROAM_REACH.across), y: randomBetween(-SMILEY_ROAM_REACH.up, SMILEY_ROAM_REACH.down)});
+            nextRoamAt = nowMs + randomBetween(SMILEY_ROAM_INTERVAL_MIN_MS, SMILEY_ROAM_INTERVAL_MAX_MS);
+        }
+
+        // 4) The eyes' target: the page's point, else a plan's look (landing where it says), else the automatic look
         const planned = ((pagePoint === null) && (commanded !== null)) ? commandedPoint(commanded, nowMs, input.mapRaise) : null;
         const target  =
             (pagePoint !== null) ? pagePoint                                                                        :
             (planned   !== null) ? {x: planned.x - input.expressionGaze.x, y: planned.y - input.expressionGaze.y} :
-                                   automaticLook(input, idleGaze);
+                                   automaticLook(input, idleGaze, roamGaze, idleMs);
         const eyesStep = easeStep(SMILEY_GAZE_EASE_PER_SEC, dtSec);
         gaze = {x: gaze.x + ((target.x - gaze.x) * eyesStep), y: gaze.y + ((target.y - gaze.y) * eyesStep)};
 
-        // 4) The head turns part of the way after a plan's look
-        const followTarget = (planned === null) || (commanded === null) ? {x: 0, y: 0} : {x: commanded.head * (planned.x - SMILEY_USER_GAZE.x), y: commanded.head * (planned.y - SMILEY_USER_GAZE.y)};
-        const followStep   = easeStep(SMILEY_HEAD_FOLLOW_EASE_PER_SEC, dtSec);
+        // 5) The head turns part of the way after a plan's look, and after a wide idle look
+        const followTarget =
+            ((planned !== null) && (commanded !== null)) ? {x: commanded.head * (planned.x - SMILEY_USER_GAZE.x),          y: commanded.head * (planned.y - SMILEY_USER_GAZE.y)         } :
+            (roaming && (pagePoint === null))            ? {x: SMILEY_ROAM_HEAD_SHARE * (roamGaze.x - SMILEY_USER_GAZE.x), y: SMILEY_ROAM_HEAD_SHARE * (roamGaze.y - SMILEY_USER_GAZE.y)} :
+                                                           {x: 0, y: 0};
+        const followStep = easeStep(SMILEY_HEAD_FOLLOW_EASE_PER_SEC, dtSec);
         follow = {x: follow.x + ((followTarget.x - follow.x) * followStep), y: follow.y + ((followTarget.y - follow.y) * followStep)};
 
-        // 5) Wander: hop the eyes to a nearby point now and then, the head easing after them (scaled by the expression's
+        // 6) Wander: hop the eyes to a nearby point now and then, the head easing after them (scaled by the expression's
         //    `wander`, and fading out under a plan's look)
         if (nowMs >= nextWanderAt) {
             wanderPoint  = {x: randomBetween(-SMILEY_WANDER_GAZE_RANGE, SMILEY_WANDER_GAZE_RANGE), y: randomBetween(-SMILEY_WANDER_GAZE_RANGE, SMILEY_WANDER_GAZE_RANGE)};
@@ -197,7 +234,7 @@ export function createGaze(startMs: number): Gaze {
         const wander = input.wander * wanderMix;
         const sway   = SMILEY_WANDER_SWAY_DEG * Math.sin((2 * Math.PI * nowMs) / SMILEY_WANDER_SWAY_PERIOD_MS);
 
-        // 6) Everything the eyes and head add up to this frame
+        // 7) Everything the eyes and head add up to this frame
         return {
             eyes  : {x: gaze.x + (wander * wanderEyes.x), y: gaze.y + (wander * wanderEyes.y)},
             turnX : (wander * wanderHead.x * SMILEY_WANDER_HEAD_FOLLOW) + follow.x + easeAt(pose.turnX, nowMs),
@@ -257,8 +294,14 @@ export function createGaze(startMs: number): Gaze {
 // --------------------------------------------------------------------------------
 // Automatic Looks
 // --------------------------------------------------------------------------------
-// The speech phase's look (when speech gaze is on), else the conversation state's, else an idle glance (when on) or the user
-function automaticLook(input: GazeInput, idleGaze: GazePoint): GazePoint {
+// The speech phase's look (when speech gaze is on), else the conversation state's, else the idle look's stage or an
+// idle glance (when idle glances are on), else the user
+function automaticLook(
+    input    : GazeInput,       // What the face controller knows this frame
+    idleGaze : GazePoint,       // The small idle glance showing now
+    roamGaze : GazePoint,       // The wide idle look showing now
+    idleMs   : number | null,   // How long the avatar has been idle and awake (null when it isn't)
+): GazePoint {
     const {phase, conversation, auto} = input;
     if (auto.speech_gaze) {
         if (phase === "pausing"    ) return fromUser(SMILEY_PAUSE_GAZE  );
@@ -267,7 +310,12 @@ function automaticLook(input: GazeInput, idleGaze: GazePoint): GazePoint {
     }
     if (conversation === "listening") return SMILEY_USER_GAZE;
     if (conversation === "thinking" ) return auto.thinking_look ? fromUser(SMILEY_THINKING_GAZE) : SMILEY_USER_GAZE;
-    return auto.idle_glances ? idleGaze : SMILEY_USER_GAZE;
+    if (!auto.idle_glances)           return SMILEY_USER_GAZE;
+
+    // Idle and awake: the user at first, then small glances, then wide looks (anything else keeps the small glances)
+    if (idleMs === null)                return idleGaze;
+    if (idleMs < SMILEY_IDLE_ATTEND_MS) return SMILEY_USER_GAZE;
+    return (idleMs < SMILEY_IDLE_ROAM_AFTER_MS) ? idleGaze : roamGaze;
 }
 
 // Gaze point at an offset from where the user is

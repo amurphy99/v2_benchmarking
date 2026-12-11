@@ -6,8 +6,13 @@ Shared cues: react to words in the user's speech, or to the user's silence.
 Building blocks a chat type subclasses for its own cues. `KeywordCue` fires once
 for each new occurrence of a pattern while the user speaks, and `SilenceWatcher`
 times the user's silence on their turn. Each subclass decides what the avatar
-does when it fires. `BackToListening` is a whole cue every plan-driven chat type
-can use as is.
+does when it fires.
+
+Two more are whole cues every plan-driven chat type uses as they are.
+`TurnState` tells the avatar which conversation state the turn is in (listening
+while the user's words arrive, thinking once a reply is on its way, idle
+otherwise), and `BackToListening` lowers the held prop when newer speech cancels
+a reply.
 
 """
 from __future__  import annotations
@@ -15,13 +20,18 @@ from abc         import abstractmethod
 from collections import Counter
 from typing      import Literal
 
-import asyncio, re, time
+import asyncio, logging, re, time
+logger = logging.getLogger(__name__)
 
 # From this project
-from ..services.bg_helpers import fire_and_log
-from  .avatar              import listening_plan, send_avatar_plan
-from  .base                import ChatHarness, Cue, CutOffReply, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
-from  .languages           import matching_text
+from ...services.logging_utils import RESET, CC_MAIN, CC_H, CC_R
+from  ..services.bg_helpers    import fire_and_log
+from   .avatar                 import listening_plan, send_avatar_plan, state_plan
+from   .base                   import ChatHarness, Cue, CutOffReply, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
+from   .languages              import matching_text
+
+# How long after the user's last new word the avatar still counts as listening, when no reply follows
+TURN_LISTENING_TAIL_SEC = 2.0
 
 
 # --------------------------------------------------------------------------------
@@ -181,11 +191,109 @@ class SilenceWatcher(Cue):
         self._timers = []
 
 
+# ================================================================================
+# Turn State
+# ================================================================================
+# Tell the avatar which conversation state the turn is in: listening, thinking, or idle
+class TurnState(SilenceWatcher):
+    """
+    The avatar is always in one conversation state (`HARNESS_PROTOCOL.md` §3.3), and
+    the client gives each one its own look, motions, and light. This cue sets the
+    states the pipeline's events decide:
+
+    * `listening` as the first new words of an utterance arrive.
+    * `thinking` as a reply attempt starts. The chat type's own thinking look comes
+      with its thinking plan, which the reply gate holds for its verdict.
+    * `idle` once nothing new has been heard for `TURN_LISTENING_TAIL_SEC` with no
+      reply on its way.
+
+    A cancelled or cut-off reply leaves the avatar `listening` if the user is still
+    speaking, and `idle` if not. A reply's own plan sets `idle` as its audio starts
+    (the client shows "speaking" until that audio ends), so the cue only notes it.
+
+    Apart from `thinking`, it sends nothing from the start of a reply attempt until
+    that reply's audio has ended: a plan then would drop the reply plan's waiting
+    steps. Where the backend speaks the reply, that covers the moment between its
+    text going out and its first audio being heard. It runs in both conditions,
+    because an avatar's state lights follow the state in a chat without cues too
+    (`features/state_lights/`).
+    """
+    THRESHOLDS_SEC = (TURN_LISTENING_TAIL_SEC,)
+
+    # Start idle, as each chat's first plan leaves the avatar
+    def __init__(self, harness: ChatHarness) -> None:
+        super().__init__(harness)
+        self._state        : str          = "idle"  # The state the avatar was last told (or a saved reply's plan will tell it)
+        self._audio_due    : bool         = False   # A saved reply's audio is on its way and hasn't been heard yet
+        self._heard        : float | None = None    # When the newest speech recognized so far ended (epoch seconds)
+        self._listening_at : float | None = None    # When `listening` went out for the utterance now arriving (epoch seconds)
+
+    # New words: the avatar is listening, unless a reply owns it (the tail's clock starts over either way)
+    def on_interim(self, speech: InterimSpeech) -> None:
+        super().on_interim(speech)
+        if not speech.new_speech: return
+        self._heard = speech.ended_at.timestamp()
+        if self._preparing or self._audio_due or self._playing or (self._state == "listening"): return
+        self._listening_at = time.time()
+        self._show("listening")
+
+    # The utterance is finished: log how long after its first word the avatar began to listen
+    # (the number a faster voice detector would have to beat)
+    def on_final(self, utterance: FinalUtterance) -> None:
+        super().on_final(utterance)
+        if (self._listening_at is not None) and utterance.words:
+            lag = self._listening_at - utterance.words[0]["start"].timestamp()
+            logger.info(f"{CC_MAIN} [State] Listening began {CC_H}{lag:.2f}s{CC_R} after the user's first word.{RESET}")
+        self._listening_at = None
+
+    # A reply attempt started: the avatar is thinking (dropped if newer speech has already cancelled the attempt)
+    def on_reply_started(self, attempt: TurnAttempt) -> None:
+        super().on_reply_started(attempt)
+        self._state, self._audio_due = "thinking", False
+        fire_and_log(attempt.publish_plan(state_plan("thinking", self.harness.turn_number)), name=f"{self.harness.NAME}::state_thinking")
+
+    # Its text went out, and its own plan sets `idle` as its audio starts (which is still to come where the backend speaks it)
+    def on_reply_saved(self, outcome: ResponseOutcome) -> None:
+        super().on_reply_saved(outcome)
+        self._state, self._audio_due = "idle", self.harness.consumer.use_backend_TTS
+
+    # Its audio was heard: the reply's plan has set the state by now
+    def on_playback(self, response_id: int, state: str) -> None:
+        super().on_playback(response_id, state)
+        self._audio_due = False
+
+    # A cancelled reply gives the turn back
+    def on_reply_cancelled(self, attempt: TurnAttempt, saved: bool) -> None:
+        super().on_reply_cancelled(attempt, saved)
+        self._after_reply()
+
+    # So does a saved reply whose audio stopped partway
+    def on_reply_cut_off(self, cut: CutOffReply) -> None:
+        super().on_reply_cut_off(cut)
+        self._after_reply()
+
+    # Nothing new for the whole tail, and no reply on its way: the avatar is idle again
+    def on_silence(self, seconds: float) -> None:
+        if self._state == "listening": self._show("idle")
+
+    # Listening while the user's newest words are within the tail (its clock then runs from them), idle otherwise
+    def _after_reply(self) -> None:
+        self._audio_due = False
+        speaking        = (self._heard is not None) and ((time.time() - self._heard) < TURN_LISTENING_TAIL_SEC)
+        self._show("listening" if speaking else "idle")
+        if speaking: self._restart(self._heard)
+
+    # Tell the avatar its state now
+    def _show(self, state: str) -> None:
+        self._state = state
+        fire_and_log(send_avatar_plan(self.harness.consumer, state_plan(state, self.harness.turn_number)), name=f"{self.harness.NAME}::state_{state}")
+
+
 # --------------------------------------------------------------------------------
 # Back to Listening
 # --------------------------------------------------------------------------------
 # Lower the held prop and free the eyes when newer speech cancels a reply (for chat types that send plans)
 class BackToListening(Cue):
-    # Newer speech cancelled the reply: back to listening at once
+    # Newer speech cancelled the reply: the prop comes down and the eyes are free at once (`TurnState` sets the state)
     def on_reply_cancelled(self, attempt: TurnAttempt, saved: bool) -> None:
         fire_and_log(send_avatar_plan(self.harness.consumer, listening_plan(self.harness.turn_number)), name=f"{self.harness.NAME}::back_to_listening")

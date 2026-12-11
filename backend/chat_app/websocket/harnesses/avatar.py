@@ -12,6 +12,12 @@ A plan-driven chat type drives a capable avatar with `avatar_setup` and
 moods: a `robot_action` cuts the running plan short. Its harness builds each plan
 from the avatar's own names, and the client rejects any plan it can't run whole.
 
+The avatar is always in one conversation state, and a plan step sets it. A chat
+with cues gets each plan whole. A chat without them gets the same plans cut down
+to the state they set (`condition_plan`), so the state changes at the same
+moments in both, and an avatar's state lights can follow it in either
+(`features/state_lights/`).
+
 A setup can also carry a few short sounds in the avatar's own voice ("mm-hm",
 "yeah") for plans to play by name. `synthesize_sounds` makes them with the same
 text-to-speech voice the chat's replies use, once per process for each voice.
@@ -85,6 +91,25 @@ async def synthesize_sounds(words: dict[str, str], language: ChatLanguage) -> Av
 # --------------------------------------------------------------------------------
 # Shared Plans
 # --------------------------------------------------------------------------------
-# Back to listening at once: the held prop down and the eyes free (newer speech cancelled the reply)
+# The held prop down and the eyes free at once, after a cancelled reply (`cues.TurnState` sets the state it leaves)
 def listening_plan(turn: int) -> AvatarPlan:
-    return {"id": f"t{turn}-listen", "turn": turn, "steps": [{"state": "listening", "prop": {"raise": 0}, "gaze": "release"}]}
+    return {"id": f"t{turn}-listen", "turn": turn, "steps": [{"prop": {"raise": 0}, "gaze": "release"}]}
+
+# Set the conversation state now, and nothing else
+def state_plan(state: str, turn: int) -> AvatarPlan:
+    return {"id": f"t{turn}-{state}", "turn": turn, "steps": [{"state": state}]}
+
+
+# --------------------------------------------------------------------------------
+# Plans by Condition
+# --------------------------------------------------------------------------------
+# The plan a chat's condition gets: whole with cues, and cut down to the state it sets without them
+def condition_plan(plan: AvatarPlan, with_cues: bool) -> AvatarPlan:
+    return plan if with_cues else state_only(plan)
+
+# A plan that sets a state, cut down to the steps that do, each with only its moment and its state
+# (it asks for no feedback: nothing but the state is left to report on)
+def state_only(plan: AvatarPlan) -> AvatarPlan:
+    kept  = {key: plan[key] for key in ("id", "turn", "expire_ms") if key in plan}
+    steps = [{key: step[key] for key in ("start_on", "wait_ms", "state") if key in step} for step in plan["steps"] if "state" in step]
+    return {**kept, "steps": steps}

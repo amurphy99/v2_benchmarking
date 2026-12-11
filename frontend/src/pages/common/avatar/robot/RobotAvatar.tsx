@@ -5,8 +5,8 @@
 `useFaceController` (the smiley's) owns all behavior and `RobotFace2D` only
 draws, so the robot takes every action, plan, and page input the smiley does.
 It plays the smiley's expressions by name, some of them reshaped for its screen
-(`robotExpressions.ts`), and shows a plan's `light` colors in its own shades
-(`render_2d/robotColors.ts`).
+(`robotExpressions.ts`), and shows each conversation state's light and a plan's
+`light` colors in its own shades (`render_2d/robotColors.ts`).
 
 */
 import type { ReactElement, Ref   } from "react";

@@ -41,8 +41,12 @@ With the `cues` condition the avatar holds its own card, reads it over while it
 works out each reply, every reply carries an avatar plan for the behavior it
 picked (`behaviors.py`), and the cues run (`cues.py`, and the shared
 `BackToListening`), including signs of listening at the user's pauses. With
-`no_cues` the reply calls still pick a behavior (it's logged), but no plan is
-sent and the avatar only idles.
+`no_cues` the reply calls still pick a behavior (it's logged), but each plan goes
+out cut down to the conversation state it sets, so the avatar shows nothing of it.
+
+The avatar's conversation state follows the turn in both conditions (the shared
+`TurnState` cue, and each plan in `behaviors.py`). With the state lights on
+(`features/state_lights/`), an avatar drawn with lights shows a light for it.
 
 The participant's card goes out as a `task_card` frame when the chat starts and
 whenever the plan on it changes. Once the chat ends, their client is shown the
@@ -66,26 +70,27 @@ logger = logging.getLogger(__name__)
 from channels.db import database_sync_to_async as db_s2a
 
 # From this project
-from ....services.db_services        import ChatService
-from ....services.llm.chat_utilities import prepare_LLM_messages
-from ....services.logging_utils      import RESET, BOLD, UNBOLD, LLM_MAIN
-from  ...services.bg_helpers         import fire_and_log
-from   ..avatar                      import send_avatar_plan, send_avatar_setup
-from   ..base                        import ChatHarness, ResponseOutcome, TurnAttempt
-from   ..cues                        import BackToListening
-from   ..features.intro.flow         import Intro, intro_after_cut_off, intro_record
-from   ..features.overlap.cue        import Overlap
-from   ..features.reply_gate.gate    import MisheardCheck, ReplyGate, TurnEndCheck
-from   ..languages                   import content_languages
-from    .behaviors                   import PLANNING_INTRO_BEHAVIORS, reply_plan, setup_for, start_plan, thinking_plan, writing_plan
-from    .config                      import PLANNING_HOLD_SEC, PLANNING_PIPELINE
-from    .cues                        import ItemGlance, PlanningBackchannels, QuietNudge
-from    .pipelines                   import PIPELINES, PlanningTurn
-from    .plan_state                  import ChangeResult, PlanningState, apply_changes, initial_state, planning_history, planning_reveal, send_task_card
-from    .planning_api                import PlanningAPIError, get_planning_api
-from    .prompts                     import PLANNING_TURN_END_NOTES, intro_script, misheard_notes, recap_line
-from    .response_models             import models_for_scenario
-from    .scenarios                   import load_scenario
+from ....services.db_services         import ChatService
+from ....services.llm.chat_utilities  import prepare_LLM_messages
+from ....services.logging_utils       import RESET, BOLD, UNBOLD, LLM_MAIN
+from  ...services.bg_helpers          import fire_and_log
+from   ..avatar                       import condition_plan, send_avatar_plan, send_avatar_setup
+from   ..base                         import ChatHarness, ResponseOutcome, TurnAttempt
+from   ..cues                         import BackToListening, TurnState
+from   ..features.intro.flow          import Intro, intro_after_cut_off, intro_record
+from   ..features.overlap.cue         import Overlap
+from   ..features.reply_gate.gate     import MisheardCheck, ReplyGate, TurnEndCheck
+from   ..features.state_lights.lights import StateLights
+from   ..languages                    import content_languages
+from    .behaviors                    import PLANNING_INTRO_BEHAVIORS, reply_plan, setup_for, start_plan, thinking_plan, writing_plan
+from    .config                       import PLANNING_HOLD_SEC, PLANNING_PIPELINE
+from    .cues                         import ItemGlance, PlanningBackchannels, QuietNudge
+from    .pipelines                    import PIPELINES, PlanningTurn
+from    .plan_state                   import ChangeResult, PlanningState, apply_changes, initial_state, planning_history, planning_reveal, send_task_card
+from    .planning_api                 import PlanningAPIError, get_planning_api
+from    .prompts                      import PLANNING_TURN_END_NOTES, intro_script, misheard_notes, recap_line
+from    .response_models              import models_for_scenario
+from    .scenarios                    import load_scenario
 
 if TYPE_CHECKING:
     from ...consumers.consumers                 import ChatConsumer
@@ -125,7 +130,7 @@ FollowUp = Callable[[], Awaitable[None]]
 # One planning reply, with what the turn decided beyond the base outcome (for the logs and the notebook view)
 @dataclass(frozen=True, slots=True)
 class PlanningOutcome(ResponseOutcome):
-    behavior  : Behavior | None          = None  # The behavior the reply picked (a plan is sent only with cues)
+    behavior  : Behavior | None          = None  # The behavior the reply picked (its plan goes out whole only with cues)
     results   : tuple[ChangeResult, ...] = ()    # Every change the exchange proposed, applied or refused
     follow_up : FollowUp | None          = None  # Tracking to start once the reply is saved (reply_then_track)
 
@@ -138,7 +143,7 @@ class CooperativePlanningHarness(ChatHarness):
     NAME       = "cooperative_planning"
     CONDITIONS = ("cues", "no_cues")
     VARIANTS   = PLANNING_VARIANTS
-    FEATURES   = (PlanningBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME)
+    FEATURES   = (PlanningBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME, StateLights.NAME)
     LANGUAGES  = PLANNING_LANGUAGES
 
     # The avatar opens the chat itself, so the context starts empty
@@ -165,10 +170,11 @@ class CooperativePlanningHarness(ChatHarness):
         self.intro        = Intro(self, intro_script(self.scenario, language.content))
         self.state        = replace(initial_state(self.scenario), intro=self.intro.initial_state())
         self.with_cues    = (condition == "cues")
-        self.backchannels = PlanningBackchannels(self)
+        self.state_lights = StateLights(self, self.send_setup)
+        self.backchannels = PlanningBackchannels(self, self.state_lights)
         self.overlap      = Overlap(self)
         self._tracking    : asyncio.Task[None] | None = None       # Work on the last saved exchange the next turn waits for (reply_then_track, or a cut-off reply)
-        self.cues         = [self.backchannels, self.overlap]
+        self.cues         = [TurnState(self), self.backchannels, self.overlap]
         if self.with_cues: self.cues += [BackToListening(self), ItemGlance(self), QuietNudge(self)]
 
         # Every reply to finished speech is checked first (each check runs in its switch's conditions;
@@ -181,14 +187,20 @@ class CooperativePlanningHarness(ChatHarness):
         )
 
         # The shared features a command can switch partway through the chat, by name
-        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap)}
+        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap, self.state_lights)}
 
-    # The connection is ready: set the avatar up (with the signs' sound, even while they are off), show the participant's card, and open the chat
+    # The connection is ready: set the avatar up, start it idle (holding its card with cues), show the participant's card, and open the chat
     async def start(self) -> None:
-        await send_avatar_setup(self.consumer, setup_for(self.with_cues, await self.backchannels.sounds()))
-        if self.with_cues: await send_avatar_plan(self.consumer, start_plan())
+        await self.send_setup()
+        await send_avatar_plan(self.consumer, condition_plan(start_plan(), self.with_cues))
         await send_task_card(self.consumer, self.scenario, self.state, self.language)
         self.request_turn()
+
+    # The avatar's setup: its condition's settings, the signs' sound (even while they are off), and each state's
+    # light while those are on (sent again when the state lights are switched partway through the chat)
+    async def send_setup(self) -> None:
+        await send_avatar_setup(self.consumer, setup_for(self.with_cues, await self.backchannels.sounds(), self.state_lights.table()))
+        self.state_lights.live = True
 
     # --------------------------------------------------------------------------------
     # Answer one turn through the reply gate and the pipeline, and propose the plan its changes leave
@@ -216,9 +228,9 @@ class CooperativePlanningHarness(ChatHarness):
 
     # Answer through the pipeline and propose the plan it leaves (the intro over, if it handed on)
     async def _reply(self, attempt: TurnAttempt, intro: IntroState | None) -> PlanningOutcome:
-        # With cues, the avatar raises its card and reads it over while it works out the reply
+        # The avatar thinks while it works out the reply, raising its card and reading it over with cues
         # (published from here, not from a cue, so it always goes out before the reply's own plan)
-        if self.with_cues: await attempt.publish_plan(thinking_plan(self.turn_number))
+        await attempt.publish_plan(condition_plan(thinking_plan(self.turn_number), self.with_cues))
 
         # Answer the turn (a failed call says the scripted line, whose plan still lowers the card)
         started  = time.monotonic()
@@ -259,7 +271,7 @@ class CooperativePlanningHarness(ChatHarness):
         _log_clarify(question, time.monotonic() - started)
         return self._outcome(question.message, "curious", None, self.state, ())
 
-    # The outcome for a reply: the plan it proposes, its avatar plan (with cues), and the chat's end once approved
+    # The outcome for a reply: the plan it proposes, its avatar plan (whole with cues), and the chat's end once approved
     def _outcome(
         self,
         message   : str,                       # What the avatar says
@@ -269,7 +281,7 @@ class CooperativePlanningHarness(ChatHarness):
         results   : tuple[ChangeResult, ...],  # Every change the exchange proposed
         follow_up : FollowUp | None = None,    # Tracking to start once the reply is saved
     ) -> PlanningOutcome:
-        plan = reply_plan(self.scenario, self.turn_number, behavior, about, _settled(self.state, state)) if self.with_cues else None
+        plan = condition_plan(reply_plan(self.scenario, self.turn_number, behavior, about, _settled(self.state, state)), self.with_cues)
         return PlanningOutcome(
             message       = message,
             task_snapshot = self.history_view(state),

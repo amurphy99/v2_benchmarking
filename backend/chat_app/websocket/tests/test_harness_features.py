@@ -1,13 +1,14 @@
 """
-Shared harness pieces: signs of listening, the reply gate, the intro, reactions.
+Shared harness pieces: signs, state lights, the reply gate, intro, reactions.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.tests.test_harness_features`
 
 The features run for a stand-in chat, the gate's replies are stand-ins, and the
 check and intro clients return fixed results, so these tests check what code
-decides: when a sign of listening goes out, when a reply goes out, waits, or
-gives way to a question, what newer speech cancels, what the check is asked,
-and which line the intro says next. The shared reactions are checked against
+decides: when a sign of listening goes out and which flash it carries, what the
+state lights put in a setup, when a reply goes out, waits, or gives way to a
+question, what newer speech cancels, what the check is asked, and which line
+the intro says next. The shared reactions are checked against
 the Smiley's catalog as the protocol document lists it, so a misspelled name
 fails here rather than in the client, which would refuse the whole plan.
 
@@ -35,6 +36,8 @@ from chat_app.websocket.harnesses.features.reply_gate.gate            import Mis
 from chat_app.websocket.harnesses.features.reply_gate.prompts         import build_check_messages
 from chat_app.websocket.harnesses.features.reply_gate.reply_check_api import ReplyCheckAPIError
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Clarify, check_model
+from chat_app.websocket.harnesses.features.state_lights.config        import STATE_LIGHT_FLASHES, STATE_LIGHT_OWN_COLOR, STATE_LIGHTS
+from chat_app.websocket.harnesses.features.state_lights.lights        import StateLights
 from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES
 from chat_app.websocket.harnesses.reactions                           import REACTIONS, ReactionName, reaction_lines, reaction_steps
 
@@ -109,9 +112,15 @@ class StubReply:
 async def clarify(verdict: Clarify) -> ResponseOutcome:
     return ResponseOutcome(message=verdict.message)
 
-# A chat in one condition, on a connection that records what it is sent
+# A chat in one condition, on its first turn, on a connection that records what it is sent
 def make_harness(condition: str = "cues") -> SimpleNamespace:
-    return SimpleNamespace(NAME="stub_chat", condition=condition, language=ENGLISH, consumer=SimpleNamespace(send_json=AsyncMock(), streaming_active=True))
+    return SimpleNamespace(NAME="stub_chat", condition=condition, language=ENGLISH, turn_number=1, consumer=SimpleNamespace(send_json=AsyncMock(), streaming_active=True))
+
+# The stand-in chat's state lights, switched as a test needs them (before any setup, so none is sent again)
+def make_lights(harness: SimpleNamespace, on: bool) -> StateLights:
+    lights    = StateLights(harness, AsyncMock())
+    lights.on = on
+    return lights
 
 # One reply attempt for a user's turn
 def make_attempt(trigger: str = "automatic") -> TurnAttempt:
@@ -159,10 +168,10 @@ def smiley_names() -> set[str]:
 # Signs of Listening
 # ================================================================================
 class BackchannelTests(unittest.IsolatedAsyncioTestCase):
-    # Signs for a chat with the cues on (or off), stopped once the test ends
-    def make(self, condition: str = "cues") -> tuple[StubBackchannels, SimpleNamespace]:
+    # Signs for a chat with the cues on (or off) and its state lights off (or on), stopped once the test ends
+    def make(self, condition: str = "cues", lights: bool = False) -> tuple[StubBackchannels, SimpleNamespace]:
         harness = make_harness(condition)
-        signs   = StubBackchannels(harness)
+        signs   = StubBackchannels(harness, make_lights(harness, lights))
         self.addCleanup(signs.stop)
         return signs, harness.consumer
 
@@ -221,6 +230,61 @@ class BackchannelTests(unittest.IsolatedAsyncioTestCase):
         signs.on = True
         self.assertIsNotNone(signs.chosen_sign("mm_hm", "nod"))
 
+    # With the state lights on, a sign at a pause carries a quick flash, and the check's sign two soft pulses
+    # (which go out by themselves when the check picked neither a sound nor a gesture)
+    async def test_each_sign_carries_its_flash_while_the_state_lights_are_on(self) -> None:
+        signs, consumer   = self.make(lights=True)
+        signs.MIN_GAP_SEC = 0
+        signs.on_interim(interim(LONG_ENOUGH))
+        signs.on_silence(BACKCHANNEL_PAUSE_SEC)
+        await asyncio.sleep(0)
+        self.assertEqual(sent_plans(consumer)[0]["steps"], [{**StubBackchannels.SIGNS[0], "light": STATE_LIGHT_FLASHES["sign"]}])
+        self.assertEqual(signs.chosen_sign("none", "tilt")["steps"], [{"move": BACKCHANNEL_TILT, "light": STATE_LIGHT_FLASHES["go_on"]}])
+        self.assertEqual(signs.chosen_sign("none", "none")["steps"], [{"light": STATE_LIGHT_FLASHES["go_on"]}])
+
+
+# ================================================================================
+# State Lights
+# ================================================================================
+class StateLightsTests(unittest.IsolatedAsyncioTestCase):
+    # The feature runs with cues: its color and table go into the setup, and without it the setup carries neither
+    # (so the lights keep the avatar's own color)
+    def test_the_setup_carries_the_table_only_while_it_is_on(self) -> None:
+        for condition, table in (("cues", {"own": STATE_LIGHT_OWN_COLOR, **STATE_LIGHTS}), ("no_cues", {})):
+            with self.subTest(condition):
+                lights = StateLights(make_harness(condition), AsyncMock())
+                self.assertEqual((lights.on, lights.table()), (condition == "cues", table))
+                self.assertEqual(lights.flash("sign"), {"light": STATE_LIGHT_FLASHES["sign"]} if lights.on else {})
+
+    # Every state with a light is one the client knows, and each flash is the listening light's color
+    def test_the_table_names_real_states_and_the_flashes_match_listening(self) -> None:
+        self.assertLessEqual(set(STATE_LIGHTS), {"idle", "listening", "thinking", "speaking"})
+        for flash in STATE_LIGHT_FLASHES.values(): self.assertEqual(flash["color"], STATE_LIGHTS["listening"]["color"])
+
+    # Every pulse is one the client accepts (`HARNESS_PROTOCOL.md` §7): no faster than 400 ms a swell, so no light on the
+    # avatar ever flashes, and dimming no lower than nothing and no higher than its light
+    def test_every_pulse_is_one_the_client_accepts(self) -> None:
+        pulsing = [look for look in (*STATE_LIGHTS.values(), *STATE_LIGHT_FLASHES.values()) if "pulse" in look]
+        self.assertTrue(pulsing)
+        for look in pulsing:
+            self.assertGreaterEqual(look["pulse"]["ms"], 400)
+            self.assertTrue(0 <= look["pulse"]["low"] <= look["strength"])
+
+    # A switch before the chat's first setup rides on that setup (a study step's), and one after it sends the setup again
+    async def test_a_switch_after_the_first_setup_sends_the_setup_again(self) -> None:
+        send_setup = AsyncMock()
+        lights     = StateLights(make_harness("no_cues"), send_setup)
+        lights.on  = True
+        await asyncio.sleep(0)
+        send_setup.assert_not_awaited()
+
+        lights.live = True
+        lights.on   = True
+        lights.on   = False
+        await asyncio.sleep(0)
+        send_setup.assert_awaited_once()
+        self.assertEqual(lights.table(), {})
+
 
 # ================================================================================
 # Reply Gate
@@ -243,7 +307,7 @@ class ReplyGateTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(started.stop)
 
         harness = make_harness(condition)
-        signs   = StubBackchannels(harness)
+        signs   = StubBackchannels(harness, make_lights(harness, False))
         self.addCleanup(signs.stop)
         return ReplyGate(harness, checks=(TurnEndCheck(harness), MisheardCheck(harness)), backchannels=signs, hold_sec=hold_sec), client
 
@@ -256,13 +320,13 @@ class ReplyGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNot(reply.attempts[0].publish_plan, attempt.publish_plan)
         client.check.assert_awaited_once()
 
-    # Mid-thought: the check's sign goes out first, and the reply's own plans wait for the hold to end
+    # Mid-thought: the avatar goes back to listening with the check's sign, and the reply's own plans wait for the hold to end
     async def test_a_mid_thought_turn_gets_a_sign_then_the_reply_after_the_hold(self) -> None:
         gate, _ = self.make(MID_SOUND, hold_sec=0.05)
         attempt = make_attempt()
         with self.assertLogs(GATE, level="INFO"), collect_steps() as steps: self.assertIs(await gate.run(attempt, StubReply(), clarify), REPLY)
         plans = [call.args[0]["steps"] for call in attempt.publish_plan.await_args_list]
-        self.assertEqual(plans, [[{"move": BACKCHANNEL_NOD, "sound": listening_sound("mm_hm")}], THINKING["steps"]])
+        self.assertEqual(plans, [[{"state": "listening"}], [{"move": BACKCHANNEL_NOD, "sound": listening_sound("mm_hm")}], THINKING["steps"]])
 
         # The hold is a step of the reply's timing
         self.assertEqual([(step.label, step.kind) for step in steps], [("hold", "hold")])
@@ -280,7 +344,7 @@ class ReplyGateTests(unittest.IsolatedAsyncioTestCase):
         running.cancel()
         with self.assertRaises(asyncio.CancelledError): await running
         self.assertTrue(reply.cancelled)
-        self.assertEqual([call.args[0]["steps"] for call in attempt.publish_plan.await_args_list], [[{"move": BACKCHANNEL_NOD}]])
+        self.assertEqual([call.args[0]["steps"] for call in attempt.publish_plan.await_args_list], [[{"state": "listening"}], [{"move": BACKCHANNEL_NOD}]])
 
     # A likely misheard word: the reply is dropped (with its plans), and the check's question goes out instead
     async def test_a_misheard_word_gets_a_question_instead(self) -> None:
@@ -488,7 +552,7 @@ class ReactionTests(unittest.TestCase):
 
     # A reaction joins the opening step beside the look at the user (Ponder lets go of it first)
     def test_a_reaction_joins_the_opening_step(self) -> None:
-        opening, look = {"start_on": "reply_audio", "state": "listening"}, {"on": "user", "hold_ms": 1_500}
+        opening, look = {"start_on": "reply_audio", "state": "idle"}, {"on": "user", "hold_ms": 1_500}
         self.assertEqual(reaction_steps("none",   opening, look), [{**opening, "gaze": look}])
         self.assertEqual(reaction_steps("laugh",  opening, look), [{**opening, "gaze": look, **REACTIONS["laugh"].actions}])
         self.assertEqual(reaction_steps("ponder", opening, look), [{**opening, "gaze": "release", **REACTIONS["ponder"].actions}, {"gaze": look}])

@@ -23,7 +23,7 @@ from chat_app.models                   import Account, StudyProtocol
 from chat_app.services.study.protocols import StepsRejected, check_steps
 
 # The shared features every task chat type switches, all on (as the cues condition starts them)
-ALL_ON = {"backchannels": True, "turn_end": True, "misheard": True, "overlap": True}
+ALL_ON = {"backchannels": True, "turn_end": True, "misheard": True, "overlap": True, "state_lights": True}
 
 # One step of each kind, written out whole as the designer page saves them
 PLANNING_STEP      = {"kind": "chat", "chat_type": "cooperative_planning", "condition": "cues", "variant": "dinner_party", "features": ALL_ON, "subtitles": False, "avatar": "", "show_reveal": False, "gate": False}

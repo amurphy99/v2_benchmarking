@@ -13,11 +13,11 @@ avatar's card, so its looks can be followed.
 import type { ReactElement } from "react";
 
 // From this project
-import      { btnClass, buttonSectionHeader, groupDivStyle } from "@/hooks/chat-listener/chat-controls/styles";
-import type { PlanExample                                  } from "../utils/planExamples";
-import      { DEMO_CARD_CONTROLS, DEMO_CARD_EXAMPLES       } from "../utils/planExamples";
-import        ExampleButtons                                 from "./ExampleButtons";
-import        SampleCardPicture                              from "./SampleCardPicture";
+import      { btnClass, groupDivStyle                } from "@/hooks/chat-listener/chat-controls/styles";
+import type { PlanExample                            } from "../utils/planExamples";
+import      { DEMO_CARD_CONTROLS, DEMO_CARD_EXAMPLES } from "../utils/planExamples";
+import        ExampleButtons                           from "./ExampleButtons";
+import        SampleCardPicture                        from "./SampleCardPicture";
 
 // Each section's small label
 const DEMO_SECTION_LABEL = "text-xs opacity-60";
@@ -40,11 +40,8 @@ export default function PlanningCardGroup({onRun, onClearSetup, setupOn}: {
 
     return (
         <div className={groupDivStyle}>
-            {/* Header, and whether the setup is on (while on, the face controls can't set the state) */}
-            <div className="flex items-center justify-between gap-3">
-                <div className={`${buttonSectionHeader} shrink-0`}>Planning Card</div>
-                <div className="text-right text-xs opacity-60">{setupOn ? "Setup on: plans set the conversation state" : "No setup"}</div>
-            </div>
+            {/* Whether the setup is on (while on, the face controls can't set the state) */}
+            <div className="text-right text-xs opacity-60">{setupOn ? "Setup on: plans set the conversation state" : "No setup"}</div>
 
             <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-[240px_minmax(0,1fr)]">
                 {/* The avatar's card */}

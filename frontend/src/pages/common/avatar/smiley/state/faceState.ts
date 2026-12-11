@@ -16,10 +16,11 @@ antenna sway (`antennaSwayX`, `antennaSwayY`) is filled in the same way.
 Some fields are for avatars drawn with their own lights and antennas (the Robot,
 `robot/`): `glow`, `antennaPerk`, the antenna sway, and `faceTint`, which tells
 such an avatar how much of `faceRgb` is an emotion's color to tint its lights
-with. Two more are filled in every frame by the controller and never set by a
-face: `lights`, the color a plan put on each zone of the lights
-(`behavior/lights.ts`), and `breath`, so the lights can swell with each breath.
-The Smiley's renderer ignores all of them.
+with. Three more are filled in every frame by the controller and never set by a
+face: `lights`, the color on each zone of the lights (`behavior/lights.ts`),
+`breath`, so the lights can swell with each breath, and `pulseSwell`, so they
+follow a pulsing light's pulse instead while one shows. The Smiley's
+renderer ignores all of them.
 
 Every named face starts from `SMILEY_BASE_FACE` and lists only what it changes
 (`FaceChanges`, turned into a full face by `fullFace`): the expressions
@@ -27,9 +28,9 @@ Every named face starts from `SMILEY_BASE_FACE` and lists only what it changes
 (`actions/faceAnimations.ts`).
 
 */
-import type { LightZone, PropName         } from "@/hooks/live-chat/avatarPlanFrames";
-import type { FaceObject, ObjectPlacement } from "../objects/faceObjects";
-import      { blendObjects, resolveObjects } from "../objects/faceObjects";
+import type { LightState, LightZone, PropName } from "@/hooks/live-chat/avatarPlanFrames";
+import type { FaceObject, ObjectPlacement     } from "../objects/faceObjects";
+import      { blendObjects, resolveObjects    } from "../objects/faceObjects";
 
 // Face fill color, 0-255 per channel (other faces' colors are in `actions/faceExpressions.ts`)
 const SMILEY_YELLOW_RGB = [255, 206,  64] as const;
@@ -44,12 +45,20 @@ const SMILEY_EYE_OVAL = 0.54;
 // Red, green, and blue channels, 0-255 each
 export type RGB = [number, number, number];
 
-// One zone of the lights: how much of its own color a plan's color replaces (0 to 1), and that color times the amount
+// One zone of the lights: how much of its own color a light's color replaces (0 to 1), and that color times the amount
 // (so fading between two colors, or back to none, is a straight mix of both fields)
 export type ZoneLight = {rgb: RGB; amount: number};
 
 // Every zone of the lights
 export type FaceLights = Record<LightZone, ZoneLight>;
+
+// Where a pulse is: 0 at its dimmest to 1 at its fullest, and the conversation state it pulses in
+export type PulsePoint = {level: number; state: LightState};
+
+// A pulsing light's pulse, for lights that swell with it: where it is, how much of it stands in for the breath's
+// swell (`share`, 0 with no pulse showing, to 1), and, when it took over from another pulse, where that one was
+// left (`from`) and how far the move from there has come (`mix`, 0 to 1)
+export type PulseSwell = PulsePoint & {share: number; from: PulsePoint; mix: number};
 
 // Everything a renderer needs to draw one frame of the face
 export type FaceState = {
@@ -122,10 +131,12 @@ export type FaceState = {
     antennaSwayX : number;
     antennaSwayY : number;
 
-    // A plan's color on each zone of the lights, and this frame's breath as a size change (about 0.012 either way
-    // awake, 0.03 asleep), for lights that swell with it (both set by the controller, never by a face)
-    lights : FaceLights;
-    breath : number;
+    // The color on each zone of the lights, this frame's breath as a size change (`behavior/breathing.ts` has how
+    // far, awake and asleep) for lights that swell with it, and a pulsing light's pulse in the breath's place (all
+    // set by the controller, never by a face)
+    lights     : FaceLights;
+    breath     : number;
+    pulseSwell : PulseSwell;
 
     // Color and size
     blush    : number;   // Cheek blush, 0 to 1
@@ -143,10 +154,10 @@ export type FaceState = {
 };
 
 // What a named face writes: changes to the base face, with its objects placed by spot (`objects/faceObjects`)
-export type FaceChanges = Partial<Omit<FaceState, "objects" | "mapKind" | "map" | "mapRaise" | "antennaSwayX" | "antennaSwayY" | "lights" | "breath">> & {objects?: ObjectPlacement[]};
+export type FaceChanges = Partial<Omit<FaceState, "objects" | "mapKind" | "map" | "mapRaise" | "antennaSwayX" | "antennaSwayY" | "lights" | "breath" | "pulseSwell">> & {objects?: ObjectPlacement[]};
 
-// Number fields that blend (everything but the color, the objects, the held prop, the antenna sway, the lights, the breath, and the clocks)
-type FaceNumberKey = Exclude<keyof FaceState, "faceRgb" | "objects" | "mapKind" | "map" | "mapRaise" | "antennaSwayX" | "antennaSwayY" | "lights" | "breath" | "timeSec" | "expressionSec">;
+// Number fields that blend (everything but the color, the objects, the held prop, the antenna sway, the lights, the breath, the pulse's swell, and the clocks)
+type FaceNumberKey = Exclude<keyof FaceState, "faceRgb" | "objects" | "mapKind" | "map" | "mapRaise" | "antennaSwayX" | "antennaSwayY" | "lights" | "breath" | "pulseSwell" | "timeSec" | "expressionSec">;
 const FACE_NUMBER_KEYS: FaceNumberKey[] = [
     "gazeX", "gazeY", "turnX", "turnY", "tilt", "wander",
     "eyeOpen", "eyeScale", "eyeInset", "eyeOval", "lidAngle", "squint", "eyeArc", "eyeArcBend", "spiral", "heartEyes",
@@ -161,12 +172,15 @@ const FACE_NUMBER_KEYS: FaceNumberKey[] = [
 const FACE_FULL_STRENGTH_KEYS: FaceNumberKey[] = ["brows", "eyeArc", "spiral", "heartEyes", "tear", "zzz", "icicles"];
 
 
-// Lights with no plan's color on any zone (each one shows the avatar's own)
+// Lights with no color on any zone (each one shows the avatar's own)
 export const SMILEY_OWN_LIGHTS: FaceLights = {
     antennas : {rgb: [0, 0, 0], amount: 0},
     face     : {rgb: [0, 0, 0], amount: 0},
     glow     : {rgb: [0, 0, 0], amount: 0},
 };
+
+// No pulsing light showing (the lights swell with the breath alone)
+export const SMILEY_NO_PULSE_SWELL: PulseSwell = {level: 0, state: "idle", share: 0, from: {level: 0, state: "idle"}, mix: 1};
 
 
 // ================================================================================
@@ -227,6 +241,7 @@ export const SMILEY_BASE_FACE: FaceState = {
     antennaSwayY  : 0,
     lights        : SMILEY_OWN_LIGHTS,
     breath        : 0,
+    pulseSwell    : SMILEY_NO_PULSE_SWELL,
     blush         : 0,
     faceRgb       : [...SMILEY_YELLOW_RGB],
     faceTint      : 0,

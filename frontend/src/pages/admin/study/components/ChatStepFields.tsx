@@ -33,6 +33,7 @@ const CHAT_FEATURE_HINTS: Record<string, string> = {
     turn_end     : "The avatar holds its reply for a moment when the participant seems to be mid-thought.",
     misheard     : "The avatar asks about a word that was probably misheard, instead of replying.",
     overlap      : "When the participant talks over the avatar, it pauses, goes on, or gives up its turn, by how much they say.",
+    state_lights : "The Robot avatar's lights show whether it is listening, working out a reply, speaking, or idle.",
 };
 
 // A column of settings under its heading

@@ -75,7 +75,7 @@ const ELICITATION_VARIANTS: ChatVariant[] = [
 
 // The shared features every task chat type uses, as each task harness names them in `self.features`
 // (`harnesses/map_task/harness.py`, `cooperative_planning/harness.py`, `speech_elicitation/harness.py`)
-const TASK_FEATURES = ["backchannels", "turn_end", "misheard", "overlap"];
+const TASK_FEATURES = ["backchannels", "turn_end", "misheard", "overlap", "state_lights"];
 
 // Every mode the picker offers, the default first
 export const CHAT_MODES: ChatMode[] = [

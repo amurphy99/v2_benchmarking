@@ -135,8 +135,9 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
   a made-up test map, and `hcrc_1` to `hcrc_4` are maps 1 to 4 of the HCRC Map Task Corpus.
   `condition` is `cues` (the default: the avatar holds its own map, is
   driven by plans, gives signs of listening, some audible, when the user pauses, holds its
-  reply while the user seems mid-direction, and may ask about a landmark name it likely
-  misheard instead of replying) or `no_cues` (it only idles). The avatar speaks first, in either
+  reply while the user seems mid-direction, may ask about a landmark name it likely
+  misheard instead of replying, and shows on its lights whether it is idle, listening, or
+  thinking) or `no_cues` (it only idles). The avatar speaks first, in either
   condition: it says what the task is and asks whether the user has done one before, and tells
   anyone new to it how it works before waiting for the first direction. It sends the
   participant's map as a `task_card`, drives the avatar with the frames in `HARNESS_PROTOCOL.md`,
@@ -155,16 +156,18 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
   `movie_night`, `hotel_room`, `weekend_activity`, `club_event`, `house_party`,
   `apartment_hunt`, `camping_trip`, or `flight_rebooking`. `condition` is `cues` (the default:
   the avatar holds its own card, is driven by plans, gives signs of listening, some audible,
-  when the user pauses, holds its reply while the user seems mid-thought, and may ask about a
-  word it likely misheard instead of replying) or `no_cues` (it only idles).
+  when the user pauses, holds its reply while the user seems mid-thought, may ask about a
+  word it likely misheard instead of replying, and shows on its lights whether it is idle,
+  listening, or thinking) or `no_cues` (it only idles).
   It drives the avatar with the frames in `HARNESS_PROTOCOL.md` and sends no `robot_action`.
 - `speech_elicitation` -- the avatar opens with one light question and keeps the user talking:
   every reply reacts to what they said and ends with another question, and it speaks up again
   after a long silence. `variant` picks the question: `pet_person` (the default),
   `mountains_or_beaches`, or `retirement_spot`. `condition` is `cues` (the default: the avatar
   is driven by plans, gives signs of listening, some of them audible, when the user pauses,
-  holds its reply while the user seems mid-thought, and may ask about a word it likely
-  misheard instead of replying) or `no_cues` (it only idles). It
+  holds its reply while the user seems mid-thought, may ask about a word it likely
+  misheard instead of replying, and shows on its lights whether it is idle, listening, or
+  thinking) or `no_cues` (it only idles). It
   sends no `task_card` and no `robot_action`. There is nothing to finish and no spoken
   end-chat; the client ends the chat when the participant is done.
 
@@ -348,7 +351,7 @@ accepted from a primary client (the robot), not just from the admin page.
 | `pause_and_listen` | *(none)* | Shortcut: enters manual mode **and** cancels any response in progress. |
 | `resume_and_respond` | *(none)* | Shortcut: restores automatic mode **and** immediately replies. |
 | `set_recording` | `{"enabled": true}` | Sets whether the session audio recording is kept at the end of the chat. |
-| `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard"\|"overlap", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. So is every `set_feature` in a chat that runs as a study session's step (Step 6 of section 1): its switches hold for the whole chat. |
+| `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard"\|"overlap"\|"state_lights", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. So is every `set_feature` in a chat that runs as a study session's step (Step 6 of section 1): its switches hold for the whole chat. |
 | `get_control_state` | *(none)* | No-op that just returns current state in the ack. Useful as a "where am I?" probe after reconnecting. |
 | `end_chat` | *(none)* | Ends the chat normally, once the command's ack has gone out. From an admin listener, the primary client is sent `chat_ended` (section 3.7) and the socket closes with `1000`: this is how a researcher ends a participant's chat. From the primary client itself it does what the `end_chat` message does (section 2.4), after an ack. |
 
@@ -668,7 +671,7 @@ Every command you send produces exactly one of these, on the same socket
       "listening"        : "active",
       "response_mode"    : "automatic",
       "recording_enabled": false,
-      "features"         : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}
+      "features"         : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true}
     }
   }
 }
@@ -844,7 +847,7 @@ same frames for every session, and the record is saved with the reply (`ChatMess
     "hold_ms"     : null,
     "tts_ms"      : 420,
     "delay_ms"    : 3100,
-    "features"    : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}
+    "features"    : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true}
   }
 }
 ```
@@ -869,7 +872,7 @@ changes it, so a page showing the state stays current. The client's own commands
 their state back in their acks.
 
 ```json
-{"type": "control_state", "data": {"listening": "active", "response_mode": "automatic", "recording_enabled": false, "features": {"backchannels": false, "turn_end": true, "misheard": true, "overlap": true}}}
+{"type": "control_state", "data": {"listening": "active", "response_mode": "automatic", "recording_enabled": false, "features": {"backchannels": false, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true}}}
 ```
 
 ### 3.10 Quiet chats (web app only)

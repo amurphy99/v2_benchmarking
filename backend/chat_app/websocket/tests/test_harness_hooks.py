@@ -24,7 +24,7 @@ from chat_app.websocket.consumers.processing.avatar_feedback import handle_avata
 from chat_app.websocket.consumers.processing.playback        import handle_playback_event
 from chat_app.websocket.consumers.processing.speech          import handle_final, handle_interim
 from chat_app.websocket.harnesses.base                       import ChatHarness, Cue, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
-from chat_app.websocket.harnesses.cues                       import KeywordCue, SilenceWatcher
+from chat_app.websocket.harnesses.cues                       import KeywordCue, SilenceWatcher, TurnState
 from chat_app.websocket.harnesses.languages                  import CHAT_LANGUAGES
 from chat_app.websocket.services.chatHelpers                 import ChatHandler
 from chat_app.websocket.services.chat_state                  import StagedUtteranceBuffer
@@ -344,7 +344,7 @@ class AvatarFrameTests(PipelineTestCase):
     async def test_a_replys_plan_goes_out_just_before_its_text(self) -> None:
         consumer = make_consumer()
         sent     : list[str] = []
-        plan     = {"id": "t1-reply", "steps": [{"start_on": "reply_audio", "state": "listening"}]}
+        plan     = {"id": "t1-reply", "steps": [{"start_on": "reply_audio", "state": "idle"}]}
         consumer.send_json        = AsyncMock(side_effect=lambda frame: sent.append(frame["type"]))
         consumer.send             = AsyncMock(side_effect=lambda text:  sent.append(json.loads(text)["type"]))
         consumer.harness.generate = AsyncMock(return_value=ResponseOutcome(message="Hello there.", avatar_plan=plan))
@@ -650,6 +650,112 @@ class SilenceWatcherTests(unittest.IsolatedAsyncioTestCase):
         self.watcher.on_playback(2, "finished")
         await asyncio.sleep(SILENCE_WAIT_SEC)
         self.assertEqual(self.watcher.fired, [])
+
+
+# ================================================================================
+# Turn State
+# ================================================================================
+class TurnStateTests(unittest.IsolatedAsyncioTestCase):
+    """
+    The avatar is told it is listening while the user's words arrive, thinking once a
+    reply attempt starts, and idle otherwise. A reply's own plan sets idle as its
+    audio starts, so the cue stays quiet from the attempt's start to its audio's end.
+    """
+    # The cue on a chat's third turn, with a short tail, and a connection that records the plans it is sent
+    def setUp(self) -> None:
+        self.consumer           = SimpleNamespace(streaming_active=True, use_backend_TTS=True, send_json=AsyncMock())
+        self.cue                = TurnState(SimpleNamespace(NAME="stub_chat", consumer=self.consumer, turn_number=3))
+        self.cue.THRESHOLDS_SEC = (SILENCE_TEST_SEC[0],)
+        self.addCleanup(self.cue.stop)
+
+    # Every state plan sent so far, as (plan id, the state its one step sets)
+    async def states(self) -> list[tuple[str, str]]:
+        await asyncio.sleep(0)
+        plans = [call.args[0]["data"] for call in self.consumer.send_json.await_args_list]
+        return [(plan["id"], plan["steps"][0]["state"]) for plan in plans]
+
+    # One reply attempt, with a publisher that records the plans made for it
+    def attempt(self) -> Mock:
+        return Mock(publish_plan=AsyncMock())
+
+    # New words say listening once for the whole utterance, and a revision of the same words says nothing
+    async def test_new_words_start_listening_once(self) -> None:
+        self.cue.on_interim(make_interim("well", new_speech=False))
+        self.assertEqual(await self.states(), [])
+        self.cue.on_interim(make_interim("well I"))
+        self.cue.on_interim(make_interim("well I think"))
+        self.assertEqual(await self.states(), [("t3-listening", "listening")])
+
+    # Nothing new for the whole tail, with no reply on its way, and the avatar is idle again
+    async def test_a_quiet_tail_goes_back_to_idle(self) -> None:
+        self.cue.on_interim(make_interim("well I"))
+        await asyncio.sleep(SILENCE_WAIT_SEC)
+        self.assertEqual(await self.states(), [("t3-listening", "listening"), ("t3-idle", "idle")])
+
+    # A reply attempt means thinking at once (through the attempt, so a cancelled one drops it), and the tail stops
+    async def test_a_reply_attempt_means_thinking(self) -> None:
+        attempt = self.attempt()
+        self.cue.on_interim(make_interim("well I"))
+        self.cue.on_reply_started(attempt)
+        await asyncio.sleep(SILENCE_WAIT_SEC)
+        self.assertEqual(await self.states(), [("t3-listening", "listening")])
+        attempt.publish_plan.assert_awaited_once_with({"id": "t3-thinking", "turn": 3, "steps": [{"state": "thinking"}]})
+
+    # A cancelled reply leaves the avatar listening while the user is still speaking, and idle when a command cancelled it
+    async def test_a_cancelled_reply_leaves_listening_or_idle(self) -> None:
+        attempt = self.attempt()
+        self.cue.on_reply_started(attempt)
+        self.cue.on_interim(make_interim("wait"))
+        self.assertEqual(await self.states(), [])
+        self.cue.on_reply_cancelled(attempt, saved=False)
+        self.assertEqual(await self.states(), [("t3-listening", "listening")])
+
+        quiet = TurnState(SimpleNamespace(NAME="stub_chat", consumer=self.consumer, turn_number=4))
+        self.addCleanup(quiet.stop)
+        quiet.on_reply_started(self.attempt())
+        quiet.on_reply_cancelled(self.attempt(), saved=False)
+        self.assertEqual((await self.states())[-1], ("t4-idle", "idle"))
+
+    # A saved reply's own plan sets idle, so the cue sends nothing until that reply's audio has ended
+    # (a plan sent before its first audio would drop the steps that wait for it)
+    async def test_a_saved_reply_keeps_the_cue_quiet_until_its_audio_ends(self) -> None:
+        self.cue.on_reply_started(self.attempt())
+        self.cue.on_reply_saved(ResponseOutcome(message="Hello there."))
+        self.cue.on_interim(make_interim("oh"))
+        self.assertEqual(await self.states(), [])
+
+        self.cue.on_playback(1, "started")
+        self.cue.on_interim(make_interim("oh yeah"))
+        self.assertEqual(await self.states(), [])
+
+        self.cue.on_playback(1, "finished")
+        self.cue.on_interim(make_interim("oh yeah so"))
+        self.assertEqual(await self.states(), [("t3-listening", "listening")])
+
+    # Where the client speaks the reply itself, no audio report is due, so the quiet ends once the reply's text is saved
+    async def test_a_reply_the_client_speaks_ends_the_quiet_once_saved(self) -> None:
+        self.consumer.use_backend_TTS = False
+        self.cue.on_reply_started(self.attempt())
+        self.cue.on_reply_saved(ResponseOutcome(message="Hello there."))
+        self.cue.on_interim(make_interim("oh"))
+        self.assertEqual(await self.states(), [("t3-listening", "listening")])
+
+    # A reply whose audio stopped partway gives the turn back the same way a cancelled one does
+    async def test_a_cut_off_reply_leaves_listening_while_the_user_speaks(self) -> None:
+        self.cue.on_reply_started(self.attempt())
+        self.cue.on_reply_saved(ResponseOutcome(message="Hello there."))
+        self.cue.on_playback(1, "started")
+        self.cue.on_interim(make_interim("no wait I meant"))
+        self.cue.on_reply_cut_off(Mock())
+        self.assertEqual(await self.states(), [("t3-listening", "listening")])
+
+    # The finished utterance logs how long after its first word the avatar began to listen
+    async def test_the_listening_lag_is_logged_with_the_utterance(self) -> None:
+        said = datetime.now(timezone.utc)
+        self.cue.on_interim(make_interim("well I"))
+        with self.assertLogs("chat_app.websocket.harnesses.cues", level="INFO") as logs:
+            self.cue.on_final(FinalUtterance(text="well I think", words=({"word": "well", "start": said, "end": said},)))
+        self.assertIn("Listening began", logs.output[0])
 
 
 if __name__ == "__main__":

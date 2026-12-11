@@ -20,9 +20,10 @@ export const PLAN_MOMENT_NAMES   = ["previous", "reply_text", "reply_audio", "re
 export const PLAN_STATES         = ["idle", "listening", "thinking"] as const;
 export const GAZE_FRAMES         = ["user", "screen", "map", "card"] as const;
 export const PROP_NAMES          = ["map", "card"] as const;
-export const AUTO_BEHAVIORS      = ["idle_glances", "thinking_look", "speech_gaze", "listening_motions"] as const;
-export const LIGHT_COLORS        = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "white"] as const;
+export const AUTO_BEHAVIORS      = ["idle_glances", "thinking_look", "speech_gaze", "listening_motions", "state_eyes"] as const;
+export const LIGHT_COLORS        = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "lilac", "pink", "white"] as const;
 export const LIGHT_ZONES         = ["antennas", "face", "glow"] as const;
+export const LIGHT_STATES        = ["idle", "listening", "thinking", "speaking"] as const;
 
 
 // --------------------------------------------------------------------------------
@@ -35,6 +36,7 @@ export type GazeFrame        = typeof GAZE_FRAMES[number];
 export type PropName         = typeof PROP_NAMES[number];
 export type LightColor       = typeof LIGHT_COLORS[number];
 export type LightZone        = typeof LIGHT_ZONES[number];
+export type LightState       = typeof LIGHT_STATES[number];
 
 // An [x, y] pair (`HARNESS_PROTOCOL.md` §8)
 export type PlanPoint = [number, number];
@@ -60,8 +62,20 @@ export type BreathAction    = {in_ms: number; depth: number | null; hold_ms: num
 export type BlinkAction     = {ms: number | null};
 export type SoundAction     = {name: string; volume: number};                                              // One of the setup's sounds, played once beside any reply's audio
 
-// A color on some of the avatar's lights (a name each avatar draws in its own shade, or the plan's own color), or "rest"
-export type LightAction = "rest" | {color: LightColor | PlanRgb; zones: LightZone[]; strength: number; hold_ms: number | null; in_ms: number | null; out_ms: number | null};
+// A light's swell and dim: one cycle's length, the strength it dims to (0 up to the light's own strength), and how many
+// cycles (null keeps going)
+export type LightPulse = {ms: number; low: number; count: number | null};
+
+// What a light looks like: a color on some of the avatar's lights (a name each avatar draws in its own shade, or the
+// frame's own color), how strongly, how long it takes to show, and its pulse (null for a steady light)
+export type LightLook = {color: LightColor | PlanRgb; zones: LightZone[]; strength: number; in_ms: number | null; pulse: LightPulse | null};
+
+// A plan's light: a look held for a while and then faded back, or "rest"
+export type LightAction = "rest" | (LightLook & {hold_ms: number | null; out_ms: number | null});
+
+// The light each conversation state shows (a state left out shows the avatar's own color), and the color that stands
+// in for the avatar's own wherever no light shows (left out keeps its own)
+export type StateLights = Partial<Record<LightState, LightLook>> & {own?: LightColor | PlanRgb};
 
 // Where a gaze goes in its frame: one point (`at`, or a user `offset`), a scan around a point, or a trace along a path
 export type GazeLook =
@@ -115,8 +129,9 @@ export type AutoBehaviors = Record<typeof AUTO_BEHAVIORS[number], boolean>;
 // One short sound a setup carries: raw 16-bit mono PCM in base64, and its sample rate
 export type SetupSound = {audio: string; sample_rate: number};
 
-// Session settings (a null `rest` keeps the avatar's own default resting face; `sounds` are what a plan's `sound` can name)
-export type AvatarSetup = {rest: string | null; auto: AutoBehaviors; sounds: Record<string, SetupSound>};
+// Session settings (a null `rest` keeps the avatar's own default resting face; `sounds` are what a plan's `sound` can
+// name; `lights` are what each conversation state shows on an avatar drawn with lights)
+export type AvatarSetup = {rest: string | null; auto: AutoBehaviors; sounds: Record<string, SetupSound>; lights: StateLights};
 
 // One event sent back about a plan (or a rejected setup, with a null `id`)
 export type PlanFeedbackEvent =

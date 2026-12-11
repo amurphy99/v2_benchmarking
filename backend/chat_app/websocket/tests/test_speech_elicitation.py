@@ -24,14 +24,15 @@ from pydantic import ValidationError
 # From this project
 from chat_app.websocket.harnesses.avatar                              import synthesize_sounds
 from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
-from chat_app.websocket.harnesses.cues                                import BackToListening
+from chat_app.websocket.harnesses.cues                                import BackToListening, TurnState
 from chat_app.websocket.harnesses.features.backchannels.config        import BACKCHANNEL_MIN_WORDS, BACKCHANNEL_PAUSE_SEC
 from chat_app.websocket.harnesses.features.overlap.cue                import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Reply, check_model
+from chat_app.websocket.harnesses.features.state_lights.config        import STATE_LIGHT_OWN_COLOR, STATE_LIGHTS
 from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES, asks_question
 from chat_app.websocket.harnesses.reactions                           import REACTIONS
 from chat_app.websocket.harnesses.registry                            import build_harness
-from chat_app.websocket.harnesses.speech_elicitation.behaviors        import ELICITATION_SIGNS, ELICITATION_SOUNDS
+from chat_app.websocket.harnesses.speech_elicitation.behaviors        import ELICITATION_SIGNS, ELICITATION_SOUNDS, ELICITATION_THINKING_LOOK
 from chat_app.websocket.harnesses.speech_elicitation.config           import ELICITATION_DRY_AFTER_SHORT, ELICITATION_MAX_QUIET_PROMPTS, ELICITATION_MIN_FOLLOW_UPS, ELICITATION_QUIET_AFTER_SEC
 from chat_app.websocket.harnesses.speech_elicitation.cues             import ElicitationBackchannels, QuietPrompt
 from chat_app.websocket.harnesses.speech_elicitation.elicitation_api  import ElicitationAPIError
@@ -167,17 +168,28 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(harness.stop)
         return harness, consumer, api
 
-    # The setup carries the listening sounds either way (the signs can be switched on later), with cues the avatar
-    # starts listening, and either way it asks for its own opening turn
+    # The setup carries the listening sounds either way (the signs can be switched on later), and each state's light
+    # only with cues. Either way the avatar starts idle and asks for its own opening turn
     async def test_start_sets_the_avatar_up_and_opens_the_chat(self) -> None:
-        for condition, frames in (("cues", ["avatar_setup", "avatar_plan"]), ("no_cues", ["avatar_setup"])):
+        for condition in ("cues", "no_cues"):
             with self.subTest(condition):
                 harness, consumer, _ = self.make(condition)
                 await harness.start()
-                self.assertEqual([call.args[0]["type"] for call in consumer.send_json.await_args_list], frames)
-                self.assertEqual(consumer.send_json.await_args_list[0].args[0]["data"]["sounds"], SOUNDS)
-                self.assertEqual({name: feature.on for name, feature in harness.features.items()}, dict.fromkeys(("backchannels", "turn_end", "misheard", "overlap"), condition == "cues"))
+                setup, start = (call.args[0] for call in consumer.send_json.await_args_list)
+                self.assertEqual((setup["type"], start["type"], start["data"]["steps"]), ("avatar_setup", "avatar_plan", [{"state": "idle"}]))
+                self.assertEqual((setup["data"]["sounds"], setup["data"]["lights"]), (SOUNDS, {"own": STATE_LIGHT_OWN_COLOR, **STATE_LIGHTS} if (condition == "cues") else {}))
+                self.assertEqual(setup["data"]["auto"].get("state_eyes", True), condition == "cues")
+                self.assertEqual({name: feature.on for name, feature in harness.features.items()}, dict.fromkeys(("backchannels", "turn_end", "misheard", "overlap", "state_lights"), condition == "cues"))
                 consumer.request_harness_turn.assert_called_once()
+
+    # Switching the state lights partway through a chat sends the setup again, with the table or without it
+    async def test_switching_the_state_lights_sends_the_setup_again(self) -> None:
+        harness, consumer, _ = self.make("no_cues")
+        await harness.start()
+        harness.features["state_lights"].on = True
+        await asyncio.sleep(0.01)
+        resent = consumer.send_json.await_args.args[0]
+        self.assertEqual((resent["type"], resent["data"]["lights"], resent["data"]["sounds"]), ("avatar_setup", {"own": STATE_LIGHT_OWN_COLOR, **STATE_LIGHTS}, SOUNDS))
 
     # Every sound a sign of listening plays at a pause is one the setup carries
     def test_every_listening_sound_is_in_the_setup(self) -> None:
@@ -192,18 +204,23 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((outcome.message, outcome.state), (TOPIC.opening, opened()))
         api.reply.assert_not_awaited()
 
-    # Each reply carries the plan for the behavior it picked, but only with cues
-    async def test_a_reply_carries_its_behavior_plan_only_with_cues(self) -> None:
-        for condition, sends_plan in (("cues", True), ("no_cues", False)):
+    # Each reply carries the plan for the behavior it picked whole only with cues: without them, only the states
+    # go out (thinking as the attempt starts and with its thinking plan, then idle as the reply's audio starts)
+    async def test_a_reply_carries_its_behavior_plan_whole_only_with_cues(self) -> None:
+        for condition, look in (("cues", {"gaze": ELICITATION_THINKING_LOOK}), ("no_cues", {})):
             with self.subTest(condition):
                 harness, _, _ = self.make(condition, reply=turn("Ha! What did the cat do next?", behavior="laugh"))
                 attempt = make_attempt("My cat once stole a whole roast chicken off the table.")
                 harness.on_reply_started(attempt)
                 outcome = await harness.generate(attempt)
-                self.assertEqual((outcome.message, outcome.behavior), ("Ha! What did the cat do next?", "laugh"))
-                self.assertEqual(outcome.avatar_plan is not None, sends_plan)
-                self.assertEqual(attempt.publish_plan.await_count, int(sends_plan))
-                if sends_plan: self.assertEqual((outcome.avatar_plan["id"], outcome.avatar_plan["steps"][0]["move"]["name"]), ("t1-reply", "Bounce"))
+                await asyncio.sleep(0)   # The shared cue's `thinking` goes out in the background
+                self.assertEqual((outcome.message, outcome.behavior, outcome.avatar_plan["id"]), ("Ha! What did the cat do next?", "laugh", "t1-reply"))
+                self.assertCountEqual([call.args[0]["steps"] for call in attempt.publish_plan.await_args_list], [[{"state": "thinking"}], [{"state": "thinking", **look}]])
+
+                opening = outcome.avatar_plan["steps"][0]
+                self.assertEqual((opening["start_on"], opening["state"]), ("reply_audio", "idle"))
+                if condition == "cues": self.assertEqual(opening["move"]["name"], "Bounce")
+                else:                   self.assertEqual(outcome.avatar_plan["steps"], [{"start_on": "reply_audio", "state": "idle"}])
 
     # A short answer and a silence each reach the reply call as a directive
     async def test_a_flagging_chat_reaches_the_reply_as_a_directive(self) -> None:
@@ -356,12 +373,13 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
         prompt.on_silence(ELICITATION_QUIET_AFTER_SEC)
         self.assertEqual(self.consumer.request_harness_turn.call_count, ELICITATION_MAX_QUIET_PROMPTS)
 
-    # Without cues the avatar gives no sign of listening and doesn't go back to listening on its own, but it still speaks up after a silence
-    async def test_without_cues_only_the_quiet_prompt_acts(self) -> None:
+    # Without cues the avatar gives no sign of listening and has nothing to put down after a cancelled reply, but its
+    # state still follows the turn, and it still speaks up after a silence
+    async def test_without_cues_only_the_state_and_the_quiet_prompt_act(self) -> None:
         plain = build_harness(make_consumer(), "speech_elicitation", "no_cues", None, "en-US")
         self.addCleanup(plain.stop)
         self.assertFalse(plain.backchannels.on)
-        self.assertEqual([type(cue) for cue in plain.cues], [QuietPrompt, ElicitationBackchannels, Overlap])
+        self.assertEqual([type(cue) for cue in plain.cues], [TurnState, QuietPrompt, ElicitationBackchannels, Overlap])
         self.assertNotIn(BackToListening, [type(cue) for cue in plain.cues])
 
 

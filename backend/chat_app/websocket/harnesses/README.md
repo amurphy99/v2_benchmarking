@@ -73,8 +73,10 @@ which copies each chat type's `VARIANTS`). It offers `unguided`, `cooperative_pl
 avatar with plans (`consumers/HARNESS_PROTOCOL.md`); the first two also show the
 participant their task materials (`task_card`), and open with the shared intro: what the
 task is, and how it works for anyone new to it (Shared features, below). With cues, all three give signs of
-listening at the user's pauses, check each reply before it goes out, and weigh what the
-user says over a reply (Shared features, below). The others send `robot_action` moods. `map_task` also gives the admin
+listening at the user's pauses, check each reply before it goes out, weigh what the
+user says over a reply, and show the conversation state on the avatar's lights (Shared
+features, below). In either condition they tell the avatar which conversation state the turn
+is in (Conversation states, below). The others send `robot_action` moods. `map_task` also gives the admin
 live chat page a view of its state (Monitoring, below), and all three show the participant
 something once the chat ends: the avatar's side of the task, or the threads it followed
 (The end of a chat, below).
@@ -87,7 +89,8 @@ the prompt asks for a reaction only when one fits. A chat type hand-picks its me
 `response_models.py`) and can word when a reaction fits its own way (in its `prompts.py`).
 The avatar's own hands fade while it holds its map or card, so only `speech_elicitation`
 offers the reactions with a hand. Each turn's pick is logged, not saved, and with
-`no_cues` it is still picked but no plan goes out.
+`no_cues` it is still picked, but the reply's plan goes out cut down to the state it sets
+(Conversation states, below).
 
 | Chat type | Field | Its menu |
 |---|---|---|
@@ -99,9 +102,9 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
 +harnesses/
  ├── base.py                      # ChatHarness, Cue, the turn events, TurnAttempt, ResponseOutcome
  ├── languages.py                 # The languages a chat can run in: each one's recognizer, voice, and LLM rules, and how code compares text
- ├── cues.py                      # Shared cues: KeywordCue and SilenceWatcher to build on, and BackToListening as is
+ ├── cues.py                      # Shared cues: KeywordCue and SilenceWatcher to build on, and TurnState and BackToListening as they are
  ├── registry.py                  # chat_type names -> harnesses, the default, and the condition/variant checks
- ├── avatar.py                    # The robot mood vocabulary (ResponseMood), the mood, setup, and plan frames, a setup's sounds, and the shared listening plan
+ ├── avatar.py                    # The robot mood vocabulary (ResponseMood), the mood, setup, and plan frames, a setup's sounds, the shared listening and state plans, and a plan cut down for a chat without cues
  ├── reactions.py                 # The shared reactions each plan-driven chat type picks its menu from, their prompt lines, and the steps that play them
  │
 +├── features/                    # Behaviors several chat types share, each opted into by a chat type (Shared features, below)
@@ -117,12 +120,15 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
 +│   ├── overlap/                 # Speech over the avatar's voice: let the reply play, pause it, or give up the turn
  │   │   ├── cue.py               # Overlap, which weighs each word against the reply being heard and answers the pipeline's two questions
  │   │   └── config.py            # The word counts, the quiet that gives the turn back, and the listening words
-+│   └── reply_gate/              # The check before each reply to finished speech: let it out, hold it, or ask about a word
- │       ├── gate.py              # ReplyGate, and the checks a chat type picks (TurnEndCheck, MisheardCheck)
- │       ├── prompts.py           # What each check looks for, and every field its response fills in
- │       ├── response_models.py   # The verdict (reply, wait, or clarify), built per chat type from the checks switched on
- │       ├── reply_check_api.py   # ReplyCheckAPI: the one check call, on the shared StructuredAPI
- │       └── config.py            # The check call's settings, and how much of the conversation it reads
++│   ├── reply_gate/              # The check before each reply to finished speech: let it out, hold it, or ask about a word
+ │   │   ├── gate.py              # ReplyGate, and the checks a chat type picks (TurnEndCheck, MisheardCheck)
+ │   │   ├── prompts.py           # What each check looks for, and every field its response fills in
+ │   │   ├── response_models.py   # The verdict (reply, wait, or clarify), built per chat type from the checks switched on
+ │   │   ├── reply_check_api.py   # ReplyCheckAPI: the one check call, on the shared StructuredAPI
+ │   │   └── config.py            # The check call's settings, and how much of the conversation it reads
++│   └── state_lights/            # A light for each conversation state, on an avatar drawn with lights
+ │       ├── lights.py            # StateLights: the table a setup carries, and the flash a sign of listening carries
+ │       └── config.py            # Each state's light, and the two flashes
  │
 +├── unguided/
  │   ├── harness.py               # Scripted end-chat and pause replies, otherwise the LLM
@@ -355,7 +361,7 @@ dialogue state. Every hook runs on the chat's event loop and must not block, so
 async work starts with `fire_and_log`. A cue that raises is logged once and
 skipped; the chat and the other cues carry on.
 
-`cues.py` has two to build on, and one to use as is:
+`cues.py` has two to build on, and two to use as they are:
 
 - **`KeywordCue`** fires `on_match(name, match)` once for each new occurrence of a
   pattern in `PATTERNS` (the `re.Match` holds what was said). Every interim repeats
@@ -369,6 +375,8 @@ skipped; the chat and the other cues carry on.
   passes without speech on the user's turn. The clock starts when the reply's audio
   finishes and restarts from the end of newer speech. It stops while a reply is
   prepared or playing, and nothing fires while listening is paused.
+- **`TurnState`** tells the avatar which conversation state the turn is in, for any
+  chat type that sends plans, in either condition (Conversation states, below).
 - **`BackToListening`** lowers the held prop and frees the eyes when newer speech
   cancels a reply, for any chat type that sends plans.
 
@@ -398,6 +406,31 @@ class DirectionGlance(KeywordCue):
 
 The harness switches its cues on for one condition only, in its `__init__`:
 `if self.with_cues: self.cues += [BackToListening(self), LandmarkGlance(self), DirectionGlance(self)]`.
+
+**Conversation states.** A plan-driven avatar is always in one of four states, and the
+client gives each one its own looks, motions, and (with the State lights feature) light
+(`consumers/HARNESS_PROTOCOL.md` §2 and §3.3):
+
+| State | Starts when | Set by |
+|---|---|---|
+| `idle` | The chat starts; a reply's audio ends; the user stopped and no reply follows | The chat type's start plan; each reply's plan, as its audio starts (the client shows it once the audio ends); `TurnState`, 2 s after the last new word (`TURN_LISTENING_TAIL_SEC`) |
+| `listening` | The first new words of an utterance arrive | `TurnState`; the reply gate, when it holds a reply because the user seems mid-thought |
+| `thinking` | A reply attempt starts: an utterance is finished, or the avatar takes a turn of its own | `TurnState`, through the attempt (so newer speech drops it); the chat type's thinking plan sets it again with its own look |
+| `speaking` | The reply's audio is heard | The client, by itself |
+
+After a cancelled or cut-off reply, `TurnState` leaves the avatar `listening` when the
+user's newest words are within those 2 s, and `idle` otherwise. From the start of a reply
+attempt until that reply's audio has ended it sends nothing but `thinking`, since any plan
+would drop the reply plan's waiting steps. It also logs, with each finished utterance, how
+long after the user's first word `listening` went out (`[State] Listening began ...`): the
+number a separate voice detector would have to beat.
+
+**A chat without cues is sent the states and nothing else.** `TurnState` runs in both
+conditions, and every plan a chat type sends goes through `avatar.condition_plan`: whole with
+cues, and without them cut down to the steps that set a state (`state_only`). Its setup
+switches every automatic behavior off (`state_eyes` too), so the face looks the same in every
+state. The states still change at the same moments as in a chat with cues, so a chat without
+cues can run the State lights feature on its own.
 
 <br>
 
@@ -502,6 +535,7 @@ there they are also the switches it ended with.
 | Holding a reply while the user seems mid-thought (`reply_gate/`, `TurnEndCheck`) | `FEATURE_TURN_END_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
 | Asking about a likely misheard word instead of replying (`reply_gate/`, `MisheardCheck`) | `FEATURE_MISHEARD_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
 | Pausing, going on, or giving up the turn when the user talks over a reply (`overlap/`) | `FEATURE_OVERLAP_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
+| A light for each conversation state, on an avatar drawn with lights (`state_lights/`) | `FEATURE_STATE_LIGHTS_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
 | Opening with what the task is, and how it works for anyone new to it (`intro/`) | `FEATURE_INTRO_CONDITIONS` (both conditions) | `map_task`, `cooperative_planning` |
 
 **Signs of listening.** `Backchannels` is a `SilenceWatcher` that gives a sign (a
@@ -523,11 +557,13 @@ happens:
 | Verdict | What happens |
 |---|---|
 | `reply` | The reply goes out as usual. When the check read through an obvious slip ("watching the dishes"), it logs the words the user most likely said (`likely_said`) |
-| `wait` | The user seems mid-thought. The avatar gives the sign the check picked (one of the chat type's sounds, and a gesture), and the reply is held for the chat type's hold. Newer speech cancels the attempt, as it cancels any automatic reply, and the staged words are answered with the rest of the turn. If the user stays quiet, the reply (worked on meanwhile) goes out when the hold ends |
+| `wait` | The user seems mid-thought. The avatar goes back to `listening` and gives the sign the check picked (one of the chat type's sounds, and a gesture), and the reply is held for the chat type's hold. Newer speech cancels the attempt, as it cancels any automatic reply, and the staged words are answered with the rest of the turn. If the user stays quiet, the reply (worked on meanwhile) goes out when the hold ends |
 | `clarify` | A likely misheard word hides what the user meant. The reply is dropped, and the avatar asks about it instead. The chat type gets the whole verdict (the words that seem wrong, and the check's own question) and asks the check's question ("Sorry, did you say 'tad person'?"), or one it writes itself: `cooperative_planning` does (below) |
 
-The reply's own plans (its thinking look) wait for the verdict, so the avatar
-keeps listening while the check runs. The verdict is a union told apart by
+The reply's own plans (its thinking look) wait for the verdict, so the avatar's
+eyes stay on the user while the check runs. Its state is `thinking` from the start
+of the attempt (Conversation states, above), which is why a `wait` sets `listening`
+again. The verdict is a union told apart by
 `next_step`, built per chat type with only the steps of the checks switched on.
 `reply_now` replies and harness turns skip the check. A check that fails lets
 the reply go out as usual (a specified fallback; the failure is logged once),
@@ -562,8 +598,8 @@ it exists. The check's call and any hold show in the reply's timing
 A chat type opts in much as it builds its cues:
 
 ```python
-self.backchannels = ElicitationBackchannels(self)
-self.cues         = [QuietPrompt(self), self.backchannels]
+self.backchannels = ElicitationBackchannels(self, self.state_lights)  # Its signs carry the state lights' flashes (State lights, below)
+self.cues         = [TurnState(self), QuietPrompt(self), self.backchannels]
 self.reply_gate   = ReplyGate(self, checks=(TurnEndCheck(self, ELICITATION_TURN_END_NOTES), MisheardCheck(self)), backchannels=self.backchannels, hold_sec=ELICITATION_HOLD_SEC)
 self.features     = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks)}
 
@@ -624,12 +660,63 @@ and `set_feature` can flip it), and answers the two questions with it:
 
 ```python
 self.overlap  = Overlap(self)
-self.cues     = [QuietPrompt(self), self.backchannels, self.overlap]
+self.cues     = [TurnState(self), QuietPrompt(self), self.backchannels, self.overlap]
 self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap)}
 
 # The overlap feature answers the pipeline's questions about speech over a reply
 def weighs_speech(self)            -> bool:        return self.overlap.weighing
 def route_speech (self, text: str) -> SpeechRoute: return self.overlap.route()
+```
+
+**State lights.** An avatar drawn with lights (the web app's Robot) shows the light of the
+conversation state it is in. While `StateLights` (`state_lights/lights.py`) is on, the chat's
+setup carries one light per state (`avatar_setup.lights`), and the client changes the light
+as the state changes, including at the moments only it knows (a reply's audio starting and
+ending). No plan carries a state's light, so no newer plan can drop one. While it is on, the
+lights also rest on white instead of the Robot's lilac (the setup's `own`,
+`STATE_LIGHT_OWN_COLOR`), and lilac becomes the speaking light; switched off, the setup carries
+neither and the Robot is lilac again. The table is `STATE_LIGHTS` in `state_lights/config.py`,
+every light on all three zones (the antennas, the face, and its glow):
+
+| State | Light |
+|---|---|
+| `idle` | A paler (60%) lilac over the white, fading in over 1.5 s |
+| `listening` | Green at 80%, with a slow swell of the glow (every 3.5 s) |
+| `thinking` | Yellow at 90%, on within 0.4 s, with a swell of the glow every 2.5 s |
+| `speaking` | The Robot's lilac in full, with a swell of the glow every 2 s |
+
+Those three lights carry a pulse that dims to their own strength, so the color
+holds steady and the pulse only swells the Robot's antenna halos and the glow on its glass (in
+place of the swell each breath gives them).
+
+When the state changes, the light that was showing goes out within 0.6 s while the new one
+comes in at its own pace. So 0.4 s after the user's utterance is finished, the listening green
+is off and the thinking yellow is on. A reply the check holds (a false start of about a
+second) shows the yellow for that long before the green is back.
+
+Two moments inside `listening` get a flash of their own, as a `light` on the sign the
+backchannels feature already gives (`STATE_LIGHT_FLASHES`): one quick flash with a sign at a
+pause, and two soft pulses with the sign given while a reply is held. Both are the listening
+color at full strength, and a sign carries none while the lights are off.
+
+The feature needs the states, not the other cues, so a study step can switch it on in a chat
+without cues (above). Switched partway through a chat, it sends the chat's setup again, with
+or without the table. The research behind these choices, and what is still open, is in
+`docs/literature/turn-taking-lights.md`. The avatar demo page (`/avatar-demo`) has a State
+Lights group that edits a copy of the table and hands it back in the setup's form.
+
+A chat type opts in by building the feature with the function that sends its setup, handing
+it to its backchannels, and putting its table in the setup:
+
+```python
+self.state_lights = StateLights(self, self.send_setup)
+self.backchannels = ElicitationBackchannels(self, self.state_lights)
+self.features     = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap, self.state_lights)}
+
+# Sent from `start()`, and again when the lights are switched partway through the chat
+async def send_setup(self) -> None:
+    await send_avatar_setup(self.consumer, setup_for(self.with_cues, await self.backchannels.sounds(), self.state_lights.table()))
+    self.state_lights.live = True
 ```
 
 **The intro.** A task chat type can open with the shared intro (`intro/flow.py`). The

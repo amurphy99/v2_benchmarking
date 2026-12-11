@@ -17,12 +17,12 @@ import type { ChangeEvent, ReactElement } from "react";
 import      { useState                  } from "react";
 
 // From this project
-import      { btnClass, buttonSectionHeader, groupDivStyle } from "@/hooks/chat-listener/chat-controls/styles";
-import type { LightZone                                    } from "@/hooks/live-chat/avatarPlanFrames";
-import      { LIGHT_COLORS, LIGHT_ZONES                    } from "@/hooks/live-chat/avatarPlanFrames";
-import type { PlanExample                                  } from "../utils/planExamples";
-import      { DEMO_LIGHT_EXAMPLES                          } from "../utils/planExamples";
-import        ExampleButtons                                 from "./ExampleButtons";
+import      { btnClass, groupDivStyle   } from "@/hooks/chat-listener/chat-controls/styles";
+import type { LightZone                 } from "@/hooks/live-chat/avatarPlanFrames";
+import      { LIGHT_COLORS, LIGHT_ZONES } from "@/hooks/live-chat/avatarPlanFrames";
+import type { PlanExample               } from "../utils/planExamples";
+import      { DEMO_LIGHT_EXAMPLES       } from "../utils/planExamples";
+import        ExampleButtons              from "./ExampleButtons";
 
 // Each section's small label
 const DEMO_SECTION_LABEL = "text-xs opacity-60";
@@ -110,9 +110,7 @@ export default function LightsGroup({onRun}: {
     // --------------------------------------------------------------------------------
     return (
         <div className={groupDivStyle}>
-            <div className={buttonSectionHeader}>Lights</div>
-
-            <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Colors */}
                 {/* -------------------------------------------------------------------------------- */}

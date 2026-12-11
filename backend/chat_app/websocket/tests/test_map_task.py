@@ -24,6 +24,7 @@ from pydantic import ValidationError
 # From this project
 from chat_app.websocket.consumers.consumers                           import ChatConsumer
 from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
+from chat_app.websocket.harnesses.cues                                import TurnState
 from chat_app.websocket.harnesses.features.intro.flow                 import IntroState
 from chat_app.websocket.harnesses.features.intro.intro_api            import IntroReading
 from chat_app.websocket.harnesses.features.intro.prompts              import INTRO_HELLO, INTRO_QUESTION, INTRO_READY
@@ -577,21 +578,23 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([check.on for check in plain.reply_gate.checks], [False, False])
         for name in DEMO_MAP.lexicon: self.assertIn(name, self.harness.reply_gate.checks[1].notes)
 
-    # Without cues the participant still gets their map, but the avatar holds none and is sent no plans
-    # (the setup still carries the sound, and every shared feature is there, switched off, for a command to switch on)
-    async def test_no_cues_sends_only_the_participants_map(self) -> None:
+    # Without cues the participant still gets their map, but the avatar holds none and is only told its state
+    # (the setup still carries the sound but no state's light, and every shared feature is there, switched off, for a command to switch on)
+    async def test_no_cues_sends_only_the_state_and_the_participants_map(self) -> None:
         harness = build_harness(self.consumer, "map_task", "no_cues", None, "en-US")
         await harness.start()
-        self.assertEqual([call.args[0]["type"] for call in self.consumer.send_json.await_args_list], ["avatar_setup", "task_card"])
-        self.assertEqual(self.consumer.send_json.await_args_list[0].args[0]["data"]["sounds"], SOUNDS)
-        self.assertEqual([type(cue) for cue in harness.cues], [MapTaskBackchannels, Overlap])
-        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, {"backchannels": False, "turn_end": False, "misheard": False, "overlap": False})
+        self.assertEqual([call.args[0]["type"] for call in self.consumer.send_json.await_args_list], ["avatar_setup", "avatar_plan", "task_card"])
+        setup, start = (call.args[0]["data"] for call in self.consumer.send_json.await_args_list[:2])
+        self.assertEqual((setup["sounds"], setup["lights"], setup["auto"]["state_eyes"], start["steps"]), (SOUNDS, {}, False, [{"state": "idle"}]))
+        self.assertEqual([type(cue) for cue in harness.cues], [TurnState, MapTaskBackchannels, Overlap])
+        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, dict.fromkeys(("backchannels", "turn_end", "misheard", "overlap", "state_lights"), False))
 
+        # A reply's plans are cut down to the states they set: thinking while it is worked out, idle as its audio starts
         self.api.follow.return_value = FollowerTurn(basis="Go left of the bus.", act="acknowledge", move=LEFT_OF_BUS, reaction="none", message="Okay.")
         attempt = self.attempt("Go to the left of the bus")
         with self.assertLogs(HARNESS_LOGGER, level="INFO"): outcome = await harness.generate(attempt)
-        self.assertIsNone(outcome.avatar_plan)
-        attempt.publish_plan.assert_not_awaited()
+        self.assertEqual(outcome.avatar_plan["steps"], [{"start_on": "reply_audio", "wait_ms": 200, "state": "idle"}])
+        self.assertEqual([call.args[0]["steps"] for call in attempt.publish_plan.await_args_list], [[{"state": "thinking"}]])
 
 
 # --------------------------------------------------------------------------------
@@ -692,7 +695,8 @@ class MapTaskCueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([plan["id"] for plan in plans], ["look-left-1"])
         self.assertEqual(plans[0]["steps"][0]["gaze"]["at"], list(step(DEMO_START, "left", "medium", DEMO_SCALE)))
 
-    # Nothing is glanced at while a reply owns the avatar, and the shared cue lowers the map when newer speech cancels it
+    # Nothing is glanced at while a reply owns the avatar, and when newer speech cancels it the avatar is told it is
+    # listening again and the shared cue lowers the map
     async def test_quiet_while_replying_and_back_to_listening_when_cancelled(self) -> None:
         attempt = TurnAttempt(context=[], user_text="go up", trigger="automatic", publish_mood=AsyncMock(), publish_plan=AsyncMock())
         self.harness.on_reply_started(attempt)
@@ -700,8 +704,7 @@ class MapTaskCueTests(unittest.IsolatedAsyncioTestCase):
         self.harness.on_reply_cancelled(attempt, False)
         await asyncio.sleep(0)
         plans = sent_plans(self.consumer)
-        self.assertEqual([plan["id"] for plan in plans], ["t1-listen"])
-        self.assertEqual(plans[0]["steps"][0]["prop"], {"raise": 0})
+        self.assertEqual([(plan["id"], plan["steps"]) for plan in plans], [("t1-listening", [{"state": "listening"}]), ("t1-listen", [{"prop": {"raise": 0}, "gaze": "release"}])])
 
         self.harness.on_final(FinalUtterance(text="go up to the bridge", words=()))
         self.harness.on_interim(make_interim("the bridge"))

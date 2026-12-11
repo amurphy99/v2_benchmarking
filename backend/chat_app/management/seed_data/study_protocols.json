@@ -7,17 +7,17 @@
             {"kind": "questionnaire", "questionnaire": "pre_session", "gate": false},
             {"kind": "text_page",     "text_page":     "round_1",     "gate": false},
 
-            {"kind": "chat", "chat_type": "cooperative_planning", "condition": "cues", "variant": "dinner_party", "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}, "subtitles": false, "avatar": "", "show_reveal": false, "gate": true },
-            {"kind": "chat", "chat_type": "map_task",             "condition": "cues", "variant": "hcrc_4",       "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}, "subtitles": false, "avatar": "", "show_reveal": true,  "gate": false},
-            {"kind": "chat", "chat_type": "speech_elicitation",   "condition": "cues", "variant": "pet_person",   "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}, "subtitles": false, "avatar": "", "show_reveal": false, "gate": false},
+            {"kind": "chat", "chat_type": "cooperative_planning", "condition": "cues", "variant": "dinner_party", "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true}, "subtitles": false, "avatar": "", "show_reveal": false, "gate": true },
+            {"kind": "chat", "chat_type": "map_task",             "condition": "cues", "variant": "hcrc_4",       "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true}, "subtitles": false, "avatar": "", "show_reveal": true,  "gate": false},
+            {"kind": "chat", "chat_type": "speech_elicitation",   "condition": "cues", "variant": "pet_person",   "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true}, "subtitles": false, "avatar": "", "show_reveal": false, "gate": false},
 
             {"kind": "questionnaire", "questionnaire": "mid_session",  "gate": false},
             {"kind": "text_page",     "text_page":     "sample_break", "gate": false},
             {"kind": "text_page",     "text_page":     "round_2",      "gate": false},
 
-            {"kind": "chat", "chat_type": "cooperative_planning", "condition": "no_cues", "variant": "movie_night",          "features": {"backchannels": false, "turn_end": false, "misheard": false, "overlap": false}, "subtitles": false, "avatar": "", "show_reveal": false, "gate": true },
-            {"kind": "chat", "chat_type": "map_task",             "condition": "no_cues", "variant": "hcrc_2",               "features": {"backchannels": false, "turn_end": false, "misheard": false, "overlap": false}, "subtitles": false, "avatar": "", "show_reveal": true,  "gate": false},
-            {"kind": "chat", "chat_type": "speech_elicitation",   "condition": "no_cues", "variant": "mountains_or_beaches", "features": {"backchannels": false, "turn_end": false, "misheard": false, "overlap": false}, "subtitles": false, "avatar": "", "show_reveal": false, "gate": false},
+            {"kind": "chat", "chat_type": "cooperative_planning", "condition": "no_cues", "variant": "movie_night",          "features": {"backchannels": false, "turn_end": false, "misheard": false, "overlap": false, "state_lights": false}, "subtitles": false, "avatar": "", "show_reveal": false, "gate": true },
+            {"kind": "chat", "chat_type": "map_task",             "condition": "no_cues", "variant": "hcrc_2",               "features": {"backchannels": false, "turn_end": false, "misheard": false, "overlap": false, "state_lights": false}, "subtitles": false, "avatar": "", "show_reveal": true,  "gate": false},
+            {"kind": "chat", "chat_type": "speech_elicitation",   "condition": "no_cues", "variant": "mountains_or_beaches", "features": {"backchannels": false, "turn_end": false, "misheard": false, "overlap": false, "state_lights": false}, "subtitles": false, "avatar": "", "show_reveal": false, "gate": false},
 
             {"kind": "questionnaire", "questionnaire": "mid_session",  "gate": false},
             {"kind": "text_page",     "text_page":     "sample_break", "gate": false},

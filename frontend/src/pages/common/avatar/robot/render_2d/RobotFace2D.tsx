@@ -13,7 +13,7 @@ the face's `glow`.
 
 The robot's colors for the frame come from `robotColors`, which also tints them
 with an emotion's color and gives each zone of lights (the antenna tips, the
-face here, and its glow on the glass) the color a plan's `light` put on it.
+face here, and its glow on the glass) the color the lights put on it.
 
 The face's objects (hearts, then hands in front of the features) and the held
 prop are the smiley's parts, with silver hands. The prop is held by the body, so

@@ -29,7 +29,7 @@ from chat_app.services.study.protocols import check_steps
 from chat_app.services.study.sessions  import StudyService
 
 # The shared features every task chat type switches, all on and all off
-ALL_ON  = {"backchannels": True, "turn_end": True, "misheard": True, "overlap": True}
+ALL_ON  = {"backchannels": True, "turn_end": True, "misheard": True, "overlap": True, "state_lights": True}
 ALL_OFF = dict.fromkeys(ALL_ON, False)
 
 # One step of each kind, written out whole as a protocol holds them

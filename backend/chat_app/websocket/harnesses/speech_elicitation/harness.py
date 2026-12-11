@@ -29,8 +29,12 @@ With the `cues` condition the client's automatic looks run, every reply carries
 an avatar plan for the behavior it picked (`behaviors.py`), and the avatar gives
 signs of listening when the user pauses, most of them with a short sound in its
 own voice (`cues.py`; the clips are synthesized once and sent in the setup).
-With `no_cues` the reply still picks a behavior (it's logged), but no plan is
-sent and the avatar only idles.
+With `no_cues` the reply still picks a behavior (it's logged), but each plan goes
+out cut down to the conversation state it sets, so the avatar shows nothing of it.
+
+The avatar's conversation state follows the turn in both conditions (the shared
+`TurnState` cue, and each plan here). With the state lights on
+(`features/state_lights/`), an avatar drawn with lights shows a light for it.
 
 A reply call that fails every attempt gets a scripted line that asks the user to
 say more.
@@ -48,19 +52,20 @@ import logging, time
 logger = logging.getLogger(__name__)
 
 # From this project
-from ....services.llm.chat_utilities import prepare_LLM_messages
-from ....services.logging_utils      import RESET, BOLD, UNBOLD, LLM_MAIN
-from   ..avatar                      import send_avatar_plan, send_avatar_setup
-from   ..base                        import ChatHarness, ResponseOutcome, TurnAttempt
-from   ..cues                        import BackToListening
-from   ..features.overlap.cue        import Overlap
-from   ..features.reply_gate.gate    import MisheardCheck, ReplyGate, TurnEndCheck
-from    .behaviors                   import reply_plan, setup_for, start_plan, thinking_plan
-from    .config                      import ELICITATION_HOLD_SEC
-from    .cues                        import ElicitationBackchannels, QuietPrompt
-from    .elicitation_api             import ElicitationAPIError, get_elicitation_api
-from    .prompts                     import ELICITATION_TURN_END_NOTES, directive_for, offer_angles
-from    .topics                      import ELICITATION_TOPICS, ELICITATION_VARIANTS
+from ....services.llm.chat_utilities  import prepare_LLM_messages
+from ....services.logging_utils       import RESET, BOLD, UNBOLD, LLM_MAIN
+from   ..avatar                       import condition_plan, send_avatar_plan, send_avatar_setup
+from   ..base                         import ChatHarness, ResponseOutcome, TurnAttempt
+from   ..cues                         import BackToListening, TurnState
+from   ..features.overlap.cue         import Overlap
+from   ..features.reply_gate.gate     import MisheardCheck, ReplyGate, TurnEndCheck
+from   ..features.state_lights.lights import StateLights
+from    .behaviors                    import reply_plan, setup_for, start_plan, thinking_plan
+from    .config                       import ELICITATION_HOLD_SEC
+from    .cues                         import ElicitationBackchannels, QuietPrompt
+from    .elicitation_api              import ElicitationAPIError, get_elicitation_api
+from    .prompts                      import ELICITATION_TURN_END_NOTES, directive_for, offer_angles
+from    .topics                       import ELICITATION_TOPICS, ELICITATION_VARIANTS
 
 if TYPE_CHECKING:
     from ...consumers.consumers                 import ChatConsumer
@@ -108,7 +113,7 @@ class ElicitationState:
 # One reply, with what it decided beyond the base outcome (for the logs and the notebook view)
 @dataclass(frozen=True, slots=True)
 class ElicitationOutcome(ResponseOutcome):
-    behavior : Behavior | None = None  # The behavior the reply picked (a plan is sent only with cues)
+    behavior : Behavior | None = None  # The behavior the reply picked (its plan goes out whole only with cues)
 
 
 # ================================================================================
@@ -119,7 +124,7 @@ class SpeechElicitationHarness(ChatHarness):
     NAME       = "speech_elicitation"
     CONDITIONS = ("cues", "no_cues")
     VARIANTS   = ELICITATION_VARIANTS
-    FEATURES   = (ElicitationBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME)
+    FEATURES   = (ElicitationBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME, StateLights.NAME)
     LANGUAGES  = ("en-US", "en-GB", "de-DE", "el-GR")
 
     # The avatar opens the chat itself, so the context starts empty
@@ -141,9 +146,10 @@ class SpeechElicitationHarness(ChatHarness):
         super().__init__(consumer, condition=condition, variant=variant, language=language)
         self.topic        = ELICITATION_TOPICS[language.content][variant]
         self.with_cues    = (condition == "cues")
-        self.backchannels = ElicitationBackchannels(self)
+        self.state_lights = StateLights(self, self.send_setup)
+        self.backchannels = ElicitationBackchannels(self, self.state_lights)
         self.overlap      = Overlap(self)
-        self.cues         = [QuietPrompt(self), self.backchannels, self.overlap]
+        self.cues         = [TurnState(self), QuietPrompt(self), self.backchannels, self.overlap]
         if self.with_cues: self.cues += [BackToListening(self)]
 
         # Every reply to finished speech is checked first (each check runs in the conditions its switch lists)
@@ -155,13 +161,19 @@ class SpeechElicitationHarness(ChatHarness):
         )
 
         # The shared features a command can switch partway through the chat, by name
-        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap)}
+        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap, self.state_lights)}
 
-    # The connection is ready: set the avatar up (with the signs' sounds, even while they are off), and open the chat
+    # The connection is ready: set the avatar up, start it idle, and open the chat
     async def start(self) -> None:
-        await send_avatar_setup(self.consumer, setup_for(self.with_cues, await self.backchannels.sounds()))
-        if self.with_cues: await send_avatar_plan(self.consumer, start_plan())
+        await self.send_setup()
+        await send_avatar_plan(self.consumer, condition_plan(start_plan(), self.with_cues))
         self.request_turn()
+
+    # The avatar's setup: its condition's settings, the signs' sounds (even while they are off), and each state's
+    # light while those are on (sent again when the state lights are switched partway through the chat)
+    async def send_setup(self) -> None:
+        await send_avatar_setup(self.consumer, setup_for(self.with_cues, await self.backchannels.sounds(), self.state_lights.table()))
+        self.state_lights.live = True
 
     # --------------------------------------------------------------------------------
     # Replies
@@ -176,9 +188,9 @@ class SpeechElicitationHarness(ChatHarness):
 
     # Answer the turn with one call, digging into the current thread until it runs dry
     async def _reply(self, attempt: TurnAttempt) -> ElicitationOutcome:
-        # With cues, the avatar thinks while it works out the reply
+        # The avatar thinks while it works out the reply, its eyes up and aside with cues
         # (published from here, not from a cue, so it always goes out before the reply's own plan)
-        if self.with_cues: await attempt.publish_plan(thinking_plan(self.turn_number))
+        await attempt.publish_plan(condition_plan(thinking_plan(self.turn_number), self.with_cues))
 
         # What code asks of the reply, and whether it may change direction
         directive = directive_for(attempt.user_text, self.state.short_answers)
@@ -199,9 +211,9 @@ class SpeechElicitationHarness(ChatHarness):
     async def _clarify(self, verdict: Clarify) -> ElicitationOutcome:
         return self._outcome(verdict.message, "curious", replace(self.state, clarifications=self.state.clarifications + 1))
 
-    # The outcome for a reply: the state it leaves (saved with it), and its avatar plan (with cues)
+    # The outcome for a reply: the state it leaves (saved with it), and its avatar plan (whole with cues)
     def _outcome(self, message: str, behavior: Behavior, state: ElicitationState) -> ElicitationOutcome:
-        plan = reply_plan(self.turn_number, behavior) if self.with_cues else None
+        plan = condition_plan(reply_plan(self.turn_number, behavior), self.with_cues)
         return ElicitationOutcome(message=message, state=state, avatar_plan=plan, task_snapshot=self.history_view(state), behavior=behavior)
 
     # --------------------------------------------------------------------------------

@@ -31,6 +31,7 @@ from chat_app.websocket.harnesses.cooperative_planning.planning_api    import Pl
 from chat_app.websocket.harnesses.cooperative_planning.prompts         import BEHAVIOR_FIELD, CLARIFY_TASK, COMBINED_TASK, PLANNING_REACTION_WHEN, QUICK_REPLY_TASK, REPLY_TASK, TRACK_EXCHANGE_TASK, TRACK_TASK, build_messages, directive_for, misheard_notes, plan_block, recap_line
 from chat_app.websocket.harnesses.cooperative_planning.response_models import Behavior, CardBehavior, ClarifyingQuestion, HeardChanges, PlanningReaction, heard_model, models_for_scenario
 from chat_app.websocket.harnesses.cooperative_planning.scenarios       import PLANNING_SCENARIOS_DIR, load_scenario
+from chat_app.websocket.harnesses.cues                                 import TurnState
 from chat_app.websocket.harnesses.features.intro.flow                  import IntroState
 from chat_app.websocket.harnesses.features.intro.intro_api             import IntroReading
 from chat_app.websocket.harnesses.features.intro.prompts               import INTRO_HELLO, INTRO_QUESTION
@@ -586,15 +587,16 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         cued.state = starter_settled()
         self.assertIn("starter: breadsticks (agreed)", cued.reply_gate.checks[1].notes)
 
-    # Without cues: the avatar only idles, so no plan goes out, but the participant still gets their card
-    # (the setup still carries the sound, and every shared feature is there, switched off, for a command to switch on)
-    async def test_without_cues_only_the_setup_and_the_card_go_out(self) -> None:
+    # Without cues: the avatar holds no card and is only told its state (idle to start), and the participant still gets their card
+    # (the setup still carries the sound but no state's light, and every shared feature is there, switched off, for a command to switch on)
+    async def test_without_cues_only_the_setup_the_state_and_the_card_go_out(self) -> None:
         harness, consumer, _ = self.make(condition="no_cues")
         await harness.start()
-        self.assertEqual(sent_types(consumer), ["avatar_setup", "task_card"])
-        self.assertEqual(consumer.send_json.await_args_list[0].args[0]["data"]["sounds"], SOUNDS)
-        self.assertEqual([type(cue) for cue in harness.cues], [PlanningBackchannels, Overlap])
-        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, {"backchannels": False, "turn_end": False, "misheard": False, "overlap": False})
+        self.assertEqual(sent_types(consumer), ["avatar_setup", "avatar_plan", "task_card"])
+        setup, start = (call.args[0]["data"] for call in consumer.send_json.await_args_list[:2])
+        self.assertEqual((setup["sounds"], setup["lights"], setup["auto"]["state_eyes"], start["steps"]), (SOUNDS, {}, False, [{"state": "idle"}]))
+        self.assertEqual([type(cue) for cue in harness.cues], [TurnState, PlanningBackchannels, Overlap])
+        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, dict.fromkeys(("backchannels", "turn_end", "misheard", "overlap", "state_lights"), False))
 
     # With the intro: what the scenario is first, then its first line once they're ready
     async def test_the_intro_opens_the_chat_then_the_scenarios_first_line(self) -> None:
@@ -640,19 +642,26 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(steps[1]["gaze"]["on"], "user")
         self.assertEqual((steps[2]["start_on"], steps[2]["gaze"]["on"]), ("reply_end", "card"))
 
-    # Each reply carries the plan for the behavior it picked, but only with cues
-    async def test_a_reply_carries_its_behavior_plan_only_with_cues(self) -> None:
+    # Each reply carries the plan for the behavior it picked whole only with cues: without them, only the states
+    # go out (thinking as the attempt starts and with its thinking plan, then idle as the reply's audio starts)
+    async def test_a_reply_carries_its_behavior_plan_whole_only_with_cues(self) -> None:
         responses = {"track": plan_update(), "reply": spoken_turn("Nice idea!", behavior="smile")}
-        for condition, sends_plan in (("cues", True), ("no_cues", False)):
+        for condition in ("cues", "no_cues"):
             with self.subTest(condition):
                 harness, _, _ = self.make(condition, **responses)
                 attempt = make_attempt("Maybe soup to start?")
                 harness.on_reply_started(attempt)
                 outcome = await harness.generate(attempt)
-                self.assertEqual(outcome.behavior, "smile")
-                self.assertEqual(outcome.avatar_plan is not None, sends_plan)
-                self.assertEqual(attempt.publish_plan.await_count, int(sends_plan))
-                if sends_plan: self.assertEqual(outcome.avatar_plan["id"], "t1-reply")
+                await asyncio.sleep(0)   # The shared cue's `thinking` goes out in the background
+                self.assertEqual((outcome.behavior, outcome.avatar_plan["id"]), ("smile", "t1-reply"))
+
+                published = [call.args[0]["steps"] for call in attempt.publish_plan.await_args_list]
+                self.assertEqual([[step["state"] for step in steps] for steps in published], [["thinking"], ["thinking"]])
+                self.assertEqual(any("prop" in steps[0] for steps in published), condition == "cues")
+
+                opening = outcome.avatar_plan["steps"][0]
+                self.assertEqual((opening["start_on"], opening["state"]), ("reply_audio", "idle"))
+                if condition == "no_cues": self.assertEqual(outcome.avatar_plan["steps"], [{"start_on": "reply_audio", "state": "idle"}])
 
     # A saved reply that settles an item sends the new card; the plan writes the choice in after the reply
     async def test_a_saved_reply_that_changes_the_plan_sends_the_card(self) -> None:
@@ -703,7 +712,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         harness, _, _ = self.make(track=PlanningAPIError("down"))
         with self.assertLogs(HARNESS, level="ERROR"): outcome = await harness.generate(make_attempt("Soup?"))
         self.assertEqual((outcome.message, outcome.state, outcome.results), (MSG_SAY_AGAIN["en"], initial_state(SCENARIO), ()))
-        self.assertEqual(outcome.avatar_plan["steps"][0]["state"], "listening")
+        self.assertEqual(outcome.avatar_plan["steps"][0]["state"], "idle")
 
     # reply_then_track: the reply leaves the plan alone, its tracking applies once it is saved, and the next turn waits for it
     async def test_reply_then_track_applies_the_exchange_once_the_reply_is_saved(self) -> None:
@@ -861,8 +870,9 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
         nudge.on_silence(12.0)
         self.assertEqual(self.consumer.request_harness_turn.call_count, 3)
 
-    # While a reply is worked out the avatar reads its card over (published before any call), and listens again when newer speech cancels it
-    async def test_the_avatar_reads_its_card_while_thinking_and_listens_again_when_cancelled(self) -> None:
+    # While a reply is worked out the avatar reads its card over (published before any call), and when the reply is
+    # cancelled its state goes back (idle here, with nobody speaking) and the card comes down
+    async def test_the_avatar_reads_its_card_while_thinking_and_puts_it_down_when_cancelled(self) -> None:
         attempt = make_attempt("Soup?")
         with (
             patch(f"{HARNESS}.get_planning_api", Mock(return_value=StubPlanningAPI(combined=combined_turn("Soup sounds nice.")))),
@@ -875,5 +885,5 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
 
         self.harness.on_reply_cancelled(attempt, saved=False)
         await asyncio.sleep(0)
-        plan = self.consumer.send_json.await_args.args[0]["data"]
-        self.assertEqual((plan["id"], plan["steps"][0]["state"]), ("t1-listen", "listening"))
+        plans = [call.args[0]["data"] for call in self.consumer.send_json.await_args_list[-2:]]
+        self.assertEqual([(plan["id"], plan["steps"]) for plan in plans], [("t1-idle", [{"state": "idle"}]), ("t1-listen", [{"prop": {"raise": 0}, "gaze": "release"}])])

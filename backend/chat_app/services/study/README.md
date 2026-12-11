@@ -100,7 +100,7 @@ A `chat` step holds everything one chat runs with:
 | `chat_type` | The chat type that runs: a name in `websocket/harnesses/registry.py` |
 | `condition` | Its cue set, one of the chat type's `CONDITIONS` (`cues` or `no_cues`) |
 | `variant` | Its task content, one of the chat type's `VARIANTS`: a map, a scenario, or a topic |
-| `features` | Each of the chat type's shared features (`FEATURES`: backchannels, the two reply checks, overlap), `true` or `false`, as the chat starts. Each one is switched on its own, whatever the condition |
+| `features` | Each of the chat type's shared features (`FEATURES`: backchannels, the two reply checks, overlap, state lights), `true` or `false`, as the chat starts. Each one is switched on its own, whatever the condition |
 | `subtitles` | Whether the participant's page shows the caption |
 | `avatar` | The avatar shown, one of `ChatRun.AVATAR_CHOICES`, or `""` for the account's own |
 | `show_reveal` | Whether the participant is shown the task's reveal once the chat ends (the avatar's map and path, its card, or the threads) |
@@ -109,7 +109,7 @@ A `chat` step holds everything one chat runs with:
 [
     {"kind": "questionnaire", "questionnaire": "sample_pre_session", "gate": false},
     {"kind": "chat", "chat_type": "map_task", "condition": "cues", "variant": "hcrc_3",
-     "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": false},
+     "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": false, "state_lights": true},
      "subtitles": false, "avatar": "", "show_reveal": false, "gate": false},
     {"kind": "text_page", "text_page": "sample_break", "gate": true}
 ]
@@ -127,6 +127,11 @@ boolean."):
   features. Nothing a chat runs with is left to a default, so a saved step never changes
   meaning when a default does. (A chat type without conditions, variants, or features
   takes `""` and `{}`.)
+
+Because a step names every feature, a chat type that gains one needs a data migration that
+adds the new switch to every saved chat step: in `StudyProtocol.steps`, and in each session's
+own copy (`StudyStep.config`). `migrations/0015_state_lights_step_switch.py` is the worked
+example. It adds the switch as off, so no protocol that was already designed changes.
 
 Only `gate`, `subtitles`, `avatar`, and `show_reveal` have defaults (off, off, the
 account's own, off).

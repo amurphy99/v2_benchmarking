@@ -17,6 +17,10 @@ defaults in `config.py` don't suit it). While the reply check holds a
 reply, it gives the sign it picked through the same cue (`chosen_sign`), so signs
 of the two kinds never come close together.
 
+Each sign also carries a flash of the avatar's lights while the chat's state
+lights are on (`features/state_lights/`): a quick one at a pause, and two soft
+pulses with the sign given while a reply is held.
+
 """
 from __future__ import annotations
 from typing     import TYPE_CHECKING
@@ -31,8 +35,9 @@ from   ..config              import FEATURE_BACKCHANNELS_CONDITIONS
 from    .config              import BACKCHANNEL_MIN_GAP_SEC, BACKCHANNEL_MIN_WORDS, BACKCHANNEL_PAUSE_SEC, BACKCHANNEL_SOUND_VOLUME
 
 if TYPE_CHECKING:
-    from ...avatar import AvatarPlan, AvatarSounds
-    from ...base   import ChatHarness, FinalUtterance, InterimSpeech
+    from ...avatar              import AvatarPlan, AvatarSounds
+    from ...base                import ChatHarness, FinalUtterance, InterimSpeech
+    from  ..state_lights.lights import StateLightFlash, StateLights
 
 # The movements and the face a sign is made of (the Smiley's names, `HARNESS_PROTOCOL.md` §9)
 BACKCHANNEL_NOD   = {"name": "Nod",          "strength": 0.3 }
@@ -82,9 +87,10 @@ class Backchannels(SilenceWatcher):
     MIN_GAP_SEC    : float                         = BACKCHANNEL_MIN_GAP_SEC     # Shortest time between two signs of either kind
 
     # Start with nothing heard and no sign given, switched on only in the conditions that use it
-    def __init__(self, harness: ChatHarness) -> None:
+    def __init__(self, harness: ChatHarness, lights: StateLights) -> None:
         super().__init__(harness)
         self.on          = (harness.condition in FEATURE_BACKCHANNELS_CONDITIONS)  # Gives signs (this connection's switch)
+        self.lights      = lights                                                  # The chat's state lights (each sign's flash while they are on)
         self.sound_words = self.SOUNDS[harness.language.content]                   # This chat's sounds in its language: the name a sign plays -> the words said
         self._words      = 0                                                       # Words in the utterance so far
         self._signs      = 0                                                       # Signs given (in each plan's id, and picking the next pause sign)
@@ -110,15 +116,16 @@ class Backchannels(SilenceWatcher):
     # A pause inside a long enough utterance: give the next sign in turn
     def on_silence(self, seconds: float) -> None:
         if self._words < self.MIN_WORDS: return
-        plan = self._sign(self.SIGNS[self._signs % len(self.SIGNS)])
+        plan = self._sign({**self.SIGNS[self._signs % len(self.SIGNS)], **self.lights.flash("sign")})
         if plan is not None: fire_and_log(send_avatar_plan(self.harness.consumer, plan), name=f"{self.harness.NAME}::listening_sign")
 
     # --------------------------------------------------------------------------------
     # Signs
     # --------------------------------------------------------------------------------
-    # The sign the reply check picked for a held reply (None when it picked neither a sound nor a gesture, or none is due)
+    # The sign the reply check picked for a held reply, with its flash while the state lights are on
+    # (None when that leaves nothing to show or play, or no sign is due)
     def chosen_sign(self, sound: str, gesture: str) -> AvatarPlan | None:
-        step = {**BACKCHANNEL_GESTURES[gesture], **({} if (sound == "none") else {"sound": listening_sound(sound)})}
+        step = {**BACKCHANNEL_GESTURES[gesture], **({} if (sound == "none") else {"sound": listening_sound(sound)}), **self.lights.flash("go_on")}
         return self._sign(step) if step else None
 
     # A sign's plan, unless switched off or too soon after the last one (a plan made counts as given)

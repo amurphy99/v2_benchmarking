@@ -48,7 +48,7 @@ own renderer (see [The Robot](#the-robot)).
  │   ├── gaze.ts               # Where the eyes and head point: automatic looks, and plans' looks and poses
  │   ├── mapTask.ts            # The held prop (the Map Task map or the planning card): picked up or put away, raised or lowered
  │   ├── antenna.ts            # How far antenna tips trail the head (for avatars drawn with antennas: the Robot)
- │   └── lights.ts             # A plan's color on the lights, fading in and back (for avatars drawn with lights: the Robot)
+ │   └── lights.ts             # Each conversation state's light, and a plan's color over it (for avatars drawn with lights: the Robot)
  │
  ├── plans/
  │   └── smileyStepRunner.ts   # One backend plan step, each action through the face controller's levers
@@ -106,23 +106,25 @@ Outside this folder:
    4. **Gaze** (`behavior/gaze.ts`), by priority: a point the page set → a
       backend plan's look (a point on the user, the screen, or the held map or card, a scan,
       or a trace) → the speech phase's look → the conversation state's look →
-      small idle glances around the user. Faces that set `wander` (Ponder) add
-      a slow drift, and a plan can hold the head in a pose.
+      the idle look (the user at first, small glances around them, then wider
+      looks around the room that the head follows). Faces that set `wander`
+      (Ponder) add a slow drift, and a plan can hold the head in a pose.
    5. **Blinks**, at random gaps or when a plan asks.
-   6. **Listening look and mouth:** slightly bigger eyes while listening, and the
-      voice level the page reports.
+   6. **Listening look and mouth:** slightly bigger eyes while listening (when a
+      setup leaves `state_eyes` on), and the voice level the page reports.
    7. **Antenna sway** (`behavior/antenna.ts`): how far antenna tips trail
       the head this frame, for avatars drawn with antennas.
-   8. **Lights** (`behavior/lights.ts`): the color a plan's `light` put on
-      each zone of the lights, partway through its fade, for avatars drawn
-      with lights.
+   8. **Lights** (`behavior/lights.ts`): on each zone of the lights, the light
+      of the conversation state the face shows, with the color a plan's `light`
+      put over it, each partway through its fade and its pulse, for avatars
+      drawn with lights.
    9. **Combine** into one `FaceState`, including the objects (with any
       animation offsets applied).
 
    Backend plans (`backend/chat_app/websocket/consumers/HARNESS_PROTOCOL.md`)
    reach these layers through `runPlanStep`, one step at a time (`plans/smileyStepRunner.ts`), and a setup
-   through `applySetup` picks the resting face and which automatic behaviors
-   run.
+   through `applySetup` picks the resting face, which automatic behaviors
+   run, and the light each conversation state shows.
 3. **The renderer draws it** (`render_2d/SmileyFace2D.tsx`). Anything animated
    in the drawing (the tear's drip, the Zs, a heart's bob) is worked out from the
    face's clocks (`timeSec`, `expressionSec`), so drawing stays a pure function.
@@ -149,9 +151,11 @@ the Smiley's renderer ignores them: `glow` (how bright its lights are),
 `antennaPerk` (drooping to perked up), the antenna sway the controller fills
 in, and `faceTint`. `faceTint` says how much of `faceRgb` is an emotion's
 color, so the Robot can tint its lights with that color while keeping its own.
-The controller also fills in `lights` (a plan's color on each zone of the
-lights) and `breath` (this frame's breath, so lights can swell with it). No
-named face sets either, and neither blends between faces.
+The controller also fills in `lights` (the color on each zone of the lights),
+`breath` (this frame's breath, so lights can swell with it), and `pulseSwell`
+(where a pulsing light's pulse is and which state it pulses in, which stands
+in for the breath while one shows). No
+named face sets any of them, and none blends between faces.
 
 Every named face is written as **changes to the base face** (`FaceChanges`):
 only the fields that differ, plus an optional `objects` list. `fullFace()`
@@ -188,7 +192,7 @@ backend and the admin panel send them by name.
   partway (0 to 1) from the resting face. Its shapes and tints move partway,
   while its on-or-off parts (brows, eye styles, the tear, the Zs, the icicles,
   objects) show fully (`faceAtStrength` in `state/faceState.ts`). No backend
-  frame carries it yet; the demo's Demo Setup has a picker.
+  frame carries it yet; the demo's Setup tab has a picker.
 * **Adding one:** an expression or movement is one table entry; an animation is
   one entry (held: just a face; timed: a length, a face amount over time, a
   motion, and an optional breath). Buttons appear automatically.
@@ -254,6 +258,12 @@ objects: [{kind: "heart", at: "center", dx: -96, dy: -50, scale: 1, bob: 4, puls
   so does `prepareToSpeak(inMs?)`: a breath in that tops out just before the
   reply is heard and lets go once the conversation state turns "speaking".
   Without `inMs`, it uses the gap it measured on earlier turns.
+* **The idle look** (`behavior/gaze.ts`), while the state is idle and the face is
+  awake: the eyes stay on the user for 3 s (they may be about to answer), then
+  glance around them, and after 8 s idle they look around the room in wider
+  looks that the head turns part of the way with. The eyes snap back to the user
+  when the state turns "listening". A setup's `idle_glances` switches it off,
+  and then the eyes stay on the user.
 * **Sleep / wake:** while asleep, Neutral means the sleeping face; waking plays
   the Yawn.
 * **Speech** comes from outside this folder: `../useSpeakingAvatar.ts` reads the
@@ -318,7 +328,7 @@ expressions** below).
      ├── RobotOverlays2D.tsx   # Looks that cover the shell: fearful shading, frost, icicles
      ├── RobotEye2D.tsx        # One eye (a pill with a shine) and its brow
      ├── RobotMouth2D.tsx      # The mouth in light: an even line, or an outlined opening with a tongue or a grille of teeth
-     ├── robotColors.ts        # The shell and light colors, how an emotion tints them, and each light zone's color from a plan
+     ├── robotColors.ts        # The shell and light colors, how an emotion tints them, and each light zone's color from the lights layer
      └── robotDrawing2D.ts     # Head and screen sizes, the feature layout, ear pad and antenna geometry
 ```
 
@@ -350,14 +360,24 @@ expressions** below).
   tints the Robot's lights fully and its shell a little.
 * **Lights:** three zones share its lilac: the antenna tips (`antennas`), the
   eyes, brows, and mouth on the screen (`face`), and the soft light they throw
-  on the glass (`glow`). A plan's `light` action puts a color on some of them
-  for a hold, fading in and back (`behavior/lights.ts`,
-  `HARNESS_PROTOCOL.md` §3.3). It shows over an emotion's tint. Nothing but a
-  plan colors them: no expression or conversation state does. `reset` and
-  falling asleep put them back.
-* **Breathing glow:** the antenna halos and the light on the glass swell and
-  fade a little with each breath, beside the head's change in size. Asleep the
-  breath is deeper, so the pulse is stronger.
+  on the glass (`glow`). Two layers color them (`behavior/lights.ts`). The
+  first is the conversation state's light: a chat's setup can give each state
+  one (`HARNESS_PROTOCOL.md` §2). When the state the face shows changes, the
+  light that was showing fades out and the new state's comes in over it, at its
+  own pace. The second is a plan's `light` action (§3.3), which
+  puts a color over the state's light on some zones for a hold, then fades
+  back to it. Either can pulse. Both show over an emotion's tint. No expression
+  colors the lights. `reset` takes a plan's color off, and a sleeping Robot
+  shows the color its lights rest on whatever the state (its own lilac, or a
+  setup's `lights.own`, which also hides an emotion's tint).
+* **Breathing glow:** the antenna halos (how far they reach, and how bright)
+  and the light on the glass each alternate between a low and a high. With no
+  pulsing light they follow the breath, beside the head's change in size: low
+  at the bottom of a waking breath, high at its top, and past both in
+  proportion for a deeper breath (asleep, a yawn). While a state's light pulses
+  they follow the pulse instead, between that state's own low and high, and
+  hand back to the breath when it ends (`swellBetween` in `robotColors.ts`, fed
+  by `swell` in `behavior/lights.ts`).
 * **A dim face leaves the glass dark:** the light on the glass is as bright as
   `glow`, so the sleeping face (and the sad ones) show on dark glass.
 * **To tune it:**
@@ -365,9 +385,11 @@ expressions** below).
 | To tune… | Look in |
 |---|---|
 | Shell and light colors, and how strongly an emotion tints the shell | `robot/render_2d/robotColors.ts` |
-| Its shade of each color a plan's `light` can name | `ROBOT_LIGHT_COLORS` in `robot/render_2d/robotColors.ts` |
-| How long a `light` takes to fade in and back when the plan doesn't say | `behavior/lights.ts` |
-| How much the lights swell with a breath | `ROBOT_BREATH_FULL` in `robot/render_2d/robotColors.ts`, then the halo's share in `RobotShell2D.tsx` and the glass's in `RobotGlass2D.tsx` |
+| Its shade of each color a light can name | `ROBOT_LIGHT_COLORS` in `robot/render_2d/robotColors.ts` |
+| How long a light takes to fade in and back when the frame doesn't say | `behavior/lights.ts` |
+| Each conversation state's light in a chat | `STATE_LIGHTS` in `backend/chat_app/websocket/harnesses/features/state_lights/config.py` (try a table first on the demo page's State Lights group) |
+| The idle look's stages, and how far its wide looks reach | `SMILEY_IDLE_*` and `SMILEY_ROAM_*` in `behavior/gaze.ts` |
+| The halo's size and brightness, and the glass glow's brightness | The `[low, high]` tables: `ROBOT_HALO_REACH` and `ROBOT_HALO_GLOW` in `robot/render_2d/RobotShell2D.tsx`, `ROBOT_AMBIENT_GLOW` in `RobotGlass2D.tsx`. Each has a `breath` row (no pulsing light) and a row per conversation state (while its light pulses) |
 | Eye, brow, mouth, and heart-eye sizes and positions | `ROBOT_FACE_LAYOUT` in `robot/render_2d/robotDrawing2D.ts` |
 | One expression's shapes on the Robot only | `ROBOT_FACE_VARIANTS` in `robot/robotExpressions.ts` |
 | Head, screen, ear pad, and antenna sizes | `robot/render_2d/robotDrawing2D.ts` |
@@ -383,10 +405,10 @@ expressions** below).
 <!-- -------------------------------------------------------------------------------- -->
 # Working on It
 
-* **Use the demo page.** `/avatar-demo` needs no backend. `?avatar=smiley` (or
-  `smiley-brows`, or `robot`) picks the avatar, and `?face=<name>` plays a name on load,
+* **Use the demo page.** `/avatar-demo` needs no backend. It opens on the Robot;
+  `?avatar=smiley` (or `smiley-brows`, or `robot`) picks the avatar, and `?face=<name>` plays a name on load,
   so Vite's reload after each save lands back on it (`?face=Ponder` holds
-  Ponder). Demo Setup's duration picker has "Hold" for keeping an expression.
+  Ponder). The Setup tab's duration picker has "Hold" for keeping an expression.
   "Think, then reply" simulates a full turn: thinking, then the reply's text
   arrives (a breath in, plus a Nod and a Smiling Face sent as separate
   commands, the smile lasting into the speech), then the sample reply.
@@ -397,6 +419,10 @@ expressions** below).
   run ended: finished, cancelled, or rejected with the reason. A Map Task
   example turns on the Map Task setup, which gives the conversation state to the
   plans (the face controls' state buttons stop working); "Put it away" clears it.
+* **Try a state's light with the State Lights group** (the Robot only). Change a
+  state's color, zones, strength, or pattern and the avatar shows that state with
+  it at once; the runs walk the table through a whole turn with the sample reply,
+  and "Copy table" gives it in the form the backend's config holds.
 * **Checks:** `npm run build` in `frontend/` catches syntax and import errors.
   There is no frontend test suite, so check behavior on the demo page.
 

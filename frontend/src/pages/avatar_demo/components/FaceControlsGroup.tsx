@@ -14,10 +14,10 @@ conversation state).
 import type { ChangeEvent, ReactElement } from "react";
 
 // From this project
-import      { btnClass, buttonSectionHeader, groupDivStyle          } from "@/hooks/chat-listener/chat-controls/styles";
-import type { AvatarFeature, ConversationState, SpeechPhase         } from "@/pages/common/avatar/avatarRegistry";
-import type { GazePoint                                             } from "./GazePad";
-import        GazePad                                                 from "./GazePad";
+import      { btnClass, groupDivStyle                       } from "@/hooks/chat-listener/chat-controls/styles";
+import type { AvatarFeature, ConversationState, SpeechPhase } from "@/pages/common/avatar/avatarRegistry";
+import type { GazePoint                                     } from "./GazePad";
+import        GazePad                                         from "./GazePad";
 
 // Conversation states in button order
 const DEMO_CONVERSATION_STATES: ConversationState[] = ["idle", "listening", "thinking", "speaking"];
@@ -66,9 +66,7 @@ export default function FaceControlsGroup({features, conversationState, onConver
 }): ReactElement {
     return (
         <div className={groupDivStyle}>
-            <div className={buttonSectionHeader}>Face Controls</div>
-
-            <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-[minmax(11rem,1fr)_auto_minmax(0,1.3fr)]">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-[minmax(11rem,1fr)_auto_minmax(0,1.3fr)]">
                 {/* Conversation state with sleep under it */}
                 <div className="flex flex-col gap-4">
                     {/* -------------------------------------------------------------------------------- */}
