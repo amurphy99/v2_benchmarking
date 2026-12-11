@@ -64,16 +64,17 @@ export default function ControlPad({title, tag, cells, command, status}: {
     status  : PadStatus;             // The line under the pad
 }): ReactElement {
     // The line: a lock note, or a dot, the press in bold, and what came of it
+    // (inline, so a long answer wraps like a sentence instead of beside the press)
     let line: ReactElement;
     if (status.tone === "locked") {
-        line = <span className="inline-flex items-center gap-1.5 font-medium text-status-paused"><LuLock className="shrink-0" />{status.text}</span>;
+        line = <span className="font-medium text-status-paused"><LuLock className="mr-1.5 inline align-middle" />{status.text}</span>;
     }
     else {
         line = (
             <>
-                {(status.tone !== "idle") ? <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TONE_DOT[status.tone]}`} /> : null}
-                {(status.what !== null)   ? <span className="font-semibold capitalize text-admin-text">{status.what}</span>   : null}
-                <span>{(status.what !== null) ? `· ${status.text}` : status.text}</span>
+                {(status.tone !== "idle") ? <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle ${TONE_DOT[status.tone]}`} /> : null}
+                {(status.what !== null)   ? <span className="font-semibold capitalize text-admin-text">{status.what}</span>                           : null}
+                {(status.what !== null)   ? ` · ${status.text}` : status.text}
             </>
         );
     }
@@ -113,7 +114,7 @@ export default function ControlPad({title, tag, cells, command, status}: {
             </div>
 
             {/* The last press and what came of it */}
-            <div className="flex min-h-[18px] max-w-full items-center justify-center gap-1.5 text-center text-xs text-admin-subtext">{line}</div>
+            <div className="min-h-[18px] max-w-full text-center text-xs text-admin-subtext">{line}</div>
         </div>
     );
 }
