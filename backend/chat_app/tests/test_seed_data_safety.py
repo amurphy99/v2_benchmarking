@@ -107,7 +107,7 @@ class StudyAccountSeedTests(TestCase):
             self.assertFalse(profile.save_audio_by_default)
             self.assertFalse(profile.study_account)
             self.assertEqual(profile.language, "en-US")
-            self.assertEqual(UserSettings.objects.get(profile=profile).modelChoice, "smiley")
+            self.assertEqual(UserSettings.objects.get(profile=profile).modelChoice, "robot")
 
     # Keep a setting and a password changed on the admin pages when startup seeding runs again
     def test_study_seeding_keeps_later_setting_changes(self) -> None:

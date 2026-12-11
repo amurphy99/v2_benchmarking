@@ -66,7 +66,7 @@ class AdminProfileSettingsTests(TestCase):
 
         self.assertEqual(self.api.patch(self.detail_url,   {"modelChoice": "qt"}, format="json").status_code, 200)
         self.assertEqual(self.api.patch(self.other_detail, {"modelChoice": "qt"}, format="json").status_code, 404)
-        self.assertEqual(UserSettings.objects.get(profile=self.other_profile).modelChoice, "smiley")
+        self.assertEqual(UserSettings.objects.get(profile=self.other_profile).modelChoice, "robot")
 
     # A patient monitors nobody, including themselves
     def test_patient_reaches_no_participants(self) -> None:
@@ -119,7 +119,7 @@ class AdminProfileSettingsTests(TestCase):
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.save_audio_by_default)
         self.assertEqual(self.profile.language, "en-US")
-        self.assertEqual(UserSettings.objects.get(profile=self.profile).modelChoice, "smiley")
+        self.assertEqual(UserSettings.objects.get(profile=self.profile).modelChoice, "robot")
 
     # A password staff set is the one the participant logs in with
     def test_staff_set_password_works_at_login(self) -> None:

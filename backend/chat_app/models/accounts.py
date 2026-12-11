@@ -171,7 +171,7 @@ class UserSettings(models.Model):
     patientCanSchedule = models.BooleanField(default=True)
     taskType           = models.CharField(max_length=32, choices=TASK_CHOICES, default="chat")
     taskSubtype        = models.CharField(max_length=32, default="N/A")
-    modelChoice        = models.CharField(max_length=32, choices=MODEL_CHOICES, default="smiley")
+    modelChoice        = models.CharField(max_length=32, choices=MODEL_CHOICES, default="robot")  # The avatar a new account's chat page shows
 
     def __str__(self): return f"{self.profile.account.user.username}'s settings"
 

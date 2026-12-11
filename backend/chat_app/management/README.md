@@ -264,7 +264,7 @@ The study usernames are fixed in [`seed_demo.py`](commands/seed_demo.py) (`STUDY
 
 The study's researcher login keeps the username it was first created with (`study_caregiver_1`, from when it was a caregiver) and has the `researcher` role, which is set on every startup, so a database where it is still a caregiver changes it on its next start. It is not staff, so the Monitor pages show it only its six linked participant logins. They come in two groups:
 
-* **Free testing** (`STUDY_PARTICIPANTS`: `p1_english`, `p2_german`, `p3_greek`): regular accounts on the model defaults (the Smiley avatar, recording off, and English, `en-US`), for trying single chats and speech tasks.
+* **Free testing** (`STUDY_PARTICIPANTS`: `p1_english`, `p2_german`, `p3_greek`): regular accounts on the model defaults (the Robot avatar, recording off, and English, `en-US`), for trying single chats and speech tasks.
 * **Full study sessions** (`STUDY_PROTOCOL_ACCOUNTS`: `us-study-001`, `de-study-001`, `gr-study-001`): study accounts (`Profile.study_account`) that start in their own language (`en-US`, `de-DE`, `el-GR`), with post-chat analysis and recording off. The number leaves room for a second login per language, since an account runs one session at a time.
 
 These settings are only applied when a row is first created, so changes made later on the admin pages survive restarts. Seeding never switches a study account on or off after that.
