@@ -92,10 +92,10 @@ export function featuresOff(timing: ReplyTiming): string[] {
     return Object.entries(timing.features).filter(([, on]: [string, boolean]) => !on).map(([name]: [string, boolean]) => featureLabel(name));
 }
 
-// A time in words: whole milliseconds under a second, else seconds to one decimal ("—" when there is none)
+// A time in words: whole milliseconds under a second either way, else seconds to one decimal ("—" when there is none)
 export function formatMs(ms: number | null): string {
     if (ms === null) return "—";
-    return (ms < 1_000) ? `${Math.round(ms)} ms` : `${(ms / 1_000).toFixed(1)} s`;
+    return (Math.abs(ms) < 1_000) ? `${Math.round(ms)} ms` : `${(ms / 1_000).toFixed(1)} s`;
 }
 
 // The latest value, and the average of the values present (both null when there are none)

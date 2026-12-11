@@ -5,11 +5,14 @@
 One row per assistant reply that was timed. The stages come from the timing
 saved with each reply (`ChatMessage.timing`): Google finishing the transcript,
 the reply being worked out (its model calls, the reply check beside them, and
-any hold), and the first sentence's speech. The delay comes from the saved
-timestamps instead: from the participant's last word (their message's word
-times) to their page reporting that the reply's audio started. So chats from
-before timing was saved still show their delays. Each column's average sits at
-the top. The card shows only for a chat with something timed.
+any hold), and the first sentence's speech. Two numbers come from the saved
+timestamps instead. The delay runs from the participant's last word (their
+message's word times) to their page reporting that the reply's audio started.
+The gap after runs the other way round the turn: from the end of the reply's
+audio to the participant's first word after it, and is negative when they
+started before it ended. So chats from before timing was saved still show both.
+Each column's average sits at the top. The card shows only for a chat with
+something timed.
 
 */
 import type { ReactElement } from "react";
@@ -34,11 +37,12 @@ type TimingRow = {
     check    : number | null;   // The reply check's call
     hold     : number | null;   // The reply gate's hold
     tts      : number | null;   // The first sentence's speech
+    gapAfter : number | null;   // Its audio ended -> the participant's first word after it (negative: before it ended)
     off      : string[];        // Shared features switched off for it
 };
 
 // One timed column: the row field it shows, its heading, and what it measures
-type TimingColumn = {key: "delay" | "stt" | "generate" | "llm" | "check" | "hold" | "tts"; label: string; help: string};
+type TimingColumn = {key: "delay" | "stt" | "generate" | "llm" | "check" | "hold" | "tts" | "gapAfter"; label: string; help: string};
 
 // The table's timed columns, in order
 const TIMING_COLUMNS: TimingColumn[] = [
@@ -49,13 +53,14 @@ const TIMING_COLUMNS: TimingColumn[] = [
     {key: "check",    label: "Check",      help: TIMING_LABELS.check.help},
     {key: "hold",     label: "Hold",       help: "How long the reply gate held the reply while the participant seemed mid-thought."},
     {key: "tts",      label: "TTS",        help: TIMING_LABELS.tts.help},
+    {key: "gapAfter", label: "Gap after",  help: "From the end of this reply's audio to the participant's first word after it. Negative when they started before it ended."},
 ];
 
 
 // --------------------------------------------------------------------------------
 // Rows
 // --------------------------------------------------------------------------------
-// The chat's timed replies in order (a reply with neither saved timing nor the timestamps for a delay is left out)
+// The chat's timed replies in order (a reply with no saved timing, and no timestamps for a delay or a gap after, is left out)
 function timingRows(messages: ChatMessage[]): TimingRow[] {
     const rows : TimingRow[] = [];
     let number = 0;
@@ -70,9 +75,15 @@ function timingRows(messages: ChatMessage[]): TimingRow[] {
         const lastWord = ((before !== null) && (before.role === "user")) ? before.end_ts : null;
         const delay    = ((typeof lastWord === "string") && (typeof message.start_ts === "string")) ? (Date.parse(message.start_ts) - Date.parse(lastWord)) : null;
 
+        // The gap after it needs the participant's own turn right after it (a sign of listening over it isn't one)
+        const next     = messages.slice(index + 1).find((later: ChatMessage) => later.source !== MESSAGE_SOURCE_BACKCHANNEL);
+        const ended    = message.end_ts;
+        const started  = ((next !== undefined) && (next.role === "user")) ? next.start_ts : null;
+        const gapAfter = ((typeof started === "string") && (typeof ended === "string")) ? (Date.parse(started) - Date.parse(ended)) : null;
+
         // The stages, from the timing saved with it (older replies have none)
         const timing = message.timing ?? null;
-        if ((timing === null) && (delay === null)) return;
+        if ((timing === null) && (delay === null) && (gapAfter === null)) return;
         const stage = (pick: (saved: ReplyTiming) => number | null): number | null => (timing === null) ? null : pick(timing);
         rows.push({
             id       : message.id,
@@ -85,6 +96,7 @@ function timingRows(messages: ChatMessage[]): TimingRow[] {
             check    : stage(replyCheckMs),
             hold     : stage((saved: ReplyTiming) => saved.hold_ms),
             tts      : stage((saved: ReplyTiming) => saved.tts_ms),
+            gapAfter,
             off      : (timing === null) ? [] : featuresOff(timing),
         });
     });
