@@ -1,7 +1,7 @@
 {
     "description"    : "A role-play scenario for college students: two club members planning an event with no money, a short room booking, and few helpers.",
     "title"          : "Plan a campus club event",
-    "event"          : "an event for a campus club",
+    "event"          : "an event for club on campus",
     "opening_line"   : "Hi! I'm so glad we're planning the club event together. We need to pick a theme, who does which job, and a way to invite people. Do you have any ideas?",
     "intro"          : "Today we're going to plan an event for our campus club together.",
     "start_line"     : "We need to pick a theme, who does which job, and a way to invite people. Do you have any ideas?",
