@@ -69,7 +69,7 @@ Content written in English in the codebase, and whether it has a German or Greek
 
 
 <!-- German Cooperative Planning card figure -->
-<dl><dd><details open><summary><em>Sample German Cooperative Planning task card.</em></summary>
+<dl><dd><details closed><summary><em>Sample German Cooperative Planning task card.</em></summary>
 
 <img src="../images/materials/planning-german.webp" width="700" alt="Study Materials showing the Day trip planning scenario in German: the participant's card and the avatar's side">
 <br>
@@ -105,7 +105,7 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Questionnaire form words | "optional", "Please answer this question.", "Type your answer here" | [`formText.ts`](../../frontend/src/components/study/formText.ts) | ⚠️ | ⚠️ |
 | Chat stage words | Controls, captions, and reveals in a study session | [`chatText.ts`](../../frontend/src/pages/chat/chatText.ts) | ⚠️ | ⚠️ |
 | | | | | |
-| **Cooperative planning** | | | | |
+| **Cooperative planning** | | | German | Greek |
 | Scenario: `apartment_hunt` | | [`apartment_hunt.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/apartment_hunt.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/apartment_hunt.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/apartment_hunt.json) |
 | Scenario: `birthday_party` | Only the card's brief and constraints are done | [`birthday_party.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/birthday_party.json) | ⏳<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/birthday_party.json) | ⏳<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/birthday_party.json) |
 | Scenario: `camping_trip` | | [`camping_trip.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/camping_trip.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/camping_trip.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/camping_trip.json) |
@@ -122,7 +122,7 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Fallback line | Said when no reply could be made: "Sorry, could you say that again?" | [`harness.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/harness.py) | ⚠️ | ⚠️ |
 | Listening sound | "Mm-hm." | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/behaviors.py) | ⚠️ | ⚠️ |
 | | | | | |
-| **Map Task** | | | | |
+| **Map Task** | | | German | Greek |
 | Landmark names: `demo` | Made up for testing | [`maps/demo.json`](../../backend/chat_app/websocket/harnesses/map_task/maps/demo.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/de/demo.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/el/demo.json) |
 | Landmark names: `hcrc_1` | | [`maps/hcrc_1.json`](../../backend/chat_app/websocket/harnesses/map_task/maps/hcrc_1.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/de/hcrc_1.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/el/hcrc_1.json) |
 | Landmark names: `hcrc_2` | | [`maps/hcrc_2.json`](../../backend/chat_app/websocket/harnesses/map_task/maps/hcrc_2.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/de/hcrc_2.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/el/hcrc_2.json) |
@@ -136,12 +136,12 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Words the code listens for | Directions: up, down, left, right, and north, south, east, west | [`cues.py`](../../backend/chat_app/websocket/harnesses/map_task/cues.py) | ⚠️ | ⚠️ |
 | Words the code listens for | Questions about the map ("do you have", "is there"), and telling the avatar to move ("go", "turn") | [`understanding.py`](../../backend/chat_app/websocket/harnesses/map_task/understanding.py) | ⚠️ | ⚠️ |
 | | | | | |
-| **Speech elicitation** | | | | |
+| **Speech elicitation** | | | German | Greek |
 | Topic openings | All 3 ("Are you a cat person, a dog person, or a plant person?", …) | [`topics.py`](../../backend/chat_app/websocket/harnesses/speech_elicitation/topics.py) | ⚠️ | ⚠️ |
 | Fallback line | Said when no reply could be made: "Sorry, I lost my train of thought for a second…" | [`harness.py`](../../backend/chat_app/websocket/harnesses/speech_elicitation/harness.py) | ⚠️ | ⚠️ |
 | Listening sounds | "Mm-hm.", "Yeah.", "Right.", "Oh, wow.", "Oh no.", "Really?" | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/speech_elicitation/behaviors.py) | ⚠️ | ⚠️ |
 | | | | | |
-| **Shared by the speech tasks** | | | | |
+| **Shared by speech tasks** | | | German | Greek |
 | Intro's fixed lines | In planning and the Map Task: "Hi!", "Have you done one of these before?", "Ready to start?", … | [`intro/prompts.py`](../../backend/chat_app/websocket/harnesses/features/intro/prompts.py) | ⚠️ | ⚠️ |
 | Words the code listens for | In all three tasks: words that only show the user is listening, or fill a silence ("yeah", "mhm", "um") | [`overlap/config.py`](../../backend/chat_app/websocket/harnesses/features/overlap/config.py) | ⚠️ | ⚠️ |
 
