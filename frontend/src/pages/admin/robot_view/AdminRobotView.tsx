@@ -39,6 +39,8 @@ import      { SessionHeader      } from "@/pages/admin/components/admin_header/S
 import type { StreamStatus       } from "@/pages/admin/components/admin_header/StatusComponents";
 import      { BiomarkerPanel     } from "@/pages/admin/components/common/BiomarkerPanel";
 import        AvatarActionsGroup   from "@/pages/admin/components/controlGroups/AvatarActionsGroup";
+import type { SideTab            } from "@/pages/admin/components/ui/SideTabs";
+import        SideTabs             from "@/pages/admin/components/ui/SideTabs";
 
 // Robot view
 import        ChatControlsTab    from "./components/ChatControlsTab";
@@ -46,8 +48,6 @@ import        ChatHistoryPanel   from "./components/ChatHistoryPanel";
 import        RobotConsole       from "./components/RobotConsole";
 import        RobotHeaderPills   from "./components/RobotHeaderPills";
 import type { InputModeState   } from "./components/RobotStatePanel";
-import type { SideTab          } from "./components/SideTabs";
-import        SideTabs           from "./components/SideTabs";
 import        TelemetryPanel     from "./components/TelemetryPanel";
 import      { useWideLayout    } from "./useWideLayout";
 
@@ -172,7 +172,7 @@ export function AdminRobotView(): ReactElement {
                     {wide ? history : null}
 
                     {/* The tabs start over on their first one when the layout changes, since that tab is not the same */}
-                    <div className="flex-1 min-h-0"><SideTabs key={wide ? "wide" : "narrow"} tabs={tabs} /></div>
+                    <div className="flex-1 min-h-0"><SideTabs key={wide ? "wide" : "narrow"} label="Side panel" tabs={tabs} /></div>
                 </div>
             </RobotConsole>
         </div>
