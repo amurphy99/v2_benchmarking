@@ -4,7 +4,9 @@
 
 Draws one chat held by `useChatStage`, for the chat page and for a study
 session's chat step. The avatar is the center, with its latest reply in large
-type under it when subtitles are on. For the tasks, the panel beside it holds
+type under it when subtitles are on. The avatar's card is dark, so its lights
+stand out: a dark wall over a floor lit enough for its shadow to show, and the
+caption under it in light type on the floor's color. For the tasks, the panel beside it holds
 what the participant works from (`TaskPanel`). A planning chat's reveal, the
 avatar's own card, goes across the page under both, so the avatar's box keeps
 its size (`PlanningRevealPanel`). Under them are the chat's controls, until the
@@ -41,6 +43,16 @@ const CHAT_PANEL_LAYOUT: Record<ChatPanel, {page: string; columns: string}> = {
     card : {page: "max-w-6xl", columns: "lg:grid-cols-[minmax(0,1fr)_24rem]"          },
     map  : {page: "max-w-7xl", columns: "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]"},
 };
+
+// The avatar's card: the floor's color, with the chat's text, border, and accent colors swapped for ones that read
+// on it (the caption inside uses those colors by name)
+const CHAT_STAGE_CARD = "bg-[#2b3144] [--color-chat-text:#f3f1ec] [--color-chat-subtext:#aeb3c2] [--color-chat-border:#3a4157] [--color-chat-accent:#6cc5ba]";
+
+// Behind the avatar: a dark wall, and a pool of light on the floor under it for its shadow to show on
+const CHAT_STAGE_BACKDROP_CSS = [
+    "radial-gradient(ellipse 34% 9% at 50% 93%, rgb(255 255 255 / 0.3), transparent 72%)",
+    "linear-gradient(#11141c 0%, #171b26 66%, #2b3144 100%)",
+].join(", ");
 
 
 // ================================================================================
@@ -80,8 +92,8 @@ export default function ChatStage({stage, model, mode, subtitles, header, endBar
                 {/* Avatar and Task */}
                 {/* -------------------------------------------------------------------------------- */}
                 <main className={`grid gap-6 ${layout.columns}`}>
-                    <section className="flex flex-col overflow-hidden rounded-3xl border border-chat-border! bg-chat-stage shadow-sm">
-                        <div className="h-[46vh] md:h-[56vh]">
+                    <section className={`flex flex-col overflow-hidden rounded-3xl border border-chat-border! shadow-sm ${CHAT_STAGE_CARD}`}>
+                        <div className="h-[46vh] md:h-[56vh]" style={{background: CHAT_STAGE_BACKDROP_CSS}}>
                             <Avatar model={model} zoom={zoom} ref={stage.avatarRef} />
                         </div>
                         {subtitles ? <ReplyCaption heard={stage.heard} reply={stage.reply} awaitingReply={awaitingReply && !systemSpeaking} idleText={text.idle} /> : null}
