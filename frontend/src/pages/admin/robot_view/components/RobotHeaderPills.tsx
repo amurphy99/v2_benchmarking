@@ -1,4 +1,4 @@
-/* The robot page's status pills: the user's stream, the last event, the socket.
+/* The robot page's status pills: the socket, the user's stream, the last event.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/RobotHeaderPills`
 
@@ -24,7 +24,7 @@ const LAST_EVENT_TICK_MS = 1_000;
 // ================================================================================
 // Robot Header Pills
 // ================================================================================
-// The user's stream status, the time since the chat's last event, and the listener socket's state
+// The listener socket's state, the user's stream status, and the time since the chat's last event
 export default function RobotHeaderPills({streamStatus, lastEventAt, connected}: {
     streamStatus : StreamStatus;   // The user's chat: active, paused, or ended
     lastEventAt  : Date | null;    // When the listener socket last heard from the chat (null before the first event)
@@ -35,9 +35,9 @@ export default function RobotHeaderPills({streamStatus, lastEventAt, connected}:
 
     return (
         <div className="flex items-center gap-2 flex-wrap justify-end">
+            <ConnectionPill wsState={connected ? "connected" : "disconnected"} label="Monitor" />
             <StreamStatusPill status={streamStatus} label="User" />
             <Pill label={(streamStatus === "ended") ? "Chat ended" : "Last event"} value={formatAgo(lastEventAt)} />
-            <ConnectionPill wsState={connected ? "connected" : "disconnected"} label="Monitor" />
         </div>
     );
 }
