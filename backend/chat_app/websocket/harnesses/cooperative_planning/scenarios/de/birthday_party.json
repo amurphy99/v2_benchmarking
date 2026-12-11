@@ -20,7 +20,7 @@
         ]
     },
     "avatar": {
-        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber eine Überraschungsfeier zum Geburtstag von Anna. Sie sind mit Ihrem Gegenüber befreundet, und Sie beide sind mit Anna befreundet.",
+        "brief": "Du planst gemeinsam mit deinem Gegenüber eine Überraschungsfeier zum Geburtstag von Anna. Du bist mit deinem Gegenüber befreundet, und ihr seid beide mit Anna befreundet.",
         "constraints": [
             {"id": "home_painted", "text": "Ihre Wohnung wird diese Woche gestrichen."},
             {"id": "sore_knee",    "text": "Anna hat ein schmerzendes Knie, also nichts allzu Anstrengendes."},
