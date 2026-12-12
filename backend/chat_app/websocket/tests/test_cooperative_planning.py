@@ -10,7 +10,9 @@ prompts show the model, which frames go to the client, and when the chat ends.
 
 The plan rules, pipelines, and harness tested here are the ones every planning
 chat type shares (`harnesses/planning/`), run with this chat type's scenarios
-and its own words (`cooperative_planning/prompts.py`).
+and its own words (`cooperative_planning/prompts.py`). The checks every planning
+chat type's scenario files must pass are in `PlanningScenarioChecks`, which
+`test_negotiation.py` runs on its own files.
 
 """
 from dataclasses   import replace
@@ -42,10 +44,10 @@ from chat_app.websocket.harnesses.planning.pipelines                  import Pla
 from chat_app.websocket.harnesses.planning.plan_state                 import PlanningState, Suggestion, apply_changes, card_frame, initial_state, planning_history, planning_reveal
 from chat_app.websocket.harnesses.planning.planning_api               import PlanningAPI, PlanningAPIError
 from chat_app.websocket.harnesses.planning.response_models            import CardBehavior, ClarifyingQuestion, HeardChanges, heard_model, models_for_scenario
-from chat_app.websocket.harnesses.planning.scenarios                  import load_scenario
+from chat_app.websocket.harnesses.planning.scenarios                  import Scenario, load_scenario
 from chat_app.websocket.harnesses.reactions                           import REACTIONS
 from chat_app.websocket.harnesses.registry                            import build_harness
-from chat_app.websocket.harnesses.planning.prompts                    import TRACK_EXCHANGE_TASK, TRACK_TASK, behavior_field, behavior_names, build_messages, clarify_task, combined_task, directive_for, misheard_notes, plan_block, quick_reply_task, recap_line, reply_task
+from chat_app.websocket.harnesses.planning.prompts                    import TRACK_EXCHANGE_TASK, TRACK_TASK, PlanningStyle, behavior_field, behavior_names, build_messages, clarify_task, combined_task, directive_for, misheard_notes, plan_block, quick_reply_task, recap_line, reply_task
 
 # The language every test's chat runs in, this chat type's own words, the scenario it plans, and its responses
 ENGLISH  = CHAT_LANGUAGES["en-US"]
@@ -165,29 +167,27 @@ class StubPlanningAPI:
 
 
 # ================================================================================
-# Scenario Files
+# Checks for Every Planning Chat Type
 # ================================================================================
-class ScenarioFileTests(unittest.TestCase):
+# What each planning chat type's scenario files must pass, with its own words
+class PlanningScenarioChecks:
     """
-    Scenario files are written by hand, so each one is checked when the backend starts.
+    A planning chat type's test case names its scenarios and its words, and inherits
+    these tests (`ScenarioFileTests` below, and `test_negotiation.py`'s).
     """
-    # The dinner party has three items in order, and three private constraints on each side
-    def test_dinner_party_loads_with_items_and_both_sides_constraints(self) -> None:
-        self.assertEqual(SCENARIO.item_ids, ("starter", "main", "dessert"))
-        self.assertEqual(SCENARIO.items[1].names, ("main course", "main", "entree", "main dish"))
-        self.assertEqual(len(SCENARIO.participant.constraints), 3)
-        self.assertEqual(SCENARIO.avatar_constraint_ids, ("broken_oven", "no_spicy", "make_ahead"))
+    SCENARIOS : dict[str, dict[str, Scenario]]  # Every one of its scenarios, by content language and then by variant
+    STYLE     : PlanningStyle                   # Its own words
 
     # The task's first line, said after the intro's "Hi!", never says hi again, in any language
     def test_no_scenario_starts_its_task_with_a_second_hello(self) -> None:
-        for content, scenarios in COOPERATIVE_SCENARIOS.items():
+        for content, scenarios in self.SCENARIOS.items():
             hello = INTRO_HELLO[content].rstrip("!")
             for variant, scenario in scenarios.items():
                 with self.subTest(content=content, variant=variant): self.assertFalse(scenario.start_line.startswith(hello), scenario.start_line)
 
     # Every scenario has the same shape, so no variant or language changes how much there is to plan
     def test_every_scenario_has_three_items_and_three_constraints_a_side(self) -> None:
-        for content, scenarios in COOPERATIVE_SCENARIOS.items():
+        for content, scenarios in self.SCENARIOS.items():
             for variant, scenario in scenarios.items():
                 with self.subTest(content=content, variant=variant):
                     self.assertEqual(len(scenario.items), 3)
@@ -196,9 +196,9 @@ class ScenarioFileTests(unittest.TestCase):
     # A translation keeps its English scenario's items and constraints, with every text its own
     def test_every_translation_keeps_its_scenarios_ids_and_translates_every_text(self) -> None:
         for content in ("de", "el"):
-            for variant, english in COOPERATIVE_SCENARIOS["en"].items():
+            for variant, english in self.SCENARIOS["en"].items():
                 with self.subTest(content=content, variant=variant):
-                    translated = COOPERATIVE_SCENARIOS[content][variant]
+                    translated = self.SCENARIOS[content][variant]
                     self.assertEqual(translated.ids, english.ids)
                     for field in ("title", "event", "opening_line", "intro", "start_line", "closing_line"):
                         self.assertNotEqual(getattr(translated, field), getattr(english, field), field)
@@ -206,6 +206,45 @@ class ScenarioFileTests(unittest.TestCase):
                         theirs, ours = getattr(translated, side), getattr(english, side)
                         self.assertNotEqual(theirs.brief, ours.brief)
                         for constraint, original in zip(theirs.constraints, ours.constraints): self.assertNotEqual(constraint.text, original.text, constraint.id)
+
+    # Every scenario's prompt opens with the avatar's brief and never carries the participant's
+    def test_each_prompt_opens_with_the_avatars_brief_and_never_shows_the_participants(self) -> None:
+        for content, scenarios in self.SCENARIOS.items():
+            for variant, scenario in scenarios.items():
+                with self.subTest(content=content, variant=variant):
+                    system = build_messages(reply_task(self.STYLE), self.STYLE, scenario, initial_state(scenario), [], None)[0]["content"]
+                    self.assertTrue(system.startswith(scenario.avatar.brief))
+                    self.assertNotIn(scenario.participant.brief, system)
+
+    # The participant's card carries their own brief and constraints, and nothing of the avatar's
+    # (each line holds just the item, its label, and the agreed choice)
+    def test_the_card_carries_the_participants_brief_and_none_of_the_avatars_materials(self) -> None:
+        for content, scenarios in self.SCENARIOS.items():
+            for variant, scenario in scenarios.items():
+                with self.subTest(content=content, variant=variant):
+                    card = card_frame(self.STYLE, scenario, initial_state(scenario), LANGUAGE_FOR[content])["data"]
+                    self.assertEqual(card["brief"], scenario.participant.brief)
+                    self.assertNotIn(scenario.avatar.brief, json.dumps(card, ensure_ascii=False))
+                for constraint in scenario.avatar.constraints: self.assertNotIn(constraint.text, json.dumps(card))
+                for line in card["items"]: self.assertEqual(set(line), {"id", "label", "value"})
+
+
+# ================================================================================
+# Scenario Files
+# ================================================================================
+class ScenarioFileTests(PlanningScenarioChecks, unittest.TestCase):
+    """
+    Scenario files are written by hand, so each one is checked when the backend starts.
+    """
+    SCENARIOS = COOPERATIVE_SCENARIOS
+    STYLE     = COOPERATIVE_STYLE
+
+    # The dinner party has three items in order, and three private constraints on each side
+    def test_dinner_party_loads_with_items_and_both_sides_constraints(self) -> None:
+        self.assertEqual(SCENARIO.item_ids, ("starter", "main", "dessert"))
+        self.assertEqual(SCENARIO.items[1].names, ("main course", "main", "entree", "main dish"))
+        self.assertEqual(len(SCENARIO.participant.constraints), 3)
+        self.assertEqual(SCENARIO.avatar_constraint_ids, ("broken_oven", "no_spicy", "make_ahead"))
 
     # A translation that plans other items than its English scenario is refused, naming its file
     def test_a_translation_with_other_ids_is_refused(self) -> None:
@@ -376,27 +415,6 @@ class PromptTests(unittest.TestCase):
                 system = build_messages(task, STYLE, SCENARIO, starter_settled(), [], directive)[0]["content"]
                 for constraint in SCENARIO.participant.constraints:
                     with self.subTest(task=task[:20], directive=directive, constraint=constraint.id): self.assertNotIn(constraint.text, system)
-
-    # Every scenario's prompt opens with the avatar's brief and never carries the participant's
-    def test_each_prompt_opens_with_the_avatars_brief_and_never_shows_the_participants(self) -> None:
-        for content, scenarios in COOPERATIVE_SCENARIOS.items():
-            for variant, scenario in scenarios.items():
-                with self.subTest(content=content, variant=variant):
-                    system = build_messages(reply_task(STYLE), STYLE, scenario, initial_state(scenario), [], None)[0]["content"]
-                    self.assertTrue(system.startswith(scenario.avatar.brief))
-                    self.assertNotIn(scenario.participant.brief, system)
-
-    # The participant's card carries their own brief and constraints, and nothing of the avatar's
-    # (each line holds just the item, its label, and the agreed choice)
-    def test_the_card_carries_the_participants_brief_and_none_of_the_avatars_materials(self) -> None:
-        for content, scenarios in COOPERATIVE_SCENARIOS.items():
-            for variant, scenario in scenarios.items():
-                with self.subTest(content=content, variant=variant):
-                    card = card_frame(STYLE, scenario, initial_state(scenario), LANGUAGE_FOR[content])["data"]
-                    self.assertEqual(card["brief"], scenario.participant.brief)
-                    self.assertNotIn(scenario.avatar.brief, json.dumps(card, ensure_ascii=False))
-                for constraint in scenario.avatar.constraints: self.assertNotIn(constraint.text, json.dumps(card))
-                for line in card["items"]: self.assertEqual(set(line), {"id", "label", "value"})
 
     # The card's own words come in the chat's language, with its tag for the client to mark the card
     def test_the_cards_own_words_come_in_the_chats_language(self) -> None:

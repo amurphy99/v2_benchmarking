@@ -48,7 +48,7 @@ its lists by them.
 The participant chat page picks the chat type, the variant, and cues on or off
 (`cues` / `no_cues`) in its configure-chat modal (`frontend/src/pages/chat/chatModes.ts`,
 which copies each chat type's `VARIANTS`). It offers `unguided`, `cooperative_planning`,
-`map_task`, and `speech_elicitation`.
+`negotiation`, `map_task`, and `speech_elicitation`.
 
 `ws/chat/activity/` is an older route that always runs the `activity` chat type
 (the chat page still uses it).
@@ -66,22 +66,23 @@ which copies each chat type's `VARIANTS`). It offers `unguided`, `cooperative_pl
 | `active_listening` | An LLM assessment of each turn shapes the reply (experimental; see its README) | none | none |
 | `activity` | The memory activity: its RAG pipeline and closing flow | none | none |
 | `map_task` | The Map Task: the user gives directions from their map, and the avatar follows them on its own. The chat ends itself at the finish, or on the user's word once the avatar has said where it is (see its README) | `cues`, `no_cues` | `demo`, `hcrc_1` to `hcrc_4` |
-| `cooperative_planning` | The user and the avatar work out a plan together, each with a brief (who they are) and private constraints; the participant's card fills in as items are agreed | `cues`, `no_cues` | `dinner_party`, `day_trip`, `birthday_party`, `movie_night`, `hotel_room`, `weekend_activity`, `club_event`, `house_party`, `apartment_hunt`, `camping_trip`, `flight_rebooking` |
+| `cooperative_planning` | The user and the avatar, two friends, work out a plan together, each with a brief (who they are) and private constraints; the participant's card fills in as items are agreed | `cues`, `no_cues` | `dinner_party`, `day_trip`, `birthday_party`, `movie_night`, `weekend_activity`, `club_event`, `house_party`, `apartment_hunt`, `camping_trip` |
+| `negotiation` | The same task between a customer and staff: the user has a problem to sort out, and the avatar plays the receptionist or the agent who holds the options and the limits. It runs the code `cooperative_planning` runs, with its own scenarios and a professional's words (Planning chat types, below) | `cues`, `no_cues` | `hotel_room`, `flight_rebooking` |
 | `speech_elicitation` | The avatar opens with one light question and keeps the user talking: every reply reacts to what they said, digs into their answer before moving on, and ends with another question. With cues it gives audible signs of listening ("mm-hm") when the user pauses, holds a reply while they seem mid-thought, and asks about a likely misheard word. Nothing to finish; the participant ends the chat | `cues`, `no_cues` | `pet_person`, `mountains_or_beaches`, `retirement_spot` |
 
-`map_task`, `cooperative_planning`, and `speech_elicitation` use cues and drive the
-avatar with plans (`consumers/HARNESS_PROTOCOL.md`); the first two also show the
+`map_task`, `cooperative_planning`, `negotiation`, and `speech_elicitation` use cues and drive the
+avatar with plans (`consumers/HARNESS_PROTOCOL.md`); the first three also show the
 participant their task materials (`task_card`), and open with the shared intro: what the
-task is, and how it works for anyone new to it (Shared features, below). With cues, all three give signs of
+task is, and how it works for anyone new to it (Shared features, below). With cues, all four give signs of
 listening at the user's pauses, check each reply before it goes out, weigh what the
 user says over a reply, and show the conversation state on the avatar's lights (Shared
 features, below). In either condition they tell the avatar which conversation state the turn
 is in (Conversation states, below). The others send `robot_action` moods. `map_task` also gives the admin
-live chat page a view of its state (Monitoring, below), and all three show the participant
+live chat page a view of its state (Monitoring, below), and all four show the participant
 something once the chat ends: the avatar's side of the task, or the threads it followed
 (The end of a chat, below).
 
-**Reactions.** The reply call of each of those three picks how the avatar reacts as the
+**Reactions.** The reply call of each of those four picks how the avatar reacts as the
 reply's audio starts, from a menu of the shared reactions in `reactions.py`: named faces,
 movements, and animations from the Smiley's catalog (`HARNESS_PROTOCOL.md` §9), each with
 prompt words for what it looks like and when it fits. Every menu starts with `none`, and
@@ -97,6 +98,7 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
 |---|---|---|
 | `speech_elicitation` | `behavior` | none, nod, smile, laugh, giggle, love_it, touched, dreamy, surprised, amazed, gasp, curious, thoughtful, ponder, recall, sympathetic, grimace, disagree |
 | `cooperative_planning` | `behavior` | none, nod, smile, delighted (an item gets agreed), love_it, laugh, dreamy, surprised, curious, ponder, sorry (turning an idea down), and its two looks at its card (`glance_at_card`, `check_card`) |
+| `negotiation` | `behavior` | none, nod, smile, thoughtful, curious, ponder, surprised, sympathetic (the user describes a problem), sorry (turning an idea down), and the same two looks at its card: nothing only a friend would show |
 | `map_task` | `reaction` | none, smile (the user says it's doing well), laugh, surprised, grimace (it went the wrong way). Code picks its own as the task ends (delighted), as the avatar asks whether it's at the finish (curious), and for each intro line |
 
 ```diff
@@ -162,7 +164,7 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
  │   ├── cues.py                  # ItemGlance, QuietNudge, PlanningBackchannels (with the shared BackToListening)
  │   └── config.py                # Request limits, each call's settings and the reply check's hold, the pipeline, and the cue timings
  │
-+├── cooperative_planning/        # Working out a plan together, each side with a brief and private constraints
++├── cooperative_planning/        # Two friends working out a plan together, each side with a brief and private constraints
  │   ├── harness.py               # CooperativePlanningHarness: its name, its variants, and its scenarios, on PlanningHarness
  │   ├── prompts.py               # Its own words: how to plan together, its reactions, the read-back, the fallback line, the card's labels, and its notes for the reply check
 +│   └── scenarios/                # The English files; `de/` and `el/` hold a translation of each, under the same name
@@ -170,12 +172,17 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
  │       ├── day_trip.json        # A destination, transportation, and lunch, when neither side can drive
  │       ├── birthday_party.json  # A place, an activity, and a gift for a friend both sides know
  │       ├── movie_night.json     # A movie, a snack, and a day that fits both sides' week
- │       ├── hotel_room.json      # A guest and the receptionist: a new room, when to move, and compensation
  │       ├── weekend_activity.json # An activity, and when and where to meet
  │       ├── club_event.json      # Two college students: a theme, volunteer roles, and an invitation
  │       ├── house_party.json     # Snacks and drinks, music, and an activity
  │       ├── apartment_hunt.json  # Three apartments: each side's favorite is ruled out by what the other knows
- │       ├── camping_trip.json    # Three campsites, and the one left changes what dinner can be
+ │       └── camping_trip.json    # Three campsites, and the one left changes what dinner can be
+ │
++├── negotiation/                 # The same task between a customer and staff, in a professional's words
+ │   ├── harness.py               # NegotiationHarness: its name, its variants, and its scenarios, on PlanningHarness
+ │   ├── prompts.py               # Its own words: how staff settle a customer's problem, its reactions, the read-back, the fallback line, the card's labels, and its notes for the reply check
++│   └── scenarios/                # The English files; `de/` and `el/` hold a translation of each, under the same name
+ │       ├── hotel_room.json      # A guest and the receptionist: a new room, when to move, and compensation
  │       └── flight_rebooking.json # A traveler and an airline agent who holds the three flights
  │
 +└── speech_elicitation/          # One light question, then keep the user talking
@@ -206,8 +213,8 @@ profile set to a language its chat type lacks records `en-US`.
 | Language | Chat types that run in it | Speech recognition | Voice |
 |---|---|---|---|
 | `en-US`, `en-GB` | All of them | Speech-to-Text v1 `latest_long` or v2 `long`, picked by `STT_LONG_API` (v1 for now) | `en-US-Chirp3-HD-Achernar`, `en-GB-Chirp3-HD-Achernar` |
-| `de-DE` | `speech_elicitation`, `cooperative_planning`, `map_task` | The same as English | `de-DE-Chirp3-HD-Achernar` |
-| `el-GR` | The same three | Speech-to-Text v1, `default` (it writes no punctuation) | `el-GR-Chirp3-HD-Achernar` |
+| `de-DE` | `speech_elicitation`, `cooperative_planning`, `negotiation`, `map_task` | The same as English | `de-DE-Chirp3-HD-Achernar` |
+| `el-GR` | The same four | Speech-to-Text v1, `default` (it writes no punctuation) | `el-GR-Chirp3-HD-Achernar` |
 
 `languages.py` has one row per language (`CHAT_LANGUAGES`), and everything else follows from
 the row a chat is built with (`ChatHarness.language`, and `ChatConsumer.language`):
@@ -240,8 +247,8 @@ content is kept per *content language* (`ChatLanguage.content`: `en`, `de`, or `
 |---|---|
 | A line the avatar says from code (a fallback line, the intro's lines, the read-back, a listening sound) | A dict beside the code that says it, keyed by content language (`MSG_SAY_AGAIN["de"]`) |
 | A word list code reads the user's speech with (listening words, the Map Task's question, movement, and direction words) | The same, as patterns or phrases per content language |
-| The planning card's own words ("Your card") | `COOPERATIVE_CARD_LABELS` in `cooperative_planning/prompts.py`, sent with the card (`task_card`), so the whole card is in the chat's language on any page that shows it |
-| A planning scenario | A whole translated copy, `cooperative_planning/scenarios/<de\|el>/<variant>.json` |
+| A planning card's own words ("Your card") | Its chat type's card labels, in that chat type's `prompts.py` (`COOPERATIVE_CARD_LABELS`, `NEGOTIATION_CARD_LABELS`), sent with the card (`task_card`), so the whole card is in the chat's language on any page that shows it |
+| A planning scenario | A whole translated copy, `<chat type>/scenarios/<de\|el>/<variant>.json` (`cooperative_planning/`, `negotiation/`) |
 | A map | Its landmarks' names only, `map_task/maps/<de\|el>/<variant>.json` (the Map Task README has the format) |
 | A speech elicitation topic | Its opening per content language in `topics.py` (the angles stay English: only the prompt reads them) |
 
@@ -480,10 +487,10 @@ what the user heard:
 |---|---|
 | `speech_elicitation` | `threads` and `clarifications` go back to what they were: the reply's question comes last, so it was never asked |
 | `map_task` | `finish_asked` is off again. The avatar's move stays |
-| `cooperative_planning` | The avatar's ideas, turn-downs, and constraints the user never heard. Its yeses stay, since they are on the card already, and so do the user's own changes. A read-back that was cut off is said again |
-| The intro (`map_task`, `cooperative_planning`) | An opening the user heard none of is said again |
+| `cooperative_planning`, `negotiation` | The avatar's ideas, turn-downs, and constraints the user never heard. Its yeses stay, since they are on the card already, and so do the user's own changes. A read-back that was cut off is said again |
+| The intro (`map_task`, `cooperative_planning`, `negotiation`) | An opening the user heard none of is said again |
 
-`cooperative_planning` can't tell in code which of the avatar's changes the words
+The planning chat types can't tell in code which of the avatar's changes the words
 heard had already said, so one more planning call decides (`planning_api.heard`). It
 gets the words heard, the words never said, and the avatar's changes as a numbered
 list, and returns the numbers the user heard, so it can only keep or drop changes the
@@ -536,12 +543,12 @@ there they are also the switches it ended with.
 
 | Feature | Switch | Used by |
 |---|---|---|
-| Signs of listening at pauses (`backchannels/`) | `FEATURE_BACKCHANNELS_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
-| Holding a reply while the user seems mid-thought (`reply_gate/`, `TurnEndCheck`) | `FEATURE_TURN_END_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
-| Asking about a likely misheard word instead of replying (`reply_gate/`, `MisheardCheck`) | `FEATURE_MISHEARD_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
-| Pausing, going on, or giving up the turn when the user talks over a reply (`overlap/`) | `FEATURE_OVERLAP_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
-| A light for each conversation state, on an avatar drawn with lights (`state_lights/`) | `FEATURE_STATE_LIGHTS_CONDITIONS` | `map_task`, `cooperative_planning`, `speech_elicitation` |
-| Opening with what the task is, and how it works for anyone new to it (`intro/`) | `FEATURE_INTRO_CONDITIONS` (both conditions) | `map_task`, `cooperative_planning` |
+| Signs of listening at pauses (`backchannels/`) | `FEATURE_BACKCHANNELS_CONDITIONS` | `map_task`, `cooperative_planning`, `negotiation`, `speech_elicitation` |
+| Holding a reply while the user seems mid-thought (`reply_gate/`, `TurnEndCheck`) | `FEATURE_TURN_END_CONDITIONS` | `map_task`, `cooperative_planning`, `negotiation`, `speech_elicitation` |
+| Asking about a likely misheard word instead of replying (`reply_gate/`, `MisheardCheck`) | `FEATURE_MISHEARD_CONDITIONS` | `map_task`, `cooperative_planning`, `negotiation`, `speech_elicitation` |
+| Pausing, going on, or giving up the turn when the user talks over a reply (`overlap/`) | `FEATURE_OVERLAP_CONDITIONS` | `map_task`, `cooperative_planning`, `negotiation`, `speech_elicitation` |
+| A light for each conversation state, on an avatar drawn with lights (`state_lights/`) | `FEATURE_STATE_LIGHTS_CONDITIONS` | `map_task`, `cooperative_planning`, `negotiation`, `speech_elicitation` |
+| Opening with what the task is, and how it works for anyone new to it (`intro/`) | `FEATURE_INTRO_CONDITIONS` (both conditions) | `map_task`, `cooperative_planning`, `negotiation` |
 
 **Signs of listening.** `Backchannels` is a `SilenceWatcher` that gives a sign (a
 nod or a tilt of the head, often with a short sound in the avatar's own voice)
@@ -550,7 +557,7 @@ every few seconds. A chat type subclasses it with its `SOUNDS` (the same names i
 each language it runs in, with that language's words), which its setup carries in
 either condition (`sounds()`, so the signs can be switched on partway
 through), its `SIGNS`, which take turns, and the `GESTURES` the reply check may
-pair with a sound. `map_task` and `cooperative_planning` keep theirs
+pair with a sound. `map_task` and the planning chat types keep theirs
 neutral (nods, a tilt, and "mm-hm", with no smile), since "yeah", "right", or a
 smile there could sound like an answer.
 
@@ -563,7 +570,7 @@ happens:
 |---|---|
 | `reply` | The reply goes out as usual. When the check read through an obvious slip ("watching the dishes"), it logs the words the user most likely said (`likely_said`) |
 | `wait` | The user seems mid-thought. The avatar goes back to `listening` and gives the sign the check picked (one of the chat type's sounds, and a gesture), and the reply is held for the chat type's hold. Newer speech cancels the attempt, as it cancels any automatic reply, and the staged words are answered with the rest of the turn. If the user stays quiet, the reply (worked on meanwhile) goes out when the hold ends |
-| `clarify` | A likely misheard word hides what the user meant. The reply is dropped, and the avatar asks about it instead. The chat type gets the whole verdict (the words that seem wrong, and the check's own question) and asks the check's question ("Sorry, did you say 'tad person'?"), or one it writes itself: `cooperative_planning` does (below) |
+| `clarify` | A likely misheard word hides what the user meant. The reply is dropped, and the avatar asks about it instead. The chat type gets the whole verdict (the words that seem wrong, and the check's own question) and asks the check's question ("Sorry, did you say 'tad person'?"), or one it writes itself: the planning chat types do (below) |
 
 The reply's own plans (its thinking look) wait for the verdict, so the avatar's
 eyes stay on the user while the check runs. Its state is `thinking` from the start
@@ -585,9 +592,9 @@ chat's state can be a function instead, called each time the check runs
 |---|---|---|
 | `speech_elicitation` | 2.5 s | A pause partway through a story or an explanation is not its end |
 | `map_task` | 2.0 s | A direction that breaks off before where it stops isn't finished. The misheard check gets every landmark name on either map, asks about a near-miss name even when it is easy to guess (the turn is read in code, which only knows exact names), and never treats a name the avatar's map lacks as misheard |
-| `cooperative_planning` | 2.0 s | A list of options or a proposal that breaks off isn't finished. The misheard check gets what is being planned, its items, and the ideas on the table as each check runs, so a slip that sounds like one of them is read as that idea, and a question about a word names the idea it likely was |
+| `cooperative_planning`, `negotiation` | 2.0 s | A list of options or a proposal that breaks off isn't finished (in `negotiation`, a list of problems or a request). The misheard check gets what is being planned, its items, and the ideas on the table as each check runs, so a slip that sounds like one of them is read as that idea, and a question about a word names the idea it likely was |
 
-`cooperative_planning` writes its own question about misheard words, with one more
+The planning chat types write their own question about misheard words, with one more
 planning call (`planning_api.clarify`, about half a second). The question says back
 what the user seems to mean, with the flagged words read as the check guessed ("Sorry,
 did you say you'd rather not take the exit row?"), so their yes or no settles what
@@ -790,7 +797,7 @@ the chat ended (`ChatSession.end_reason`: `client`, `task`, or `listener`), send
 harness's `reveal_view()` (when it returns one) as a `task_reveal` frame, then `chat_ended`
 unless the client itself asked, then closes the socket with code `1000`; `disconnect` does
 the rest. A failure to save the reason, or to build or send those frames, is logged, and the
-socket still closes. A study step can keep the reveal from going out (`show_reveal`). `cooperative_planning` ends itself once the user approves
+socket still closes. A study step can keep the reveal from going out (`show_reveal`). A planning chat (`cooperative_planning`, `negotiation`) ends itself once the user approves
 the finished plan, and `map_task` once the avatar reaches the finish or the user confirms it's
 there (`map_task/finish.py`).
 
@@ -800,7 +807,7 @@ task on screen and fill in what they couldn't see (`consumers/HARNESS_PROTOCOL.m
 | Chat type | Its reveal |
 |---|---|
 | `map_task` | The avatar's map, and the path it took |
-| `cooperative_planning` | The avatar's brief and constraints, each marked if it mentioned it |
+| `cooperative_planning`, `negotiation` | The avatar's brief and constraints, each marked if it mentioned it |
 | `speech_elicitation` | Every thread: the question that opened it, and what each reply on it did |
 
 It goes only to the participant's own client, and only as the chat ends. The completed task
@@ -829,9 +836,15 @@ the LLM client, the avatar's card and cues, and the whole turn flow (the intro, 
 gate, the read-back, a reply that was cut off). The card, the reveal, and the task history
 each carry the chat type's own name as their `kind`.
 
-`cooperative_planning` is the only one so far. When a planning chat type needs a rule of
-its own, and not just its own words, it gets its own version of that one module, instead of
-a branch on the chat type inside `planning/`.
+There are two, and their rules are the same:
+
+| Chat type | Who the two sides are | What follows from it |
+|---|---|---|
+| `cooperative_planning` | Two friends planning something together | The avatar talks and reacts like a friend ("Awesome!", heart eyes, a bounce when an item is agreed) |
+| `negotiation` | A customer with a problem, and the member of staff who holds the options and the limits | The avatar talks like a polite, patient professional, its reactions leave out the playful ones, and its card and fixed lines address the user formally |
+
+When a planning chat type needs a rule of its own, and not just its own words, it gets its
+own version of that one module, instead of a branch on the chat type inside `planning/`.
 
 <br>
 
@@ -927,5 +940,5 @@ chat type has its own view (`frontend/src/pages/admin/components/task_details/`)
 | Chat type | What its task details show |
 |---|---|
 | `map_task` | How far from the finish the avatar stopped, its path's length against the route, how the task ended, the turns by kind and the replies by act, how the intro went, both maps as one, and each map with what differs |
-| `cooperative_planning` | The items agreed, each side's ideas and turned-down ones, the avatar's constraints it mentioned, how the intro went, both sides' materials, and each decision with who suggested what |
+| `cooperative_planning`, `negotiation` | The items agreed, each side's ideas and turned-down ones, the avatar's constraints it mentioned, how the intro went, both sides' materials, and each decision with who suggested what |
 | `speech_elicitation` | The threads and follow-ups, the participant's average answer, the held replies (from each reply's saved timing), the replies by kind, each thread, and the topic |

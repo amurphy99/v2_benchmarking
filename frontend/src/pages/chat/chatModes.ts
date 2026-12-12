@@ -20,8 +20,8 @@ participant's browser never learns the condition. The page still draws the
 chat by its chat type (`chatModeOf`), which the session tells it.
 
 */
-import type { IconType                                        } from "react-icons";
-import      { BsCardChecklist, BsChatHeart, BsChatQuote, BsMap } from "react-icons/bs";
+import type { IconType                                                       } from "react-icons";
+import      { BsCardChecklist, BsChatHeart, BsChatQuote, BsMap, BsPersonBadge } from "react-icons/bs";
 
 // What shows beside the avatar: nothing, the participant's task card, or the Map Task's map
 export type ChatPanel = "none" | "card" | "map";
@@ -45,8 +45,8 @@ export type ChatMode = {
 export const CHAT_PATH = "/ws/chat/";
 
 // Each task's variants, copied from its harness (`MAP_TASK_VARIANTS` in `harnesses/map_task/harness.py`,
-// `COOPERATIVE_VARIANTS` in `harnesses/cooperative_planning/harness.py`, `ELICITATION_TOPICS` in
-// `harnesses/speech_elicitation/topics.py`)
+// `COOPERATIVE_VARIANTS` in `harnesses/cooperative_planning/harness.py`, `NEGOTIATION_VARIANTS` in
+// `harnesses/negotiation/harness.py`, `ELICITATION_TOPICS` in `harnesses/speech_elicitation/topics.py`)
 const MAP_TASK_VARIANTS: ChatVariant[] = [
     {value: "demo",   label: "Demo map"  },
     {value: "hcrc_1", label: "HCRC map 1"},
@@ -54,17 +54,19 @@ const MAP_TASK_VARIANTS: ChatVariant[] = [
     {value: "hcrc_3", label: "HCRC map 3"},
     {value: "hcrc_4", label: "HCRC map 4"},
 ];
-const PLANNING_VARIANTS: ChatVariant[] = [
-    {value: "dinner_party",     label: "Dinner party"       },
-    {value: "day_trip",         label: "Day trip"           },
-    {value: "birthday_party",   label: "Birthday party"     },
-    {value: "movie_night",      label: "Movie night"        },
+const COOPERATIVE_VARIANTS: ChatVariant[] = [
+    {value: "dinner_party",     label: "Dinner party"     },
+    {value: "day_trip",         label: "Day trip"         },
+    {value: "birthday_party",   label: "Birthday party"   },
+    {value: "movie_night",      label: "Movie night"      },
+    {value: "weekend_activity", label: "Weekend activity" },
+    {value: "club_event",       label: "Campus club event"},
+    {value: "house_party",      label: "House party"      },
+    {value: "apartment_hunt",   label: "Apartment hunt"   },
+    {value: "camping_trip",     label: "Camping trip"     },
+];
+const NEGOTIATION_VARIANTS: ChatVariant[] = [
     {value: "hotel_room",       label: "Hotel room problems"},
-    {value: "weekend_activity", label: "Weekend activity"   },
-    {value: "club_event",       label: "Campus club event"  },
-    {value: "house_party",      label: "House party"        },
-    {value: "apartment_hunt",   label: "Apartment hunt"     },
-    {value: "camping_trip",     label: "Camping trip"       },
     {value: "flight_rebooking", label: "Cancelled flight"   },
 ];
 const ELICITATION_VARIANTS: ChatVariant[] = [
@@ -95,7 +97,17 @@ export const CHAT_MODES: ChatMode[] = [
         icon        : BsCardChecklist,
         chatType    : "cooperative_planning",
         hasCues     : true,
-        variants    : PLANNING_VARIANTS,
+        variants    : COOPERATIVE_VARIANTS,
+        panel       : "card",
+        features    : TASK_FEATURES,
+    },
+    {
+        label       : "Negotiation",
+        description : "You have a problem to sort out with someone whose job is to help, such as a hotel receptionist or an airline agent, played by the avatar. Each of you knows things the other doesn't, and your card fills in as you settle each item.",
+        icon        : BsPersonBadge,
+        chatType    : "negotiation",
+        hasCues     : true,
+        variants    : NEGOTIATION_VARIANTS,
         panel       : "card",
         features    : TASK_FEATURES,
     },

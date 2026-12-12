@@ -39,6 +39,7 @@ from chat_app.websocket.harnesses.features.reply_gate.response_models  import Cl
 from chat_app.websocket.harnesses.languages                            import CHAT_LANGUAGES, ChatLanguage, STT_LONG_API, STT_LONG_MODEL, TTS_PERSONA, asks_question, chat_language, content_languages, matching_text
 from chat_app.websocket.harnesses.map_task                             import behaviors as map_behaviors, cues as map_cues, finish as map_finish, harness as map_harness
 from chat_app.websocket.harnesses.map_task                             import maps as map_files, pipelines as map_pipelines, prompts as map_prompts, understanding as map_reading
+from chat_app.websocket.harnesses.negotiation                          import harness as negotiation_harness, prompts as negotiation_prompts
 from chat_app.websocket.harnesses.planning                             import behaviors as planning_behaviors, prompts as planning_prompts
 from chat_app.websocket.harnesses.planning.response_models             import ClarifyingQuestion
 from chat_app.websocket.harnesses.registry                             import CHAT_TYPES, build_harness
@@ -61,7 +62,7 @@ ENGLISH, BRITISH, GERMAN, GREEK = (CHAT_LANGUAGES[code] for code in ("en-US", "e
 CONTENTS                        = ("en", "de", "el")
 
 # The chat types that run in German and Greek
-TASK_CHAT_TYPES = ("speech_elicitation", "cooperative_planning", "map_task")
+TASK_CHAT_TYPES = ("speech_elicitation", "cooperative_planning", "negotiation", "map_task")
 
 # One call's messages, before any language rules join them
 MESSAGES = [{"role": "system", "content": "Reply to the user."}, {"role": "assistant", "content": "Hallo!"}, {"role": "user", "content": "Guten Tag."}]
@@ -211,6 +212,11 @@ class TranslatedContentTests(unittest.TestCase):
         "planning intro rules"      : cooperative_prompts.COOPERATIVE_INTRO_RULES,
         "planning sounds"           : planning_behaviors.PLANNING_SOUNDS,
         "planning card labels"      : cooperative_prompts.COOPERATIVE_CARD_LABELS,
+        "negotiation scenarios"     : negotiation_harness.NEGOTIATION_SCENARIOS,
+        "negotiation say again"     : negotiation_prompts.MSG_SAY_AGAIN,
+        "negotiation recap"         : negotiation_prompts.NEGOTIATION_RECAP,
+        "negotiation intro rules"   : negotiation_prompts.NEGOTIATION_INTRO_RULES,
+        "negotiation card labels"   : negotiation_prompts.NEGOTIATION_CARD_LABELS,
         "map maps"                  : map_harness.MAP_TASK_MAPS,
         "map say again"             : map_harness.MSG_SAY_AGAIN,
         "map sounds"                : map_behaviors.MAP_TASK_SOUNDS,
@@ -260,7 +266,7 @@ class TranslatedContentTests(unittest.TestCase):
 
     # A line that asks something ends as a question in its own language
     def test_every_question_line_asks_a_question(self) -> None:
-        questions = ("intro question", "intro ready", "intro say again", "elicitation say more", "planning say again", "planning recap", "map say again", "map finish check")
+        questions = ("intro question", "intro ready", "intro say again", "elicitation say more", "planning say again", "planning recap", "negotiation say again", "negotiation recap", "map say again", "map finish check")
         for name in questions:
             for content, line in self.TABLES[name].items():
                 with self.subTest(name=name, content=content): self.assertTrue(asks_question(line), line)

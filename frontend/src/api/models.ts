@@ -379,6 +379,24 @@ export type IntroRecord = {
     finished  : boolean;         // The intro reached the task
 };
 
+// The planning chat types: one task under two names, so each one's card, reveal, and task history has the
+// same shape, and carries its own chat type as its `kind`
+// (the `PlanningHarness` subclasses in `backend/chat_app/websocket/harnesses/`)
+export const PLANNING_CHAT_TYPES = ["cooperative_planning", "negotiation"] as const;
+export type  PlanningChatType    = (typeof PLANNING_CHAT_TYPES)[number];
+
+// Whether a chat type's name is a planning chat type's
+export function isPlanningChatType(name: unknown): name is PlanningChatType {
+    return PLANNING_CHAT_TYPES.some((chatType: PlanningChatType) => chatType === name);
+}
+
+// Whether a card, a reveal, or a task history is a planning chat type's
+export function isPlanningKind<Sent extends {kind: string}>(
+    sent : Sent | null | undefined,  // What a task chat type sent (null or undefined until it has)
+): sent is Extract<Sent, {kind: PlanningChatType}> {
+    return (sent !== null) && (sent !== undefined) && isPlanningChatType(sent.kind);
+}
+
 // One side of the planning task: the participant, or the avatar
 export type PlanningSide = "user" | "avatar";
 
@@ -398,7 +416,7 @@ export type PlanningItemHistory = {
 
 // The scenario and both sides' constraints are private task materials
 export type PlanningTaskHistory = {
-    kind                    : "cooperative_planning";
+    kind                    : PlanningChatType;
     title                   : string;
     event                   : string;
     participant_brief?      : string;    // Absent from snapshots saved before scenarios had briefs
@@ -545,11 +563,11 @@ export type ElicitationMaterials = {opening: string; angles: string[]};
 // One variant of a task chat type, in each content language its chat type runs in
 export type StudyTaskVariant<Materials> = {id: string; translations: Record<string, Materials>};
 
-// One task chat type's variants, in the order clients pick them
+// One task chat type's variants, in the order clients pick them (the planning chat types' scenarios have one shape)
 export type StudyTask =
-    | {chat_type: "map_task";             variants: StudyTaskVariant<MapTaskMaterials>[]    }
-    | {chat_type: "cooperative_planning"; variants: StudyTaskVariant<PlanningMaterials>[]   }
-    | {chat_type: "speech_elicitation";   variants: StudyTaskVariant<ElicitationMaterials>[]};
+    | {chat_type: "map_task";           variants: StudyTaskVariant<MapTaskMaterials>[]    }
+    | {chat_type: PlanningChatType;     variants: StudyTaskVariant<PlanningMaterials>[]   }
+    | {chat_type: "speech_elicitation"; variants: StudyTaskVariant<ElicitationMaterials>[]};
 
 // What every speech task variant holds, from `GET /api/study/tasks/` (staff and researchers)
 export type StudyTaskMaterials = {tasks: StudyTask[]};

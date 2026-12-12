@@ -24,6 +24,7 @@ a card's column for its threads once it ends.
 import type { ReactElement, ReactNode } from "react";
 
 // From this project
+import      { isPlanningKind      } from "@/api";
 import      { Avatar              } from "@/pages/common/avatar/Avatar";
 import      { getAvatarEntry      } from "@/pages/common/avatar/avatarRegistry";
 import type { ChatMode, ChatPanel } from "../chatModes";
@@ -104,7 +105,7 @@ export default function ChatStage({stage, model, mode, subtitles, header, endBar
                 {/* -------------------------------------------------------------------------------- */}
                 {/* The Avatar's Card, Once a Planning Chat Ends */}
                 {/* -------------------------------------------------------------------------------- */}
-                {(reveal?.kind === "cooperative_planning") ? <PlanningRevealPanel reveal={reveal} /> : null}
+                {isPlanningKind(reveal) ? <PlanningRevealPanel reveal={reveal} /> : null}
 
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Controls, or the Page's End Bar */}

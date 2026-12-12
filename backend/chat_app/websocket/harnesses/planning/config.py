@@ -3,8 +3,7 @@ Planning tunables: request limits, each call's settings, and the cues.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.planning.config`
 
-Shared by every planning chat type (`cooperative_planning`, and any other built
-on `PlanningHarness`).
+Shared by every planning chat type (`cooperative_planning`, `negotiation`).
 
 """
 # --------------------------------------------------------------------------------

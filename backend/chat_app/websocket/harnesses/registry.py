@@ -30,6 +30,7 @@ from   .base                         import ChatHarness
 from   .cooperative_planning.harness import CooperativePlanningHarness
 from   .languages                    import chat_language
 from   .map_task.harness             import MapTaskHarness
+from   .negotiation.harness          import NegotiationHarness
 from   .speech_elicitation.harness   import SpeechElicitationHarness
 from   .unguided.harness             import UnguidedHarness
 
@@ -42,6 +43,7 @@ CHAT_TYPES: dict[str, type[ChatHarness]] = {
     ActivityHarness           .NAME : ActivityHarness,
     MapTaskHarness            .NAME : MapTaskHarness,
     CooperativePlanningHarness.NAME : CooperativePlanningHarness,
+    NegotiationHarness        .NAME : NegotiationHarness,
     SpeechElicitationHarness  .NAME : SpeechElicitationHarness,
 }
 

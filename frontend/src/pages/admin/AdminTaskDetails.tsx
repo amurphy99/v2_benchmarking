@@ -3,11 +3,12 @@
 `@frontend/src/pages/admin/AdminTaskDetails`
 
 Opened from the completed-chat page's task button
-(`/admin/chat/inactive/<id>/task`) for a Map Task, cooperative planning, or
-speech elicitation chat. The task's part reads the private task-history
-endpoint, and each chat type has its own view (`components/task_details/`): the
-Map Task's route stats, both maps as one, and each map; a planning chat's
-stats, both sides, and who suggested what; or a speech elicitation chat's
+(`/admin/chat/inactive/<id>/task`) for a Map Task, cooperative planning,
+negotiation, or speech elicitation chat. The task's part reads the private
+task-history endpoint, and each chat type has its own view
+(`components/task_details/`): the Map Task's route stats, both maps as one, and
+each map; a planning chat's stats, both sides, and who suggested what (the same
+view for cooperative planning and negotiation); or a speech elicitation chat's
 threads, reply kinds, answer lengths, and holds. A compact transcript sits
 beside it. A session saved before its chat type saved task history shows its
 variant's current materials under a notice, never as the session's own
@@ -19,6 +20,7 @@ import      { useNavigate, useParams } from "react-router-dom";
 
 // From this project
 import type { SessionTaskHistory    } from "@/api";
+import      { isPlanningKind        } from "@/api";
 import      { useChatSession        } from "@/hooks/queries/useChatSessions";
 import      { useSessionTaskHistory } from "@/hooks/queries/useSessionTaskHistory";
 
@@ -35,6 +37,7 @@ import      { AdminPage          } from "./components/ui/AdminPage";
 const TASK_UNSAVED_RESULTS: Record<NonNullable<SessionTaskHistory["view"]>["kind"], string> = {
     map_task             : "The avatar's path and replies are unavailable.",
     cooperative_planning : "Its decisions are unavailable.",
+    negotiation          : "Its decisions are unavailable.",
     speech_elicitation   : "Its threads are unavailable.",
 };
 
@@ -99,9 +102,9 @@ export function AdminTaskDetails(): ReactElement {
                         ) : null}
 
                         {/* The chat type's own view */}
-                        {(view?.kind === "map_task")             ? <MapTaskDetails     view={view} />                             : null}
-                        {(view?.kind === "cooperative_planning") ? <PlanningDetails    view={view} />                             : null}
-                        {(view?.kind === "speech_elicitation")   ? <ElicitationDetails view={view} messages={session.messages} /> : null}
+                        {(view?.kind === "map_task")           ? <MapTaskDetails     view={view} />                             : null}
+                        {isPlanningKind(view)                  ? <PlanningDetails    view={view} />                             : null}
+                        {(view?.kind === "speech_elicitation") ? <ElicitationDetails view={view} messages={session.messages} /> : null}
                     </section>
 
                     {/* The transcript, scrolling on its own */}

@@ -1,5 +1,5 @@
 """
-Cooperative planning's own words: how the two sides plan something together.
+Cooperative planning's own words: two friends planning something together.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.cooperative_planning.prompts`
 
@@ -7,7 +7,8 @@ Everything a planning chat does is shared (`harnesses/planning/`). What is worde
 for this chat type is here, bundled as its `PlanningStyle` (`COOPERATIVE_STYLE`):
 how the two plan together, the reactions the avatar can show and when each fits,
 its example questions, its notes for the reply check, how the task works (for the
-shared intro), the read-back, the fallback line, and the card's own words.
+shared intro), the read-back, the fallback line, and the card's own words. The
+avatar is the user's friend here, so it talks and reacts like one.
 
 The prompt texts are English for every chat. The lines the avatar says from code
 and the card's own words are kept per content language (`harnesses/languages.py`).

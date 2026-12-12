@@ -11,11 +11,14 @@ chat type runs in:
     map_task               Both maps as a client draws them, and where the map comes from
     cooperative_planning   The participant's card as a chat first shows it, the avatar's own
                            brief and constraints, and the items the two agree on
+    negotiation            The same as `cooperative_planning`, for its own scenarios
     speech_elicitation     The opening question, and the fresh angles the reply prompt offers
 
 A Map Task map and a planning scenario also carry the lines the avatar opens
 with (`harnesses/features/intro/`): what the task is, how it works, and the
-task's own first line. A scenario adds its closing line.
+task's own first line. A scenario adds its closing line. The two planning chat
+types' scenarios have one shape (`harnesses/planning/`); each one's card and
+lines carry its own words.
 
 NOTE: This holds the avatar's map and its private constraints, which a
       participant must never see. Only staff and researchers get it
@@ -33,6 +36,7 @@ from ...websocket.harnesses.languages                    import CHAT_LANGUAGES, 
 from ...websocket.harnesses.map_task.harness             import MAP_TASK_MAPS, MAP_TASK_VARIANTS
 from ...websocket.harnesses.map_task.maps                import TaskMap, follower_view, giver_view
 from ...websocket.harnesses.map_task.prompts             import MAP_TASK_INTRO
+from ...websocket.harnesses.negotiation.harness          import NegotiationHarness
 from ...websocket.harnesses.planning.plan_state          import card_frame, initial_state
 from ...websocket.harnesses.planning.prompts             import PlanningStyle, intro_script
 from ...websocket.harnesses.planning.scenarios           import Scenario
@@ -41,17 +45,20 @@ from ...websocket.harnesses.speech_elicitation.topics    import ELICITATION_TOPI
 # What one variant is loaded as: a map, a scenario, or a topic
 Loaded = TypeVar("Loaded")
 
+# The planning chat types, in the order the researcher pages list them
+STUDY_PLANNING_CHAT_TYPES = (CooperativePlanningHarness, NegotiationHarness)
+
 
 # ================================================================================
 # Task Materials
 # ================================================================================
 # Every task chat type's variants as the researcher pages get them, in each language they have
 def task_materials_view() -> dict[str, object]:
-    planning = CooperativePlanningHarness
+    planning = [_task_view(harness.NAME, harness.VARIANTS, harness.SCENARIOS, partial(_planning_materials, harness.STYLE)) for harness in STUDY_PLANNING_CHAT_TYPES]
     return {"tasks": [
-        _task_view("map_task",           MAP_TASK_VARIANTS,    MAP_TASK_MAPS,      _map_materials                              ),
-        _task_view(planning.NAME,        planning.VARIANTS,    planning.SCENARIOS, partial(_planning_materials, planning.STYLE)),
-        _task_view("speech_elicitation", ELICITATION_VARIANTS, ELICITATION_TOPICS, _elicitation_materials                      ),
+        _task_view("map_task",           MAP_TASK_VARIANTS,    MAP_TASK_MAPS,      _map_materials        ),
+        *planning,
+        _task_view("speech_elicitation", ELICITATION_VARIANTS, ELICITATION_TOPICS, _elicitation_materials),
     ]}
 
 # One chat type's variants, in the order clients pick them, each in every language it was loaded in

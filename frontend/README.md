@@ -65,7 +65,7 @@ single line when there are none), and the page asks for them again every 10 seco
 chat that starts or ends shows up without the button. Completed chats are cards that
 prominently identify chat type, with condition and variant underneath.
 
-Completed Map Task and Cooperative Planning sessions prioritize task materials beside a
+Completed Map Task, Cooperative Planning, and Negotiation sessions prioritize task materials beside a
 compact transcript. `CompletedTaskHistory` reads the private
 `/api/chatsession/<id>/task-history/` endpoint. Saved snapshots preserve the actual maps,
 scenario, constraints, path, and decisions. Older sessions show current variant materials

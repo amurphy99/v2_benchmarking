@@ -580,6 +580,7 @@ from `GET /api/study/tasks/` (staff and researchers; `task_materials.py`):
 {"tasks": [
     {"chat_type": "map_task",             "variants": [{"id": "demo",         "translations": {"en": {...}, "de": {...}, "el": {...}}}]},
     {"chat_type": "cooperative_planning", "variants": [{"id": "dinner_party", "translations": {"en": {...}, "de": {...}, "el": {...}}}]},
+    {"chat_type": "negotiation",          "variants": [{"id": "hotel_room",   "translations": {"en": {...}, "de": {...}, "el": {...}}}]},
     {"chat_type": "speech_elicitation",   "variants": [{"id": "pet_person",   "translations": {"en": {...}, "de": {...}, "el": {...}}}]}
 ]}
 ```
@@ -591,7 +592,7 @@ chat type:
 | Chat type | One variant in one language |
 |---|---|
 | `map_task` | `description` (where the map comes from), `giver` and `follower` (the participant's map with its route, and the avatar's with its start, as clients draw them), and `lines` |
-| `cooperative_planning` | `description`, `card` (the participant's card exactly as a chat first sends it: a `task_card` frame's data, with a blank line per item), `avatar` (`brief` and `constraints`, which the participant never sees), `items` (each with its `label` and the other names it is heard as, `also_called`), and `lines` |
+| `cooperative_planning`, `negotiation` | `description`, `card` (the participant's card exactly as a chat first sends it: a `task_card` frame's data, with a blank line per item), `avatar` (`brief` and `constraints`, which the participant never sees), `items` (each with its `label` and the other names it is heard as, `also_called`), and `lines` |
 | `speech_elicitation` | `opening` (the avatar's first words) and `angles` (the fresh directions the reply prompt offers, which stay in English) |
 
 `lines` are what the avatar opens the task with (`harnesses/features/intro/`): `about`

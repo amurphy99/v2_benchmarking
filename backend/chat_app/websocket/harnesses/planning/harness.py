@@ -3,10 +3,9 @@ What every planning chat type runs: two sides working out a plan, item by item.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.planning.harness`
 
-A planning chat type (`cooperative_planning`, and any other built on
-`PlanningHarness`) names its variants, loads its scenarios, and gives its own
-words (`PlanningStyle`, `prompts.py`). Everything else it does is here, the same
-for each of them.
+A planning chat type (`cooperative_planning`, `negotiation`) names its variants,
+loads its scenarios, and gives its own words (`PlanningStyle`, `prompts.py`).
+Everything else it does is here, the same for each of them.
 
 The two sides agree on one choice for each item of a scenario (a starter, a main
 course, and a dessert for a dinner party), and each has private constraints the

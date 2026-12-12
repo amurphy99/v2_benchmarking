@@ -4,7 +4,7 @@
 
 */
 import type { IconType } from "react-icons";
-import      { LuClipboardList, LuEar, LuMap, LuMessagesSquare, LuNotebookPen, LuSpeech } from "react-icons/lu";
+import      { LuClipboardList, LuEar, LuHandshake, LuMap, LuMessagesSquare, LuNotebookPen, LuSpeech } from "react-icons/lu";
 
 // One chat type's readable name, icon, and colors
 export type ChatTypePresentation = {
@@ -19,9 +19,11 @@ export type ChatTypePresentation = {
 export const CHAT_TYPE_PILL_CLASS = "inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm font-semibold";
 
 // Harness names come from backend/chat_app/websocket/harnesses/registry.py
+// (negotiation is lime: the hue farthest from the other tasks' colors, and from the study pages' purple and green)
 const CHAT_TYPE_PRESENTATION: Record<string, ChatTypePresentation> = {
     map_task             : {label: "Map Task",             icon: LuMap,            className: "bg-sky-50 text-sky-800 border-sky-200",             tile: "bg-sky-100 text-sky-800",         accent: "bg-sky-500"    },
     cooperative_planning : {label: "Cooperative Planning", icon: LuClipboardList,  className: "bg-amber-50 text-amber-800 border-amber-200",       tile: "bg-amber-100 text-amber-800",     accent: "bg-amber-500"  },
+    negotiation          : {label: "Negotiation",          icon: LuHandshake,      className: "bg-lime-50 text-lime-800 border-lime-200",          tile: "bg-lime-100 text-lime-800",       accent: "bg-lime-500"   },
     speech_elicitation   : {label: "Speech Elicitation",   icon: LuSpeech,         className: "bg-rose-50 text-rose-800 border-rose-200",          tile: "bg-rose-100 text-rose-800",       accent: "bg-rose-500"   },
     active_listening     : {label: "Active Listening",     icon: LuEar,            className: "bg-violet-50 text-violet-800 border-violet-200",    tile: "bg-violet-100 text-violet-800",   accent: "bg-violet-500" },
     activity             : {label: "Memory Activity",      icon: LuNotebookPen,    className: "bg-emerald-50 text-emerald-800 border-emerald-200", tile: "bg-emerald-100 text-emerald-800", accent: "bg-emerald-500"},
@@ -29,7 +31,7 @@ const CHAT_TYPE_PRESENTATION: Record<string, ChatTypePresentation> = {
 };
 
 // Chat types whose completed sessions have a task details page (their maps, decisions, or threads, with stats)
-const TASK_DETAIL_CHAT_TYPES: readonly string[] = ["map_task", "cooperative_planning", "speech_elicitation"];
+const TASK_DETAIL_CHAT_TYPES: readonly string[] = ["map_task", "cooperative_planning", "negotiation", "speech_elicitation"];
 
 // Whether a completed session has a task details page
 export function hasTaskDetails(chatType: string): boolean {

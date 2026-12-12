@@ -8,9 +8,9 @@ their task card. A client that never picks one of these chat types never receive
 plan frames were designed from what the web app's Smiley avatar can do and what the client
 can observe.
 
-> **Status:** the `map_task` and `cooperative_planning` chat types send setups, plans, and
-> task cards, and `speech_elicitation` sends setups and plans (their harnesses are in
-> `websocket/harnesses/`); all three send a `task_reveal` as the chat ends (the web app's chat
+> **Status:** the `map_task`, `cooperative_planning`, and `negotiation` chat types send setups,
+> plans, and task cards, and `speech_elicitation` sends setups and plans (their harnesses are
+> in `websocket/harnesses/`); all four send a `task_reveal` as the chat ends (the web app's chat
 > page shows it in its end view), every `audio_chunk` carries
 > `sentence`, and `avatar_feedback` is logged. The web app's chat page runs them, and the
 > avatar demo page (`/avatar-demo`) plays the backend's part with example plans. The existing
@@ -26,7 +26,7 @@ can observe.
 ## 1. Overview
 
 **Who uses it:** chat types that drive the avatar from the backend (`map_task`,
-`cooperative_planning`, and `speech_elicitation`). The backend picks the pathway by chat type;
+`cooperative_planning`, `negotiation`, and `speech_elicitation`). The backend picks the pathway by chat type;
 there is no handshake. A plan uses the avatar's own names (§9), kept in sync with this document
 by hand, and the client rejects any plan it can't run completely (§7).
 
@@ -193,8 +193,8 @@ same parts of the face).
 | `move` | `{"name", "strength"?, "speed"?}` | Plays a Movement (§9.2) once |
 | `animation` | `{"name", "strength"?, "hold_ms"?}` | Plays an Animation (§9.3) |
 | `pose` | `{"turn"?, "tilt"?, "move_ms"?, "hold_ms"?}` or `"rest"` | Holds the head in a pose, on top of the face's own |
-| `gaze` | a look, a scan, a trace, or `"release"` | Where the eyes go (§3.3.1) |
-| `prop` | `{"hold"?, "raise"?, "move_ms"?}` | Picks up, raises, lowers, or puts away the held prop |
+| `gaze` | a look, a scan, a trace, a read, or `"release"` | Where the eyes go (§3.3.1) |
+| `prop` | `{"hold"?, "raise"?, "move_ms"?}` | Brings a prop out, raises it, lowers it, or puts it away |
 | `breath` | `{"in_ms", "depth"?, "hold_ms"?, "out_ms"?}` | One deliberate breath |
 | `blink` | `true` or `{"ms"}` | One blink now |
 | `sound` | `{"name", "volume"?}` | Plays one of the setup's `sounds` (§2) once, beside any reply's audio |
@@ -214,9 +214,9 @@ same parts of the face).
 | `pose.tilt` | number, -30-30 | `0` | Head lean in degrees (positive leans to the viewer's right) |
 | `pose.move_ms` | integer, 0-5000 | `400` | Time to move into the pose (and out of it on `"rest"`) |
 | `pose.hold_ms`, `gaze.hold_ms` | integer or `null` | `null` | How long it holds, then releases (`null`: until replaced or released) |
-| `prop.hold` | `"map"`, `"card"`, or `null` | unchanged | Picks the map or the card up (it slides into view, replacing the other) or puts it away |
-| `prop.raise` | number, 0-1 | unchanged | 0 is lowered (top edge at the chin), 1 is raised (the eyes peek over it). Without a held prop it does nothing |
-| `prop.move_ms` | integer, 0-5000 | `450` raising, `550` lowering, `600` picking up | Time to get there |
+| `prop.hold` | `"map"`, `"card"`, `"laptop"`, `"hologram"`, or `null` | unchanged | Brings that prop out (in place of the one that is out) or puts it away. Each comes and goes its own way (below) |
+| `prop.raise` | number, 0-1 | unchanged | How far the prop is raised, which each prop shows its own way (below). Without a prop out it does nothing |
+| `prop.move_ms` | integer, 0-5000 | each prop's own (below) | Time to get there |
 | `breath.in_ms` | integer, 100-5000 | required | Time to the top of the breath |
 | `breath.depth` | number, 0.005-0.06 | `0.022` | Size change at the top, as a fraction (a resting breath is 0.012) |
 | `breath.hold_ms` | integer or `null` | `null` | Held at the top (`null`: until the reply's audio starts, at most 2.5 s) |
@@ -233,6 +233,24 @@ same parts of the face).
 | `pulse.ms` | integer, 400-10000 | required | One swell: from full down to its dimmest and back to full |
 | `pulse.low` | number, 0 up to the light's `strength` | half the `strength` | The strength it dims to |
 | `pulse.count` | integer 1-10, or `null` | `null` | How many swells, then steady at full (`null`: it keeps going while the light shows) |
+
+**Props.** One prop is out at a time, and each shows `hold` and `raise` its own way:
+
+| Prop | Out and away | `raise` 0 | `raise` 1 | Default times |
+|---|---|---|---|---|
+| `map`, `card` | Slides into view from below the frame, held in both hands. Put away, it slides back down, lowering as it goes | Lowered: its top edge at the chin | Raised: the eyes peek over it | `600` out or away, `450` raising, `550` lowering |
+| `laptop` | Slides up shut, off to one side, and stays where it is. Put away, its lid shuts first and then it slides down | Lid shut | Lid open | `650` out or away, `480` opening or shutting |
+| `hologram` | Two see-through screens open where they hang, one on each side of the avatar (the right one first, the left one 380 ms later), and close there | Shrunk to small chips, set aside | Full size | `620` opening, `420` closing, `520` shrinking or growing |
+
+A prop comes out lowered unless the same action raises it. Brought out and raised in one
+action, the laptop's lid opens as it arrives, and the screens open already at full size. A
+prop that is put away comes back lowered.
+
+The laptop and the screens react to being looked at (§3.3.1), so a plan only brings one out
+and looks at it. While the avatar looks at its open laptop it types: bursts of taps with pauses
+to read, starting a moment after the look lands. A screen's content moves only while the avatar
+is looking at that screen, and the screen is brighter then. Only an avatar that has a prop
+takes it (§9.4): the Smiley rejects a plan that names the laptop or the screens.
 
 **Lights.** A `light` shows over the light of the conversation state the avatar is in (§2). On
 the zones it names, its color replaces what the state shows by its `strength`; the other zones
@@ -267,13 +285,22 @@ the pulse does.
 | `{"on": "screen", "at": [x, y]}` | A fixed direction |
 | `{"on": "map", "at": [x, y]}` | A spot on the held map, in map coordinates (§8.2) |
 | `{"on": "card", "at": [x, y]}` | A spot on the held card, in the same coordinates (§8.2) |
+| `{"on": "laptop", "at": [x, y]}` | A spot on the laptop's screen (§8.3) |
+| `{"on": "hologram_left", "at": [x, y]}`, `{"on": "hologram_right", "at": [x, y]}` | A spot on that hologram screen (§8.3). Left and right are the viewer's |
 | `{"on": ..., "scan": {"around": [x, y], "radius": r, "fix_ms"?: [min, max]}}` | Short fixations at random points in that circle, in the frame's units, until `hold_ms` runs out or something replaces it. `fix_ms` defaults to `[250, 450]` |
 | `{"on": ..., "trace": [[x, y], ...], "speed"?: s}` | Follows the path (2-64 points) at `s` frame units per second (default 0.5 on the map, 1 elsewhere), ending on its last point, then holds there for `hold_ms` |
+| `{"on": ..., "read": {"lines"?: n, "line_ms"?: ms}}` | Reads down the frame: the eyes sweep across one line, rest on its end, and drop to the next, starting over after the last, until `hold_ms` runs out or something replaces it. `lines` (1-12) defaults to 4 and `line_ms` (200-5000) to 1000. Any frame but the user |
 | `"release"` | Back to the automatic look (the user while listening, etc.) |
 
 `head` (0-1, any form) is the share of the eye shift the head turns along with the eyes:
-0.3 on the map by default, 0 elsewhere. `at`, `offset`, `scan`, and `trace` are mutually
-exclusive.
+0.3 on the map and the card by default, 0 on the user and the screen. `at`, `offset`, `scan`,
+`trace`, and `read` are mutually exclusive.
+
+The laptop and the hologram screens have places of their own beside the avatar, so a look at
+one turns the whole head to face it and leans it that way, over 450 ms, and the eyes go a
+little further the same way. There `head` is the share of a full turn the head makes (0.85 by
+default; 0 moves the eyes alone). The head turns back once the look ends, is released, or goes
+anywhere else.
 
 ### 3.4 Natural lengths (when `ms` is left out)
 
@@ -287,9 +314,9 @@ doesn't count; only its move-in time does.
 | Timed `animation` | Its length (§9.3) |
 | `pose` | `move_ms` + `hold_ms` |
 | `gaze` look | ~200 ms (the eyes getting there) + `hold_ms` |
-| `gaze` scan | `hold_ms` (0 when open-ended) |
+| `gaze` scan, read | `hold_ms` (0 when open-ended) |
 | `gaze` trace | The path's length ÷ `speed` + `hold_ms` |
-| `prop` | `move_ms` |
+| `prop` | `move_ms`. The laptop's two moves add up when one action does both: brought out and opened, 935 ms (its lid starts 70% of the way out); put away open, 1034 ms (it leaves once the lid is 80% shut) |
 | `breath` | `in_ms` + `hold_ms` |
 | `blink` | `ms` |
 | `state`, `reset`, `"rest"`, `"release"` | 0 |
@@ -406,7 +433,8 @@ of it, and rejects it (always sending `rejected` with the reason) for:
 * `hold_audio_ms` anywhere but on `reply_audio` with a negative wait
 * `response_id` on a step with no reply moment
 * `animation` with `face` or `move` in one step, or `strength`/`hold_ms` on a timed Animation
-* more than one of `at`, `offset`, `scan`, `trace` in one gaze
+* more than one of `at`, `offset`, `scan`, `trace`, `read` in one gaze, or a `read` on the user
+* a prop or a gaze frame the avatar doesn't have (§9.4)
 * an avatar that can't run plans (the QT and Buddy models)
 
 | Limit | Value |
@@ -444,10 +472,21 @@ eyes follow the map's current raise: a spot on the lowered map is a lower look t
 spot on the raised map. Raised, the eyes stay just above the map's top edge even at their
 lowest look.
 
-The card (the cooperative planning task's notes) is held the same way and is the same size,
+The card (a planning task's notes, in `cooperative_planning` and `negotiation`) is held the same way and is the same size,
 so `"card"` points work exactly like `"map"` points: 0-1 across and down the card as the
 avatar reads it. The planning harness puts the avatar's constraints near the top and one line
 per item below them (`harnesses/planning/behaviors.py`).
+
+### 8.3 The laptop and the hologram screens
+
+Points on these run from 0 to 1 across and down, like the map's. The laptop is seen from
+behind (its lid's back faces us), so its points are **its screen as the avatar reads it**:
+its left is the viewer's right, and a `read` runs right to left on our screen. The hologram
+screens are see-through and read as we see them: `[0, 0]` is each screen's top-left corner
+for the viewer too. `"hologram_left"` is the screen on the viewer's left.
+
+Neither follows `raise`: the laptop and the screens stay where they are, and a look at one
+lands in the same place with the lid shut or the screens shrunk.
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Catalog                                                                          -->
@@ -501,10 +540,14 @@ and Hand Over Mouth) fade out.
 
 ### 9.4 Props and gaze frames
 
-| What | Values |
-|---|---|
-| `prop.hold` | `"map"`, `"card"` |
-| `gaze.on` | `"user"`, `"screen"`, `"map"`, `"card"` |
+| What | The Smiley | The Robot adds |
+|---|---|---|
+| `prop.hold` | `"map"`, `"card"` | `"laptop"`, `"hologram"` |
+| `gaze.on` | `"user"`, `"screen"`, `"map"`, `"card"` | `"laptop"`, `"hologram_left"`, `"hologram_right"` |
+
+The Robot (`robot`) takes every name the Smiley does. Its laptop sits to the viewer's right
+of it, turned so the keyboard shows beside the lid, and its hologram screens hang on either
+side, sized to the room its box leaves beside it (`frontend/src/pages/common/avatar/robot/props/`).
 
 ### 9.5 Lights (`light`, `avatar_setup.lights`)
 
@@ -748,9 +791,12 @@ goes. A chat type sends one when the chat starts and again whenever it changes; 
 replaces the last one completely. `kind` says which chat type's card it is, and the rest of
 `data` depends on it. A client that can't show a kind ignores it.
 
-**`cooperative_planning`:** the participant's brief and private constraints, then one line per
-item to agree on. Every text on it is in the chat's language, the card's own few words
-(`labels`) included, so a client shows them as sent.
+**`cooperative_planning`, `negotiation`:** the participant's brief and private constraints, then
+one line per item to agree on. The two chat types send the same fields, and `kind` is the one
+that sent it, so a client that shows one can show the other. Every text on it is in the chat's
+language, the card's own few words (`labels`) included, so a client shows them as sent: they
+differ between the two (`negotiation`'s last one is "All settled", and its German and Greek
+ones address the participant formally).
 
 ```json
 {"type": "task_card", "data": {
@@ -843,9 +889,10 @@ another name on the avatar's.
 | `start` | `[x, y]` | Where the avatar started (the route's first point) |
 | `path` | array of `[x, y]` | Every committed waypoint, in order, from the start |
 
-**`cooperative_planning`:** the avatar's brief and private constraints, each marked if the
-avatar mentioned it during the chat. Both are worded to the avatar, as the participant's card is
-worded to them.
+**`cooperative_planning`, `negotiation`:** the avatar's brief and private constraints, each
+marked if the avatar mentioned it during the chat. Both are worded to the avatar, as the
+participant's card is worded to them. The two chat types send the same fields, and `kind` is
+the one that sent it.
 
 ```json
 {"type": "task_reveal", "data": {

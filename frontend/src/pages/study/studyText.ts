@@ -96,7 +96,7 @@ const STUDY_TEXT_EN: StudyText = {
     answersFinal  : "You can't change your answers after you submit them.",
     page          : (page: number, of: number): string => `Page ${page} of ${of}`,
 
-    chatNames       : {map_task: "Map task", cooperative_planning: "Planning together", speech_elicitation: "Conversation", unguided: "Conversation"},
+    chatNames       : {map_task: "Map task", cooperative_planning: "Planning together", negotiation: "Sorting out a problem", speech_elicitation: "Conversation", unguided: "Conversation"},
     chatName        : "Conversation",
     chatInterrupted : "The last try didn't finish. Press Start when you're ready to try again.",
     chatFinishing   : "Finishing up…",
@@ -134,7 +134,7 @@ const STUDY_TEXT_DE: StudyText = {
     answersFinal  : "Nach dem Absenden können Sie Ihre Antworten nicht mehr ändern.",
     page          : (page: number, of: number): string => `Seite ${page} von ${of}`,
 
-    chatNames       : {map_task: "Kartenaufgabe", cooperative_planning: "Gemeinsam planen", speech_elicitation: "Gespräch", unguided: "Gespräch"},
+    chatNames       : {map_task: "Kartenaufgabe", cooperative_planning: "Gemeinsam planen", negotiation: "Ein Problem klären", speech_elicitation: "Gespräch", unguided: "Gespräch"},
     chatName        : "Gespräch",
     chatInterrupted : "Der letzte Versuch wurde nicht beendet. Drücken Sie auf „Start“, wenn Sie es noch einmal versuchen möchten.",
     chatFinishing   : "Wird abgeschlossen …",
@@ -172,7 +172,7 @@ const STUDY_TEXT_EL: StudyText = {
     answersFinal  : "Μετά την υποβολή δεν μπορείτε να αλλάξετε τις απαντήσεις σας.",
     page          : (page: number, of: number): string => `Σελίδα ${page} από ${of}`,
 
-    chatNames       : {map_task: "Άσκηση με χάρτες", cooperative_planning: "Σχεδιάζουμε μαζί", speech_elicitation: "Συνομιλία", unguided: "Συνομιλία"},
+    chatNames       : {map_task: "Άσκηση με χάρτες", cooperative_planning: "Σχεδιάζουμε μαζί", negotiation: "Λύνουμε ένα πρόβλημα", speech_elicitation: "Συνομιλία", unguided: "Συνομιλία"},
     chatName        : "Συνομιλία",
     chatInterrupted : "Η προηγούμενη προσπάθεια δεν ολοκληρώθηκε. Πατήστε «Έναρξη» όταν είστε έτοιμοι να δοκιμάσετε ξανά.",
     chatFinishing   : "Ολοκληρώνεται…",

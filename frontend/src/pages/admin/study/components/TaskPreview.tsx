@@ -17,22 +17,26 @@ import type { ReactElement } from "react";
 import      { useState     } from "react";
 
 // From this project
-import type { ContentLanguage, StudyTask, StudyTaskVariant } from "@/api";
-import      { differingIds, mapDifferences                 } from "@/components/map_task/mapTaskViews";
-import      { Pill                                         } from "../../components/ui/Pill";
-import      { taskVariantLabel                             } from "../libraryLabels";
-import      { chatLook                                     } from "../stepLooks";
-import      { PreviewLanguages                             } from "./PreviewLanguages";
-import      { StepTile                                     } from "./StepTile";
-import      { TaskMapPreview                               } from "./TaskMapPreview";
-import      { TaskScenarioPreview                          } from "./TaskScenarioPreview";
-import      { TaskTopicPreview                             } from "./TaskTopicPreview";
+import type { ContentLanguage, PlanningChatType, StudyTask, StudyTaskVariant } from "@/api";
+import      { isPlanningChatType                                           } from "@/api";
+import      { differingIds, mapDifferences                                 } from "@/components/map_task/mapTaskViews";
+import      { Pill                                                         } from "../../components/ui/Pill";
+import      { taskVariantLabel                                             } from "../libraryLabels";
+import      { chatLook                                                     } from "../stepLooks";
+import      { PreviewLanguages                                             } from "./PreviewLanguages";
+import      { StepTile                                                     } from "./StepTile";
+import      { TaskMapPreview                                               } from "./TaskMapPreview";
+import      { TaskScenarioPreview                                          } from "./TaskScenarioPreview";
+import      { TaskTopicPreview                                             } from "./TaskTopicPreview";
 
 // One number the header shows about a variant: what it counts, and the count
 type TaskFact = {label: string; value: string};
 
 // What the header says about a variant: where it comes from (null when unsaid), and its numbers
 type TaskSummary = {description: string | null; facts: TaskFact[]};
+
+// A planning chat type's task: its variants are scenarios, whichever of those chat types it is
+type PlanningTask = Extract<StudyTask, {chat_type: PlanningChatType}>;
 
 
 // ================================================================================
@@ -76,9 +80,9 @@ export function TaskPreview({task, variantId, languages}: {
             {/* Its Materials */}
             {/* -------------------------------------------------------------------------------- */}
             <div className="px-4 py-5 md:px-6">
-                {(task.chat_type === "map_task")             ? <TaskMapPreview      materials={pickedVariant(task.variants, variantId).translations[shown]} variant={variantId} /> : null}
-                {(task.chat_type === "cooperative_planning") ? <TaskScenarioPreview materials={pickedVariant(task.variants, variantId).translations[shown]} />                     : null}
-                {(task.chat_type === "speech_elicitation")   ? <TaskTopicPreview    materials={pickedVariant(task.variants, variantId).translations[shown]} />                     : null}
+                {(task.chat_type === "map_task")           ? <TaskMapPreview      materials={pickedVariant(task.variants, variantId).translations[shown]} variant={variantId} /> : null}
+                {isPlanningTask(task)                      ? <TaskScenarioPreview materials={pickedVariant(task.variants, variantId).translations[shown]} />                     : null}
+                {(task.chat_type === "speech_elicitation") ? <TaskTopicPreview    materials={pickedVariant(task.variants, variantId).translations[shown]} />                     : null}
             </div>
         </section>
     );
@@ -91,6 +95,11 @@ export function TaskPreview({task, variantId, languages}: {
 // The variant with an id (the page only previews a variant its task has)
 function pickedVariant<Materials>(variants: StudyTaskVariant<Materials>[], variantId: string): StudyTaskVariant<Materials> {
     return variants.filter((variant: StudyTaskVariant<Materials>) => variant.id === variantId)[0];
+}
+
+// Whether a task is a planning chat type's, so its variants are scenarios
+function isPlanningTask(task: StudyTask): task is PlanningTask {
+    return isPlanningChatType(task.chat_type);
 }
 
 // What the header says about a variant, in the language being previewed
@@ -106,7 +115,7 @@ function taskSummary(task: StudyTask, variantId: string, content: string): TaskS
     }
 
     // A scenario: what there is to agree on, and each side's constraints (the participant's first)
-    if (task.chat_type === "cooperative_planning") {
+    if (isPlanningTask(task)) {
         const {description, card, avatar, items} = pickedVariant(task.variants, variantId).translations[content];
         return {description, facts: [
             {label: "Items to agree", value: String(items.length)                                         },

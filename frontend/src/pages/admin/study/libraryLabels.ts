@@ -22,6 +22,7 @@ export const MATERIALS_TAB_LABELS: Record<MaterialsTab, string> = {questionnaire
 const TASK_VARIANT_NOUNS: Record<StudyTask["chat_type"], {one: string; many: string}> = {
     map_task             : {one: "map",      many: "maps"     },
     cooperative_planning : {one: "scenario", many: "scenarios"},
+    negotiation          : {one: "scenario", many: "scenarios"},
     speech_elicitation   : {one: "topic",    many: "topics"   },
 };
 

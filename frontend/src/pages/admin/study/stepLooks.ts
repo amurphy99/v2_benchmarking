@@ -8,8 +8,9 @@ own icon and color, the same as on the chat history cards
 (`components/chat_lists/chatTypePresentation`). A questionnaire is a purple
 circle. A page of text has no shape behind it at all: only its green icon, one
 for instructions and another for a break, since those are the lightest parts of
-a session. Purple and green are the two colors farthest from the tasks' blue,
-amber, and rose.
+a session. Purple and green stand apart from the tasks' blue, amber, lime, and
+rose (lime is the yellow-green of the newest task, negotiation: a light tile
+with a dark icon, where a page of text is a bare, darker green icon).
 
 Two more things about a step are marks in ink, not colors of their own. A speech
 task's cues are filled with them on and hollow with them off. Where the session

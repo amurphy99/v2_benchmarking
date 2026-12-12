@@ -32,7 +32,7 @@ const STEP_CONDITION_NO_CUES = "no_cues";
 
 // The chat types that show the participant something once the chat ends
 // (a harness with a `reveal_view`: the backend's `harnesses/README.md`, "The end of a chat")
-const STEP_REVEAL_CHAT_TYPES: readonly string[] = ["map_task", "cooperative_planning", "speech_elicitation"];
+const STEP_REVEAL_CHAT_TYPES: readonly string[] = ["map_task", "cooperative_planning", "negotiation", "speech_elicitation"];
 
 
 // --------------------------------------------------------------------------------

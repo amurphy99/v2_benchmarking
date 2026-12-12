@@ -4,16 +4,18 @@
 
 Some chat types show the participant their task materials beside the avatar
 (`backend/chat_app/websocket/consumers/HARNESS_PROTOCOL.md` §13). Each card
-replaces the last. `kind` says which chat type's card it is: this page shows
-`cooperative_planning` cards and `map_task` maps, and drops any other kind, or a
-card that doesn't match its shape. Field names keep the wire's spelling. A
-planning card's texts arrive in the chat's language, its own few words
-(`labels`) included, so the page shows them as sent.
+replaces the last. `kind` says which chat type's card it is: this page shows a
+planning chat type's card (`cooperative_planning` and `negotiation` send the
+same shape, each under its own name) and `map_task` maps, and drops any other
+kind, or a card that doesn't match its shape. Field names keep the wire's
+spelling. A planning card's texts arrive in the chat's language, its own few
+words (`labels`) included, so the page shows them as sent.
 
 */
 // From this project
-import type { MapTaskGiverMap } from "@/api";
-import      { parseGiverMap   } from "@/components/map_task/mapTaskViews";
+import type { MapTaskGiverMap, PlanningChatType } from "@/api";
+import      { isPlanningChatType                } from "@/api";
+import      { parseGiverMap                     } from "@/components/map_task/mapTaskViews";
 
 // One item's line on a planning card
 export type PlanningCardItem = {
@@ -29,9 +31,9 @@ export type PlanningCardLabels = {
     complete    : string;   // The line shown once the whole plan is approved ("Plan complete")
 };
 
-// A cooperative planning card: the participant's brief and constraints, then a line per item
+// A planning chat type's card: the participant's brief and constraints, then a line per item
 export type PlanningCard = {
-    kind        : "cooperative_planning";
+    kind        : PlanningChatType;     // The planning chat type whose card it is
     language    : string;               // The chat's language as a BCP-47 tag ("de-DE"), for the card's `lang`
     labels      : PlanningCardLabels;   // The card's own words
     title       : string;               // The card's heading
@@ -54,8 +56,8 @@ export type TaskCard = PlanningCard | MapTaskCard;
 // A `task_card` frame's data as a card (null for a kind this page can't show, or a malformed card)
 export function parseTaskCard(data: unknown): TaskCard | null {
     if (!isRecord(data)) return null;
-    if (data.kind === "cooperative_planning") return parsePlanningCard(data);
-    if (data.kind === "map_task")             return parseMapCard(data);
+    if (isPlanningChatType(data.kind)) return parsePlanningCard(data, data.kind);
+    if (data.kind === "map_task")      return parseMapCard(data);
     return null;
 }
 
@@ -65,8 +67,8 @@ function parseMapCard(data: Record<string, unknown>): MapTaskCard | null {
     return (map === null) ? null : {kind: "map_task", ...map};
 }
 
-// A cooperative planning card (null when malformed)
-function parsePlanningCard(data: Record<string, unknown>): PlanningCard | null {
+// A planning chat type's card, under that chat type's name (null when malformed)
+function parsePlanningCard(data: Record<string, unknown>, kind: PlanningChatType): PlanningCard | null {
     const {language, title, brief, constraints, items, complete} = data;
     if ((typeof language !== "string") || (typeof title !== "string") || (typeof brief !== "string") || !isStringList(constraints) || !Array.isArray(items) || (typeof complete !== "boolean")) return null;
 
@@ -74,7 +76,7 @@ function parsePlanningCard(data: Record<string, unknown>): PlanningCard | null {
     const labels = readLabels(data.labels);
     const lines  = items.map(readItem);
     if ((labels === null) || !lines.every((line: PlanningCardItem | null): line is PlanningCardItem => line !== null)) return null;
-    return {kind: "cooperative_planning", language, labels, title, brief, constraints, items: lines, complete};
+    return {kind, language, labels, title, brief, constraints, items: lines, complete};
 }
 
 // A planning card's own words (null when malformed)

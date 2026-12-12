@@ -169,7 +169,7 @@ the authoritative list. In short:
 | `kind` | Holds |
 |---|---|
 | `map_task` | Both maps, the follower's full path, each saved reply (its `route`, `act`, and waypoints), the intro's record, and how the task ended |
-| `cooperative_planning` | The scenario, both sides' constraints, agreements, suggestions, and refusals (with who made each), the avatar's mentioned constraints, the stage, and the intro's record |
+| `cooperative_planning`, `negotiation` | The scenario, both sides' constraints, agreements, suggestions, and refusals (with who made each), the avatar's mentioned constraints, the stage, and the intro's record |
 | `speech_elicitation` | The topic (its opening question and fresh angles), every thread with what each reply on it did, and whether the participant wanted to stop |
 
 It is the final state, not a replayable sequence of events. A field added to a chat type's

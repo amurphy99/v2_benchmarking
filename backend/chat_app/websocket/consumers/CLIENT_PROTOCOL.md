@@ -21,8 +21,9 @@ the implementation is authoritative.
 > first; it describes that loop and the rules the audio stream has to follow.
 >
 > **Harness frames:** chat types that drive a capable avatar from the backend
-> (`map_task`, `cooperative_planning`, and `speech_elicitation`) also send `avatar_setup` and
-> `avatar_plan` (the first two `task_card` too), send `task_reveal` as the chat ends, and accept
+> (`map_task`, `cooperative_planning`, `negotiation`, and `speech_elicitation`) also send
+> `avatar_setup` and `avatar_plan` (the first three `task_card` too), send `task_reveal` as the
+> chat ends, and accept
 > `avatar_feedback`. They are documented separately in `HARNESS_PROTOCOL.md` beside this file.
 > A client that never picks those chat types never receives them, and can skip that file.
 
@@ -121,7 +122,7 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
 
 | Parameter | Values | Default |
 |---|---|---|
-| `chat_type` | `unguided` \| `active_listening` \| `activity` \| `map_task` \| `cooperative_planning` | `unguided` |
+| `chat_type` | `unguided` \| `active_listening` \| `activity` \| `map_task` \| `cooperative_planning` \| `negotiation` \| `speech_elicitation` | `unguided` |
 | `condition` | One of the chat type's cue sets | The chat type's first one |
 | `variant`   | One of the chat type's task contents (a map, a scenario) | The chat type's first one |
 
@@ -145,21 +146,30 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
   the avatar reaches the finish, or once the user confirms it's there after the avatar says where
   it is, a closing line goes out and the backend sends `chat_ended`. The client can end the chat
   at any time.
-- `cooperative_planning` -- the user and the avatar work out a plan together (two friends
-  planning an event, or a hotel guest and the receptionist), agreeing on one choice for each
+- `cooperative_planning` -- the user and the avatar, two friends, work out a plan together (a
+  dinner party, a day trip, an apartment to share), agreeing on one choice for each
   item while each side has private constraints. The avatar speaks first, with the same intro as
   `map_task` (what the task is, and how it works for anyone new to it) and then the scenario's
   first line. A yes to either side's idea puts it on the card at once. Once every item is agreed,
   the avatar reads the plan back and asks whether the user would change anything, and once the
   user approves it the avatar says goodbye and the backend sends `chat_ended`.
   `variant` picks the scenario: `dinner_party` (the default), `day_trip`, `birthday_party`,
-  `movie_night`, `hotel_room`, `weekend_activity`, `club_event`, `house_party`,
-  `apartment_hunt`, `camping_trip`, or `flight_rebooking`. `condition` is `cues` (the default:
+  `movie_night`, `weekend_activity`, `club_event`, `house_party`, `apartment_hunt`, or
+  `camping_trip`. `condition` is `cues` (the default:
   the avatar holds its own card, is driven by plans, gives signs of listening, some audible,
   when the user pauses, holds its reply while the user seems mid-thought, may ask about a
   word it likely misheard instead of replying, and shows on its lights whether it is idle,
   listening, or thinking) or `no_cues` (it only idles).
   It drives the avatar with the frames in `HARNESS_PROTOCOL.md` and sends no `robot_action`.
+- `negotiation` -- the same task between a customer and staff: the user has a problem to sort
+  out, and the avatar plays the member of staff who holds the options and the limits. It runs
+  exactly as `cooperative_planning` does (the intro, a yes puts a choice on the card at once,
+  the read-back, the same `condition` values, and the same frames), with a professional's
+  words in place of a friend's, and its `task_card` and `task_reveal` carry `negotiation` as
+  their `kind`. `variant` picks the scenario: `hotel_room` (the default: a hotel guest with
+  complaints about their room, and the receptionist) or `flight_rebooking` (a traveler whose
+  flight was cancelled, and the airline's desk agent). Both were `cooperative_planning`
+  variants until 2026-12-12, and are refused under that chat type now.
 - `speech_elicitation` -- the avatar opens with one light question and keeps the user talking:
   every reply reacts to what they said and ends with another question, and it speaks up again
   after a long silence. `variant` picks the question: `pet_person` (the default),
@@ -171,11 +181,11 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
   sends no `task_card` and no `robot_action`. There is nothing to finish and no spoken
   end-chat; the client ends the chat when the participant is done.
 
-Those three also send one more frame just before the backend closes the socket, on either normal
+Those four also send one more frame just before the backend closes the socket, on either normal
 end (`end_chat`, or a chat that ends itself): `task_reveal`, what the participant is shown once
 the chat is over (`HARNESS_PROTOCOL.md` §14).
 
-Only `map_task`, `cooperative_planning`, and `speech_elicitation` take a `variant` or a `condition` so far. Sending a `condition` or `variant` the chat type doesn't
+Only `map_task`, `cooperative_planning`, `negotiation`, and `speech_elicitation` take a `variant` or a `condition` so far. Sending a `condition` or `variant` the chat type doesn't
 have is refused. Values are exact (they are not lowercased the way `source` is). The chat
 type, condition, and variant are saved with the session. The list lives in
 `websocket/harnesses/registry.py`; `websocket/harnesses/README.md` explains the chat types.
@@ -183,7 +193,7 @@ type, condition, and variant are saved with the session. The list lives in
 ### Step 5 (optional): Report how the chat starts
 
 Two more optional query parameters say how the client presents the chat when it starts. A
-task chat (`map_task`, `cooperative_planning`, or `speech_elicitation`) saves them on its run,
+task chat (`map_task`, `cooperative_planning`, `negotiation`, or `speech_elicitation`) saves them on its run,
 together with the language the chat runs in. Other chat types check them but save nothing.
 
 The language is not a parameter: it is the account's `Profile.language` when the chat type has

@@ -1,7 +1,7 @@
 # Languages
 
 What works in each language a chat can run in, and which content has been translated.\
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-12
 
 A chat runs in one language from start to finish. Each participant's language (`Profile.language`) is set from the **Language** dropdown on the admin **Participants** page.
 
@@ -21,7 +21,7 @@ A chat runs in one language from start to finish. Each participant's language (`
 | **Speech-to-text** | ✅<br>v1 `latest_long`<br>(`STT_LONG_API = "v1"`) | ⚠️<br>Same v1 model as English, but not yet tested live on v1 | ✅<br>v1 `default`. No punctuation, and it ends utterances more slowly (1.6–2.5 s) |
 | **Text-to-speech** | ✅<br>Chirp 3 HD "Achernar" | ✅<br>Same voice | ✅<br>Same voice |
 | **LLM replies** | ✅ | ✅<br>English prompts plus German rules, formal *Sie* | ✅<br>English prompts plus Greek rules, formal *εσείς* |
-| **Speech Tasks**<br> (planning, Map Task, speech elicitation) | ✅ | ✅ | ✅ |
+| **Speech Tasks**<br> (planning, negotiation, Map Task, speech elicitation) | ✅ | ✅ | ✅ |
 | **Other chat types**<br> (active listening, unguided, activity) | ✅ | ❌<br>Runs in English instead | ❌<br>Runs in English instead |
 | **Study questionnaires** | ✅ | ⚠️<br>Only the `sample_*` files | ⚠️<br>Only the `sample_*` files |
 | **Study instruction pages** | ✅ | ⚠️<br>Only the `sample_*` files | ⚠️<br>Only the `sample_*` files |
@@ -54,8 +54,9 @@ Content written in English in the codebase, and whether it has a German or Greek
 | Chat stage words in a study session (controls, captions, reveals) | [`chatText.ts`](../../frontend/src/pages/chat/chatText.ts) | ⚠️ | ⚠️ |
 | | | | |
 | **Speech Tasks** | | | |
-| Planning scenarios (all 11; three have their cards done) | [`scenarios/`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/) | ⏳ | ⏳ |
-| Planning card labels ("Your card") | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py) | ⚠️ | ⚠️ |
+| Cooperative planning scenarios (all 9; three have their cards done) | [`scenarios/`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/) | ⏳ | ⏳ |
+| Negotiation scenarios (both) | [`scenarios/`](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/) | ⚠️ | ⚠️ |
+| Planning card labels ("Your card"), one set for each of the two tasks | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py), [`prompts.py`](../../backend/chat_app/websocket/harnesses/negotiation/prompts.py) | ⚠️ | ⚠️ |
 | Map Task landmark names (all 5 maps) | [`maps/`](../../backend/chat_app/websocket/harnesses/map_task/maps/) | ⚠️ | ⚠️ |
 | Speech elicitation topic openings (all 3) | [`topics.py`](../../backend/chat_app/websocket/harnesses/speech_elicitation/topics.py) | ⚠️ | ⚠️ |
 | Avatar's scripted lines (intro, "say that again", recaps) | Each task's harness code | ⚠️ | ⚠️ |
@@ -112,8 +113,6 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Scenario: `club_event` | | [`club_event.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/club_event.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/club_event.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/club_event.json) |
 | Scenario: `day_trip` | Only the card's brief and constraints are done | [`day_trip.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/day_trip.json) | ⏳<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/day_trip.json) | ⏳<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/day_trip.json) |
 | Scenario: `dinner_party` | Only the card's title, brief, and constraints are done | [`dinner_party.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/dinner_party.json) | ⏳<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/dinner_party.json) | ⏳<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/dinner_party.json) |
-| Scenario: `flight_rebooking` | | [`flight_rebooking.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/flight_rebooking.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/flight_rebooking.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/flight_rebooking.json) |
-| Scenario: `hotel_room` | | [`hotel_room.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/hotel_room.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/hotel_room.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/hotel_room.json) |
 | Scenario: `house_party` | | [`house_party.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/house_party.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/house_party.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/house_party.json) |
 | Scenario: `movie_night` | | [`movie_night.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/movie_night.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/movie_night.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/movie_night.json) |
 | Scenario: `weekend_activity` | | [`weekend_activity.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/weekend_activity.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/weekend_activity.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/weekend_activity.json) |
@@ -121,6 +120,14 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Intro rules, and the read-back | "Here's how it works…", and "So that's … Anything you'd change?" once everything is agreed | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py) | ⚠️ | ⚠️ |
 | Fallback line | Said when no reply could be made: "Sorry, could you say that again?" | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py) | ⚠️ | ⚠️ |
 | Listening sound | "Mm-hm." | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/planning/behaviors.py) | ⚠️ | ⚠️ |
+| | | | | |
+| **Negotiation** | | | German | Greek |
+| Scenario: `flight_rebooking` | | [`flight_rebooking.json`](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/flight_rebooking.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/de/flight_rebooking.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/el/flight_rebooking.json) |
+| Scenario: `hotel_room` | | [`hotel_room.json`](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/hotel_room.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/de/hotel_room.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/el/hotel_room.json) |
+| Card labels | "Your card", "Only you know these:", "All settled" | [`prompts.py`](../../backend/chat_app/websocket/harnesses/negotiation/prompts.py) | ⚠️ | ⚠️ |
+| Intro rules, and the read-back | "Here's how it works…", and "So, to confirm: … Is there anything you would like to change?" once everything is agreed | [`prompts.py`](../../backend/chat_app/websocket/harnesses/negotiation/prompts.py) | ⚠️ | ⚠️ |
+| Fallback line | Said when no reply could be made: "I'm sorry, could you say that again?" | [`prompts.py`](../../backend/chat_app/websocket/harnesses/negotiation/prompts.py) | ⚠️ | ⚠️ |
+| Listening sound | "Mm-hm." (the one Cooperative planning uses) | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/planning/behaviors.py) | ⚠️ | ⚠️ |
 | | | | | |
 | **Map Task** | | | German | Greek |
 | Landmark names: `demo` | Made up for testing | [`maps/demo.json`](../../backend/chat_app/websocket/harnesses/map_task/maps/demo.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/de/demo.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/el/demo.json) |

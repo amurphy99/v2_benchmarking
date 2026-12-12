@@ -3,15 +3,16 @@ Cooperative planning: the user and the avatar plan something together.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.cooperative_planning.harness`
 
-The two sides work out a plan (a dinner party, a day trip, a hotel guest's room
-problems), agreeing on one choice for each item while each has private
-constraints the other learns only by being told.
+Two friends work out a plan (a dinner party, a day trip, an apartment to share),
+agreeing on one choice for each item while each has private constraints the
+other learns only by being told.
 
 How a planning chat runs is shared with every planning chat type
 (`harnesses/planning/harness.py`): the intro, each turn's pipeline, the reply
 gate, the read-back, speech over a reply, and the participant's card. This chat
 type gives it only what is its own: its name, its scenarios (`scenarios/`, with a
-translation of each in `de/` and `el/`), and its words (`prompts.py`).
+translation of each in `de/` and `el/`), and its words (`prompts.py`), which are
+a friend's. `negotiation` is the same task between a customer and staff.
 
 """
 from __future__ import annotations
@@ -26,7 +27,7 @@ from  .prompts            import COOPERATIVE_STYLE
 COOPERATIVE_SCENARIOS_DIR = Path(__file__).parent / "scenarios"
 
 # Scenarios a client can pick with `variant` (each one is `scenarios/<variant>.json`)
-COOPERATIVE_VARIANTS = ("dinner_party", "day_trip", "birthday_party", "movie_night", "hotel_room", "weekend_activity", "club_event", "house_party", "apartment_hunt", "camping_trip", "flight_rebooking")
+COOPERATIVE_VARIANTS = ("dinner_party", "day_trip", "birthday_party", "movie_night", "weekend_activity", "club_event", "house_party", "apartment_hunt", "camping_trip")
 
 # Every scenario in every content language, loaded and checked when the backend starts
 COOPERATIVE_SCENARIOS = load_scenarios(COOPERATIVE_SCENARIOS_DIR, COOPERATIVE_VARIANTS, PLANNING_LANGUAGES)

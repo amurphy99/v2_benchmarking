@@ -1,7 +1,7 @@
 # Speech System // Task Chats and the Avatar <br> `docs/..`
 
 The live chat can run different **chat types** (open conversation, the Map Task,
-Cooperative Planning, and others). Each chat type is a **harness** on the backend
+Cooperative Planning, Negotiation, and others). Each chat type is a **harness** on the backend
 that decides how the assistant replies, keeps its own task state, and switches
 behavioral **cues** on or off by experimental **condition**. Its **variant**
 picks the task content, such as which map or scenario. Task harnesses drive the
@@ -40,11 +40,12 @@ The READMEs below cover each part, in a sensible reading order.
 <!-- -------------------------------------------------------------------------------- -->
 ## Not documented yet
 
-- **Cooperative Planning** has no README of its own; it is described only in
-  `harnesses/README.md` (the chat types table, and "Planning chat types") and in
-  its code: what every planning chat type shares
-  (`backend/chat_app/websocket/harnesses/planning/`), and its own scenarios and
-  words (`backend/chat_app/websocket/harnesses/cooperative_planning/`).
+- **Cooperative Planning** and **Negotiation** have no README of their own; they
+  are described only in `harnesses/README.md` (the chat types table, and
+  "Planning chat types") and in their code: what every planning chat type shares
+  (`backend/chat_app/websocket/harnesses/planning/`), and each one's own
+  scenarios and words (`.../harnesses/cooperative_planning/`,
+  `.../harnesses/negotiation/`).
 - **The chat page and the admin pages** have no README. That covers the configure-chat
   modal (`frontend/src/pages/chat/chatModes.ts`), the map panel, the
   live page's Task tab (`frontend/src/pages/admin/components/LiveSidePanel.tsx`),

@@ -17,10 +17,11 @@ import type { ReactElement } from "react";
 import type { IconType     } from "react-icons";
 
 // From this project
-import type { TaskCard    } from "@/hooks/live-chat/taskCardFrame";
-import type { TaskReveal  } from "@/hooks/live-chat/taskRevealFrame";
-import type { ChatMode    } from "../chatModes";
-import      { useChatText } from "../chatText";
+import      { isPlanningKind } from "@/api";
+import type { TaskCard       } from "@/hooks/live-chat/taskCardFrame";
+import type { TaskReveal     } from "@/hooks/live-chat/taskRevealFrame";
+import type { ChatMode       } from "../chatModes";
+import      { useChatText    } from "../chatText";
 
 // Components
 import        ElicitationThreadsPanel from "./ElicitationThreadsPanel";
@@ -42,8 +43,8 @@ export default function TaskPanel({mode, card, reveal}: {
     // A speech elicitation chat's threads
     if (reveal?.kind === "speech_elicitation") return <ElicitationThreadsPanel reveal={reveal} />;
 
-    // The planning card (the page puts the avatar's, once revealed, across the page)
-    if (mode.panel === "card") return (card?.kind === "cooperative_planning") ? <PlanningCardPanel card={card} /> : <TaskWaiting icon={mode.icon} words={text.cardComing} />;
+    // A planning chat type's card (the page puts the avatar's, once revealed, across the page)
+    if (mode.panel === "card") return isPlanningKind(card) ? <PlanningCardPanel card={card} /> : <TaskWaiting icon={mode.icon} words={text.cardComing} />;
 
     // The Map Task map, with the avatar's drawn in once revealed
     if (card?.kind !== "map_task") return <TaskWaiting icon={mode.icon} words={text.mapComing} />;
