@@ -64,6 +64,7 @@ import      { addOffsets, clampRange, easeStep, randomBetween, smoothstep       
 import      { resolveSmileyAction                                                     } from "./actions/smileyActions";
 import      { createAntennaSway                                                       } from "./behavior/antenna";
 import      { createBreathing, SMILEY_SPEECH_BREATH_PEAK, SMILEY_SPEECH_EXHALE_MS     } from "./behavior/breathing";
+import type { PropSpots                                                               } from "./behavior/gaze";
 import      { createGaze                                                              } from "./behavior/gaze";
 import type { LightPalette                                                            } from "./behavior/lights";
 import      { createLights                                                            } from "./behavior/lights";
@@ -126,6 +127,7 @@ export function useFaceController(
     browsAlways : boolean,               // Keep the eyebrows showing on every expression (the "Smiley + eyebrows" avatar)
     variants    : FaceVariants,          // What this avatar changes about the named expressions (one constant for its whole life)
     lightColors : LightPalette | null,   // Its shade of each light color (null for an avatar with no lights; one constant too)
+    propSpots   : PropSpots,             // Where its props with a place of their own are, for looking at them (one constant too)
 ): {face: FaceState; handle: AvatarHandle} {
     // Face every layer starts on: the default resting expression, as this avatar draws it
     const startFace = useMemo((): FaceState => defaultRestingFace(variants), [variants]);
@@ -166,7 +168,7 @@ export function useFaceController(
     // Breathing (its rhythm, deliberate breaths, the breath before speaking), the map, and where the eyes and head point
     const breathing = useMemo(createBreathing, []);
     const mapTask   = useMemo(createMapTask,   []);
-    const gaze      = useMemo(() => createGaze(performance.now()), []);
+    const gaze      = useMemo(() => createGaze(performance.now(), propSpots), [propSpots]);
 
     // How far the antenna tips trail the head, and what the lights show (for avatars drawn with them)
     const antennaSway = useMemo(createAntennaSway, []);
@@ -459,7 +461,7 @@ export function useFaceController(
             };
             const sway = antennaSway(pose, dtSec);
 
-            // 8) Combine the layers into the face the renderer draws (its own hands fade out while it holds the map)
+            // 8) Combine the layers into the face the renderer draws (its own hands fade out while they hold a prop)
             setFace({
                 ...expression,
                 ...pose,
@@ -470,7 +472,7 @@ export function useFaceController(
                 lights        : lights.step(nowMs, conversation, !asleepRef.current),
                 pulseSwell    : lights.swell(nowMs),
                 breath        : breath,
-                objects       : fadeHands(applyObjectOffsets(expression.objects, offsets.objects ?? {}), 1 - map.held),
+                objects       : fadeHands(applyObjectOffsets(expression.objects, offsets.objects ?? {}), map.inHands ? (1 - map.held) : 1),
                 eyeOpen       : expression.eyeOpen * blink,
                 eyeScale      : expression.eyeScale + (listening * SMILEY_LISTENING_EYE_BOOST),
                 brows         : browsAlways ? 1 : expression.brows,
@@ -479,6 +481,8 @@ export function useFaceController(
                 mapKind       : map.kind,
                 map           : map.held,
                 mapRaise      : map.raise,
+                mapOut        : map.out,
+                lookOn        : look.on,
                 timeSec       : nowMs / 1_000,
                 expressionSec : clampRange(nowMs - emotionStartRef.current, 0, Infinity) / 1_000,
             });

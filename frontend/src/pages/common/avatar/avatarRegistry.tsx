@@ -143,13 +143,13 @@ const SMILEY_BROWS_AVATAR: AvatarEntry = {
 };
 
 // The smiley's face controller drawn as a silver robot with a screen for a face (the same actions, resting faces, and plans,
-// and lights that a plan can color)
+// with lights that a plan can color, a laptop it types on, and hologram screens that open beside it)
 const ROBOT_AVATAR: AvatarEntry = {
     id             : "robot",
     label          : "Robot (2D)",
     features       : ["gaze", "conversationState", "speechLevel", "speechGaze", "sleep"],
     restingOptions : SMILEY_RESTING_OPTIONS,
-    plans          : {...SMILEY_PLAN_CATALOG, lights: true},
+    plans          : {...SMILEY_PLAN_CATALOG, props: [...SMILEY_PLAN_CATALOG.props, "laptop", "hologram"], gazeFrames: [...SMILEY_PLAN_CATALOG.gazeFrames, "laptop", "hologram_left", "hologram_right"], lights: true},
     render         : (props: AvatarProps): ReactElement => <RobotAvatar {...props} />,
 };
 

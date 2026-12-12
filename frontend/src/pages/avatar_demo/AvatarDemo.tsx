@@ -17,9 +17,10 @@ group of controls shows at a time and each scrolls on its own:
     controls (gaze, conversation state, speech level, sleep), the light each
     conversation state shows and light colors by hand (avatars drawn with
     lights: the Robot, which the page opens on), and the props, behind a second
-    row of tabs: the Map Task's map and the planning card, each with its
-    examples (avatars whose plans hold each), then the faces that show a hand
-    and the ones with hearts (those belong to a face, not to the body)
+    row of tabs: the Map Task's map, the planning card, the laptop, and the
+    hologram screens, each with its examples (avatars whose plans have each),
+    then the faces that show a hand and the ones with hearts (those belong to
+    a face, not to the body)
   - beside it: the action buttons, the example plans, the log of everything
     sent (and how each example plan ended), and the demo's setup (the avatar,
     its resting face, and each action's hold and strength)
@@ -62,9 +63,12 @@ import        LightsGroup                                                 from "
 import        MapTaskGroup                                                from "./components/MapTaskGroup";
 import        PlanExamplesGroup                                           from "./components/PlanExamplesGroup";
 import        PlanningCardGroup                                           from "./components/PlanningCardGroup";
+import        RobotPropGroup                                              from "./components/RobotPropGroup";
 import        StateLightsGroup                                            from "./components/StateLightsGroup";
 import      { DEMO_DEFAULT_DURATION_MS                                  } from "./utils/durationOptions";
 import type { PlanExample                                               } from "./utils/planExamples";
+import      { DEMO_HOLOGRAM_CONTROLS, DEMO_HOLOGRAM_EXAMPLES            } from "./utils/robotPropExamples";
+import      { DEMO_LAPTOP_CONTROLS, DEMO_LAPTOP_EXAMPLES                } from "./utils/robotPropExamples";
 import      { useActionLog                                              } from "./utils/useActionLog";
 import      { usePlanExamples                                           } from "./utils/usePlanExamples";
 import      { useSampleReply                                            } from "./utils/useSampleReply";
@@ -303,6 +307,30 @@ export function AvatarDemo(): ReactElement {
     const propTabs: SideTab[] = [];
     if (entry.plans?.props.includes("map" ) === true) propTabs.push({id: "map",  label: "Map",           content: <MapTaskGroup      onRun={runExample} onClearSetup={clearSetup} setupOn={examples.setupOn} />});
     if (entry.plans?.props.includes("card") === true) propTabs.push({id: "card", label: "Planning Card", content: <PlanningCardGroup onRun={runExample} onClearSetup={clearSetup} setupOn={examples.setupOn} />});
+
+    // The Robot's own props: each one's moves by hand in button order, and its examples
+    if (entry.plans?.props.includes("laptop") === true) propTabs.push({id: "laptop", label: "Laptop", content: (
+        <RobotPropGroup
+            controls     = {[DEMO_LAPTOP_CONTROLS.out, DEMO_LAPTOP_CONTROLS.raise, DEMO_LAPTOP_CONTROLS.lower, DEMO_LAPTOP_CONTROLS.lookAt, DEMO_LAPTOP_CONTROLS.lookUp]}
+            examples     = {DEMO_LAPTOP_EXAMPLES}
+            label        = "Laptop"
+            onClearSetup = {clearSetup}
+            onRun        = {runExample}
+            putAway      = {DEMO_LAPTOP_CONTROLS.away}
+            setupOn      = {examples.setupOn}
+        />
+    )});
+    if (entry.plans?.props.includes("hologram") === true) propTabs.push({id: "hologram", label: "Hologram Screens", content: (
+        <RobotPropGroup
+            controls     = {[DEMO_HOLOGRAM_CONTROLS.out, DEMO_HOLOGRAM_CONTROLS.raise, DEMO_HOLOGRAM_CONTROLS.lower, DEMO_HOLOGRAM_CONTROLS.lookRight, DEMO_HOLOGRAM_CONTROLS.lookLeft, DEMO_HOLOGRAM_CONTROLS.lookUp]}
+            examples     = {DEMO_HOLOGRAM_EXAMPLES}
+            label        = "Hologram screens"
+            onClearSetup = {clearSetup}
+            onRun        = {runExample}
+            putAway      = {DEMO_HOLOGRAM_CONTROLS.away}
+            setupOn      = {examples.setupOn}
+        />
+    )});
 
     // Hands and hearts belong to a face, not the body, so their tabs list the faces that show one (avatars with the Smiley's faces)
     if (entry.plans !== null) propTabs.push(

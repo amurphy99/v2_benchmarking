@@ -18,8 +18,8 @@ Frames are checked where they arrive (`avatarPlanChecks`).
 export const PLAN_FEEDBACK_MODES = ["none", "end", "steps"] as const;
 export const PLAN_MOMENT_NAMES   = ["previous", "reply_text", "reply_audio", "reply_end"] as const;
 export const PLAN_STATES         = ["idle", "listening", "thinking"] as const;
-export const GAZE_FRAMES         = ["user", "screen", "map", "card"] as const;
-export const PROP_NAMES          = ["map", "card"] as const;
+export const GAZE_FRAMES         = ["user", "screen", "map", "card", "laptop", "hologram_left", "hologram_right"] as const;
+export const PROP_NAMES          = ["map", "card", "laptop", "hologram"] as const;
 export const AUTO_BEHAVIORS      = ["idle_glances", "thinking_look", "speech_gaze", "listening_motions", "state_eyes"] as const;
 export const LIGHT_COLORS        = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "lilac", "pink", "white"] as const;
 export const LIGHT_ZONES         = ["antennas", "face", "glow"] as const;
@@ -44,9 +44,9 @@ export type PlanPoint = [number, number];
 // A `light` color given as "#rrggbb": its red, green, and blue channels, 0-255 each
 export type PlanRgb = [number, number, number];
 
-// A gaze frame on a held prop: its points run 0 to 1 across and down it (§8.2), where the others run -1 to 1
+// A gaze frame on a prop: its points run 0 to 1 across and down it (§8.2), where the others run -1 to 1
 export function isPropFrame(on: GazeFrame): boolean {
-    return (on === "map") || (on === "card");
+    return (on !== "user") && (on !== "screen");
 }
 
 // The moment a step is measured from
@@ -57,7 +57,7 @@ export type FaceAction      = "rest" | {name: string; strength: number; hold_ms:
 export type MoveAction      = {name: string; strength: number; speed: number};
 export type AnimationAction = {name: string; strength: number; hold_ms: number | null; tuned: boolean};   // `tuned`: strength or hold_ms was given (held Animations only)
 export type PoseAction      = "rest" | {turn: PlanPoint; tilt: number; move_ms: number | null; hold_ms: number | null};
-export type PropAction      = {hold?: PropName | null; raise: number | null; move_ms: number | null};      // `hold` left out keeps the prop in hand; null `raise` keeps its height
+export type PropAction      = {hold?: PropName | null; raise: number | null; move_ms: number | null};      // `hold` left out keeps the prop out; null `raise` keeps it as raised as it is
 export type BreathAction    = {in_ms: number; depth: number | null; hold_ms: number | null; out_ms: number | null};
 export type BlinkAction     = {ms: number | null};
 export type SoundAction     = {name: string; volume: number};                                              // One of the setup's sounds, played once beside any reply's audio
@@ -77,11 +77,13 @@ export type LightAction = "rest" | (LightLook & {hold_ms: number | null; out_ms:
 // in for the avatar's own wherever no light shows (left out keeps its own)
 export type StateLights = Partial<Record<LightState, LightLook>> & {own?: LightColor | PlanRgb};
 
-// Where a gaze goes in its frame: one point (`at`, or a user `offset`), a scan around a point, or a trace along a path
+// Where a gaze goes in its frame: one point (`at`, or a user `offset`), a scan around a point, a trace along a path,
+// or a read down it line by line
 export type GazeLook =
     | {kind: "point"; at: PlanPoint}
     | {kind: "scan";  around: PlanPoint; radius: number; fix_ms: [number, number] | null}
-    | {kind: "trace"; path: PlanPoint[]; speed: number | null};
+    | {kind: "trace"; path: PlanPoint[]; speed: number | null}
+    | {kind: "read";  lines: number | null; line_ms: number | null};
 export type GazeAction = "release" | {on: GazeFrame; look: GazeLook; head: number | null; hold_ms: number | null};
 
 // Everything one step does at once (`reset` runs first)

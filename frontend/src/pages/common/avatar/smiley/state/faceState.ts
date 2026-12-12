@@ -9,9 +9,10 @@ renderer reuses every expression and behavior unchanged. Every field is a number
 spirals, hearts), teeth, and the extras are crossfade amounts for the same
 reason. The one exception is `objects`, the hands and hearts the face shows:
 each is placed by its face and blends by its own rules (`objects/faceObjects`).
-The held prop's fields (`mapKind`, `map`, `mapRaise`) never blend either: no named
-face sets them, and the controller's prop layer fills them in every frame. The
-antenna sway (`antennaSwayX`, `antennaSwayY`) is filled in the same way.
+The prop's fields (`mapKind`, `map`, `mapRaise`, `mapOut`) never blend either: no
+named face sets them, and the controller's prop layer fills them in every frame.
+The antenna sway (`antennaSwayX`, `antennaSwayY`) and the frame a plan's look is
+in (`lookOn`) are filled in the same way.
 
 Some fields are for avatars drawn with their own lights and antennas (the Robot,
 `robot/`): `glow`, `antennaPerk`, the antenna sway, and `faceTint`, which tells
@@ -28,9 +29,9 @@ Every named face starts from `SMILEY_BASE_FACE` and lists only what it changes
 (`actions/faceAnimations.ts`).
 
 */
-import type { LightState, LightZone, PropName } from "@/hooks/live-chat/avatarPlanFrames";
-import type { FaceObject, ObjectPlacement     } from "../objects/faceObjects";
-import      { blendObjects, resolveObjects    } from "../objects/faceObjects";
+import type { GazeFrame, LightState, LightZone, PropName } from "@/hooks/live-chat/avatarPlanFrames";
+import type { FaceObject, ObjectPlacement                } from "../objects/faceObjects";
+import      { blendObjects, resolveObjects               } from "../objects/faceObjects";
 
 // Face fill color, 0-255 per channel (other faces' colors are in `actions/faceExpressions.ts`)
 const SMILEY_YELLOW_RGB = [255, 206,  64] as const;
@@ -111,10 +112,14 @@ export type FaceState = {
     // Objects on and around the face (hands, floating hearts), each placed and faded in by its own numbers
     objects : FaceObject[];
 
-    // The held prop (the map or the card), in front of the body (set by the prop layer, never by a face)
+    // The prop (the map, the card, the laptop, or the hologram screens), set by the prop layer, never by a face
     mapKind  : PropName;   // Which prop it is
-    map      : number;     // How far into view it is held, 0 (put away below the frame) to 1
-    mapRaise : number;     // 0 (lowered to the chin) to 1 (raised to just under the eyes)
+    map      : number;     // How far out it is, 0 (away) to 1
+    mapRaise : number;     // 0 (lowered) to 1 (raised), which each prop shows its own way (`behavior/mapTask.ts`)
+    mapOut   : boolean;    // It is out or on its way out (false from the moment it is told to go away)
+
+    // The frame a plan's look is in this frame (null for none), for a prop that reacts to being looked at
+    lookOn : GazeFrame | null;
 
     // Extras
     tear      : number;   // Tear drop running down one cheek, 0 to 1
@@ -154,10 +159,10 @@ export type FaceState = {
 };
 
 // What a named face writes: changes to the base face, with its objects placed by spot (`objects/faceObjects`)
-export type FaceChanges = Partial<Omit<FaceState, "objects" | "mapKind" | "map" | "mapRaise" | "antennaSwayX" | "antennaSwayY" | "lights" | "breath" | "pulseSwell">> & {objects?: ObjectPlacement[]};
+export type FaceChanges = Partial<Omit<FaceState, "objects" | "mapKind" | "map" | "mapRaise" | "mapOut" | "lookOn" | "antennaSwayX" | "antennaSwayY" | "lights" | "breath" | "pulseSwell">> & {objects?: ObjectPlacement[]};
 
-// Number fields that blend (everything but the color, the objects, the held prop, the antenna sway, the lights, the breath, the pulse's swell, and the clocks)
-type FaceNumberKey = Exclude<keyof FaceState, "faceRgb" | "objects" | "mapKind" | "map" | "mapRaise" | "antennaSwayX" | "antennaSwayY" | "lights" | "breath" | "pulseSwell" | "timeSec" | "expressionSec">;
+// Number fields that blend (everything but the color, the objects, the prop, the look's frame, the antenna sway, the lights, the breath, the pulse's swell, and the clocks)
+type FaceNumberKey = Exclude<keyof FaceState, "faceRgb" | "objects" | "mapKind" | "map" | "mapRaise" | "mapOut" | "lookOn" | "antennaSwayX" | "antennaSwayY" | "lights" | "breath" | "pulseSwell" | "timeSec" | "expressionSec">;
 const FACE_NUMBER_KEYS: FaceNumberKey[] = [
     "gazeX", "gazeY", "turnX", "turnY", "tilt", "wander",
     "eyeOpen", "eyeScale", "eyeInset", "eyeOval", "lidAngle", "squint", "eyeArc", "eyeArcBend", "spiral", "heartEyes",
@@ -230,6 +235,8 @@ export const SMILEY_BASE_FACE: FaceState = {
     mapKind       : "map",
     map           : 0,
     mapRaise      : 0,
+    mapOut        : false,
+    lookOn        : null,
     tear          : 0,
     fearShade     : 0,
     frost         : 0,

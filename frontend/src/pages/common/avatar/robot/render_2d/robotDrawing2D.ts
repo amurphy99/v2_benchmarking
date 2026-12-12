@@ -24,6 +24,11 @@ import type { FaceLayout, Point } from "@/pages/common/avatar/smiley/render_2d/f
 import      { iciclePath        } from "@/pages/common/avatar/smiley/render_2d/faceDrawing2D";
 import type { FaceState         } from "@/pages/common/avatar/smiley/state/faceState";
 
+// Frame around the head, in face units
+export const ROBOT_VIEW_HALF_W = 144;    // Beside the head, for its ear pads, sways, and the hearts
+export const ROBOT_VIEW_TOP    = -155;   // Above it, for the antennas, bounces, and the Zs
+export const ROBOT_VIEW_BOTTOM = 132;    // Below it, for its shadow, icicles, and a hand on the chin (a put-away prop waits just under it)
+
 // Head: a rounded box, wider than tall
 export const ROBOT_HEAD_W   = 220;
 export const ROBOT_HEAD_TOP = -74;   // Height of its top edge

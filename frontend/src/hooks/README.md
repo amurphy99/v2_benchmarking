@@ -16,6 +16,7 @@ TODO:
  │
  ├── style/                  # Dynamic style helpers
  │   ├── useElementHeight.ts # Share height with another element on the page
+ │   ├── useElementSize.ts   # Follow an element's width and height as it changes
  │   └── ...
  │
  ├── live-chat/                  # The main chat page for users

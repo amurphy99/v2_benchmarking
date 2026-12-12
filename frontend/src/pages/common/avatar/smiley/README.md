@@ -46,7 +46,7 @@ own renderer (see [The Robot](#the-robot)).
  │   ├── passiveMotions.ts     # Passive motions on channels (listening sway, head cock; breathing's channel)
  │   ├── breathing.ts          # Breathing rhythm, deliberate breaths (yawn), and the breath before speaking
  │   ├── gaze.ts               # Where the eyes and head point: automatic looks, and plans' looks and poses
- │   ├── mapTask.ts            # The held prop (the Map Task map or the planning card): picked up or put away, raised or lowered
+ │   ├── mapTask.ts            # The prop (the map, the card, or the Robot's laptop or hologram screens): out or away, raised or lowered, at each one's own pace
  │   ├── antenna.ts            # How far antenna tips trail the head (for avatars drawn with antennas: the Robot)
  │   └── lights.ts             # Each conversation state's light, and a plan's color over it (for avatars drawn with lights: the Robot)
  │
@@ -101,8 +101,9 @@ Outside this folder:
    2. **Offsets:** the movement or timed animation playing (one at a time),
       plus the passive motions: a sway or head cock while listening (never
       during a movement or animation) and breathing (always).
-   3. **The held prop** (`behavior/mapTask.ts`), when one is held: the map or the
-      card, how far into view, and how far raised.
+   3. **The prop** (`behavior/mapTask.ts`), when one is out: which one (the map
+      or the card; on the Robot, also its laptop or hologram screens), how far
+      out, and how far raised.
    4. **Gaze** (`behavior/gaze.ts`), by priority: a point the page set → a
       backend plan's look (a point on the user, the screen, or the held map or card, a scan,
       or a trace) → the speech phase's look → the conversation state's look →
@@ -318,10 +319,20 @@ expressions** below).
 
 ```diff
  robot/
- ├── RobotAvatar.tsx           # Entry component: this folder's controller as the avatar handle, drawn by its renderer
+ ├── RobotAvatar.tsx           # Entry component: this folder's controller as the avatar handle, drawn by its renderer, with its own props
  ├── robotExpressions.ts       # The expressions it reshapes: its changes to each, by name
+ ├── props/
+ │   ├── robotProps.ts         # What the laptop and the screens do each frame (typing, opening, moving content), and where each is for the gaze
+ │   ├── laptopLook.ts         # The laptop's look: its view, size, place, and colors
+ │   ├── laptopShape.ts        # The laptop flattened onto the screen, and its keys
+ │   ├── hologramLook.ts       # The screens' look, and their size and distance for the room beside the avatar
+ │   └── hologramContent.ts    # Made-up screen content: scribbled text and image squares
  └── render_2d/
-     ├── RobotFace2D.tsx       # The whole avatar: shadow, head, screen, the face on it, objects, held prop
+     ├── RobotFace2D.tsx       # The whole avatar: shadow, head, screen, the face on it, objects, the held map or card, the laptop
+     ├── RobotLaptop2D.tsx     # The laptop: base and keys, typing hands, lid and logo
+     ├── RobotLaptopGlow2D.tsx # The light the open laptop throws on the chin
+     ├── RobotHologram2D.tsx   # The hologram screens, placed in the avatar's box and turned in depth (a layer over it)
+     ├── RobotHologramPanel2D.tsx # One screen: glass, content, border
      ├── RobotShell2D.tsx      # The head: silver shell, ear pads, antennas
      ├── RobotAntenna2D.tsx    # One antenna: stalk and lit ball
      ├── RobotGlass2D.tsx      # The screen without the face: bezel, glass, the face's light on it, reflections, and the fear shade and frost
@@ -329,7 +340,7 @@ expressions** below).
      ├── RobotEye2D.tsx        # One eye (a pill with a shine) and its brow
      ├── RobotMouth2D.tsx      # The mouth in light: an even line, or an outlined opening with a tongue or a grille of teeth
      ├── robotColors.ts        # The shell and light colors, how an emotion tints them, and each light zone's color from the lights layer
-     └── robotDrawing2D.ts     # Head and screen sizes, the feature layout, ear pad and antenna geometry
+     └── robotDrawing2D.ts     # The frame around the head, head and screen sizes, the feature layout, ear pad and antenna geometry
 ```
 
 * **Shared drawing:** the eyes, brows, and mouth use `render_2d/faceDrawing2D.ts`
@@ -380,11 +391,27 @@ expressions** below).
   by `swell` in `behavior/lights.ts`).
 * **A dim face leaves the glass dark:** the light on the glass is as bright as
   `glow`, so the sleeping face (and the sad ones) show on dark glass.
+* **Its own props:** a plan brings out the laptop or the hologram screens with
+  the `prop` action, like the map (`HARNESS_PROTOCOL.md` §3.3). The controller
+  keeps which prop is out, how far, how far raised, and the frame a plan's look
+  is in; `robot/props/robotProps.ts` adds what each does with that, stepped
+  once a frame by `RobotAvatar`. The laptop is typed on while the avatar looks
+  at it with its lid open, and a screen's content moves while the avatar looks
+  at that screen, so a plan only brings one out and looks at it. Both have
+  places of their own, so a look at one turns the whole head to face it
+  (`PropSpots` in `behavior/gaze.ts`). The laptop is part of the Robot's
+  drawing. The screens hang beside it, past its own frame, so they are a layer
+  over the avatar's box, sized to the room the box leaves beside the head.
 * **To tune it:**
 
 | To tune… | Look in |
 |---|---|
 | Shell and light colors, and how strongly an emotion tints the shell | `robot/render_2d/robotColors.ts` |
+| How the laptop looks and where it sits (its turn, size, place, color, logo) | `ROBOT_LAPTOP_LOOK` in `robot/props/laptopLook.ts` |
+| How the screens look (their angle, glass, color, how they open, how each one's content moves), and their size in each box | `ROBOT_HOLOGRAM_LOOK` and `ROBOT_HOLOGRAM_FITS` in `robot/props/hologramLook.ts` |
+| How fast each prop comes out, goes away, rises, and lowers | `SMILEY_PROP_MOVES` in `behavior/mapTask.ts` |
+| The typing (bursts, pauses, taps) and how fast a screen's content moves | `robot/props/robotProps.ts` |
+| How far the head turns to a prop beside it, and how the eyes read | `SMILEY_SPOT_*` and `SMILEY_READ_*` in `behavior/gaze.ts` |
 | Its shade of each color a light can name | `ROBOT_LIGHT_COLORS` in `robot/render_2d/robotColors.ts` |
 | How long a light takes to fade in and back when the frame doesn't say | `behavior/lights.ts` |
 | Each conversation state's light in a chat | `STATE_LIGHTS` in `backend/chat_app/websocket/harnesses/features/state_lights/config.py` (try a table first on the demo page's State Lights group) |

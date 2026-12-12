@@ -47,7 +47,8 @@ and a task chat's run saves it.
 * The Robot is the Smiley's face controller with its own renderer (`robot/`),
   so everything below about the Smiley's actions, plans, and setups holds for
   it too. `smiley/README.md` covers what the two share and where the Robot is
-  tuned.
+  tuned. The Robot also has two props the Smiley doesn't: a laptop it types
+  on, and hologram screens that open beside it (`robot/props/`).
 * `smiley` and `robot` are `UserSettings.modelChoice` values, so a participant
   can be given either, and a new account starts with `robot`. `smiley-brows` is
   not, so it can only be picked for one chat in the chat page's setup, or on the
@@ -185,8 +186,8 @@ Each step has a moment, a length, and its actions.
 | `move` | Plays a movement (Nod, Shake No, …), scaled by `strength`, faster or slower by `speed` |
 | `animation` | Plays an animation: a held one (Ponder) acts like a face, a timed one (Yawn, the Glances) runs its length |
 | `pose` | Holds the head turned and leaning, on top of the face's own pose, for a hold. `"rest"` eases out |
-| `gaze` | Looks at a point, scans around one, or traces a path, in the `user`, `screen`, `map`, or `card` frame, for a hold. `head` turns the head along by a share. `"release"` goes back to the automatic look |
-| `prop` | Picks up or puts away the map or the card (`hold`), and raises it from 0 to 1 (`raise`) |
+| `gaze` | Looks at a point, scans around one, traces a path, or reads line by line, in the `user`, `screen`, `map`, or `card` frame, for a hold. `head` turns the head along by a share. `"release"` goes back to the automatic look. The Robot can also look at its `laptop` and at each hologram screen (`hologram_left`, `hologram_right`), which turns its whole head to face them |
+| `prop` | Brings out or puts away the map or the card (`hold`), and raises it from 0 to 1 (`raise`). On the Robot, also the `laptop` (raising opens its lid) and the `hologram` screens (raising grows them from chips to full size) |
 | `breath` | One deliberate breath: in, held (a null hold lasts until "speaking" starts, at most 2.5 s), and out |
 | `blink` | One blink now |
 | `sound` | Plays one of the setup's short sounds ("mm-hm") beside any reply's audio. The plans hook plays it (`plans/planSounds.ts`), not the face |
@@ -203,6 +204,9 @@ Each step has a moment, a length, and its actions.
   and to the viewer's right. A spot's look follows how far the prop is raised.
   The card is the same size as the map, so the same spot looks the same way on
   either.
+* **The laptop and the hologram screens:** 0 to 1 across and down each. The
+  laptop's points are its screen as the avatar reads it (we see its lid's
+  back, so they flip on our screen); a hologram screen's are as we see it.
 
 ### 3.5 Names
 
@@ -311,7 +315,7 @@ only change the layers' state; the frame loop builds the next frame from them.
 | `move` | The movement playing (one at a time), resized and sped up | `actions/faceMotions.ts` |
 | `animation` | Held: like a face. Timed: its face, motion, and breath over its length | `actions/faceAnimations.ts` |
 | `pose`, `gaze` | Where the eyes and head point | `behavior/gaze.ts` |
-| `prop` | The map or the card: which one, how far into view, and how far raised | `behavior/mapTask.ts`, `render_2d/SmileyMap2D.tsx` |
+| `prop` | The prop: which one, how far out, and how far raised (each prop's own pace, and what waits for what) | `behavior/mapTask.ts`, `render_2d/SmileyMap2D.tsx` (the map and the card), `robot/props/` and `robot/render_2d/RobotLaptop2D.tsx`, `RobotHologram2D.tsx` (the Robot's laptop and screens) |
 | `breath` | A deliberate breath over the breathing rhythm | `behavior/breathing.ts` |
 | `blink`, `state` | A blink request, and the backend's conversation state | `useFaceController.ts` |
 | `light` | A plan's color on each zone of the lights, fading in and back over the state's light (the Robot draws it; the Smiley has none) | `behavior/lights.ts`, `robot/render_2d/robotColors.ts` |
@@ -454,10 +458,10 @@ background (a dark wall over a lit floor, so its shadow still shows).
 Everything else is in two sets of tabs, one group showing at a time:
 
 * **Under the avatar:** Face Controls, State Lights, Lights, and Props, which
-  has a second row of tabs: the Map and the Planning Card, then Hands and
-  Hearts (each only for avatars that support it). Hands and hearts are not
-  props: each belongs to a face, so those two tabs are shortcuts to the faces
-  and animations that show one.
+  has a second row of tabs: the Map, the Planning Card, the Laptop, and the
+  Hologram Screens, then Hands and Hearts (each only for avatars that support
+  it). Hands and hearts are not props: each belongs to a face, so those two
+  tabs are shortcuts to the faces and animations that show one.
 * **Beside it:** Actions (the action buttons, the `robot_action` path), Plans
   (the example plans), Sent (the log of everything sent), and Setup (the
   avatar, its resting face, and each action's hold and strength).
@@ -479,6 +483,12 @@ The groups of example plans, for avatars that can run plans:
   worked out, then one reply behavior each (checking its constraints, glancing at
   an item, writing a choice in, pondering, apologizing, the approved plan), plus
   the item-glance and back-to-listening cues.
+* **Props, Laptop and Hologram Screens:** each prop by hand (out, away, raised,
+  lowered, a look at it and back at the user) and three example turns
+  (`utils/robotPropExamples.ts`). No chat uses these two yet, so the examples
+  are the turns they were designed around: the prop comes out as the avatar
+  starts thinking, it turns to it and reads, and the prop goes away a moment
+  into the reply (or stays, shut or shrunk, until the reply ends).
 * **State Lights** (avatars drawn with lights: the Robot): a table, with a
   row per conversation state for that state's light (its color or none, its
   zones, its strength, its onset, and whether it is steady or pulses; a pulse
@@ -676,9 +686,10 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │   │   ├── actions/smileyActions.ts  # Name lookup, the moods, and the plan catalog
      │   │   └── behavior/                 # Gaze and poses (the idle look too), the map, breathing, listening motions, antenna sway, each state's light and a plan's
      │   ├── robot/                        # The Robot: the Smiley's face controller, drawn as a silver robot
-     │   │   ├── RobotAvatar.tsx           # Entry component: the controller as the avatar handle, drawn by its renderer
+     │   │   ├── RobotAvatar.tsx           # Entry component: the controller as the avatar handle, drawn by its renderer, with its own props
      │   │   ├── robotExpressions.ts       # The expressions it reshapes for its screen
-     │   │   └── render_2d/                # Its renderer: head, screen, eyes, mouth, colors and lights (the shape math is the Smiley's)
+     │   │   ├── props/                    # Its laptop and hologram screens: how each looks, what each does every frame, and where each is
+     │   │   └── render_2d/                # Its renderer: head, screen, eyes, mouth, colors and lights (the shape math is the Smiley's), the laptop, and the screens
      │   └── GltfRobotAvatar.tsx           # The 3D QT and Buddy avatars (with GltfRobotScene, QTModel, BuddyModel)
      │
      ├── common/debug/                     # What the chat page's debug mode and the admin pages share
@@ -704,10 +715,11 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │   ├── utils/usePlanExamples.ts      # Sends them like a backend, plays their replies, reports how each ended
      │   ├── utils/sampleMap.ts            # The made-up map's landmarks and start
      │   ├── utils/sampleCard.ts           # The planning card's constraints and item lines
+     │   ├── utils/robotPropExamples.ts    # The laptop's and the hologram screens' moves by hand and example turns
      │   ├── utils/useSampleReply.ts       # Plays the sample reply through the chat's audio player, sentences numbered
      │   ├── utils/useSimulatedTurn.ts     # "Think, then reply" on the `robot_action` path
      │   ├── utils/useActionLog.ts         # The log of everything sent
-     │   └── components/                   # The groups (State Lights and its rows, Lights, Map Task, Planning Card, Example Plans, the pictures, the log, …)
+     │   └── components/                   # The groups (State Lights and its rows, Lights, Map Task, Planning Card, the Robot's props, Example Plans, the pictures, the log, …)
      │
      └── admin/
          ├── capabilities/profiles.ts      # Each avatar's admin and demo buttons

@@ -38,6 +38,8 @@ const PLAN_MOVE_SPEED_RANGE   = [0.25, 4    ] as const;   // `move.speed`
 const PLAN_POSE_TILT_DEG      = 30;                       // `pose.tilt`, either way
 const PLAN_TRACE_SPEED_RANGE  = [0.05, 10   ] as const;   // `gaze` trace speed, frame units per second
 const PLAN_SCAN_FIX_MS_RANGE  = [50,   5_000] as const;   // `gaze` scan fixations
+const PLAN_READ_LINES_RANGE   = [1,    12   ] as const;   // `gaze` read: lines before it starts over
+const PLAN_READ_LINE_MS_RANGE = [200,  5_000] as const;   // `gaze` read: time on each line
 const PLAN_BREATH_IN_MS_RANGE = [100,  5_000] as const;
 const PLAN_BREATH_OUTMS_RANGE = [100,  8_000] as const;
 const PLAN_BREATH_DEPTH_RANGE = [0.005, 0.06] as const;   // Size change at the top, as a fraction
@@ -277,13 +279,14 @@ function readPose(value: unknown, path: string): PoseAction {
     };
 }
 
-// Where the eyes go: a point, a scan, or a trace in one frame, or "release" (only one of `at`, `offset`, `scan`, `trace`)
+// Where the eyes go: a point, a scan, a trace, or a read in one frame, or "release" (only one of `at`, `offset`, `scan`,
+// `trace`, `read`)
 function readGaze(value: unknown, path: string): GazeAction {
     if (value === "release") return "release";
-    const gaze  = readObject(value, path, ["on", "at", "offset", "scan", "trace", "speed", "head", "hold_ms"]);
+    const gaze  = readObject(value, path, ["on", "at", "offset", "scan", "trace", "read", "speed", "head", "hold_ms"]);
     const on    = readRequiredChoice(gaze, "on", path, GAZE_FRAMES);
-    const modes = ["at", "offset", "scan", "trace"].filter((key: string) => key in gaze);
-    if (modes.length > 1) reject(path, `can hold only one of at, offset, scan, trace (it has ${modes.join(", ")})`);
+    const modes = ["at", "offset", "scan", "trace", "read"].filter((key: string) => key in gaze);
+    if (modes.length > 1) reject(path, `can hold only one of at, offset, scan, trace, read (it has ${modes.join(", ")})`);
 
     // Points run 0 to 1 on a held prop and -1 to 1 elsewhere
     const [low, high] = isPropFrame(on) ? [0, 1] : [-1, 1];
@@ -298,8 +301,12 @@ function readGaze(value: unknown, path: string): GazeAction {
     }
     else if (gaze.scan  !== undefined) { look = readScan(gaze.scan, `${path}.scan`, on, low, high); }
     else if (gaze.trace !== undefined) { look = {kind: "trace", path: readPath(gaze.trace, `${path}.trace`, low, high), speed: readNumber(gaze, "speed", path, PLAN_TRACE_SPEED_RANGE[0], PLAN_TRACE_SPEED_RANGE[1]) ?? null}; }
+    else if (gaze.read !== undefined) {
+        if (on === "user") reject(`${path}.read`, "there is nothing to read on the user");
+        look = readLines(gaze.read, `${path}.read`);
+    }
     else if (on === "user")            { look = {kind: "point", at: [0, 0]}; }
-    else                               { reject(path, `needs at, scan, or trace on the ${on}`); }
+    else                               { reject(path, `needs at, scan, trace, or read on the ${on}`); }
     if ((gaze.speed !== undefined) && (look.kind !== "trace")) reject(`${path}.speed`, "only works with trace");
 
     return {on, look, head: readNumber(gaze, "head", path, 0, 1) ?? null, hold_ms: readNullableWhole(gaze, "hold_ms", path, 0, PLAN_MAX_MS) ?? null};
@@ -318,12 +325,22 @@ function readScan(value: unknown, path: string, on: GazeFrame, low: number, high
     };
 }
 
+// A read down the frame, a line at a time (how many lines before it starts over, and how long each takes)
+function readLines(value: unknown, path: string): GazeLook {
+    const read = readObject(value, path, ["lines", "line_ms"]);
+    return {
+        kind    : "read",
+        lines   : readWhole(read, "lines",   path, PLAN_READ_LINES_RANGE[0],   PLAN_READ_LINES_RANGE[1]  ) ?? null,
+        line_ms : readWhole(read, "line_ms", path, PLAN_READ_LINE_MS_RANGE[0], PLAN_READ_LINE_MS_RANGE[1]) ?? null,
+    };
+}
+
 // A trace's path: 2 to 64 points in the frame's range
 function readPath(value: unknown, path: string, low: number, high: number): PlanPoint[] {
     return readList(value, path, 2, PLAN_MAX_PATH_POINTS).map((point: unknown, i: number): PlanPoint => readPoint(point, `${path}[${i}]`, low, high));
 }
 
-// The held prop: picked up, put away, raised, or lowered (at least one of `hold` and `raise`)
+// The prop: brought out, put away, raised, or lowered (at least one of `hold` and `raise`)
 function readProp(value: unknown, path: string): PropAction {
     const prop = readObject(value, path, ["hold", "raise", "move_ms"]);
     if ((prop.hold === undefined) && (prop.raise === undefined)) reject(path, "needs hold or raise");
