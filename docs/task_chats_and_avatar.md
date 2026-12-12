@@ -40,9 +40,11 @@ The READMEs below cover each part, in a sensible reading order.
 <!-- -------------------------------------------------------------------------------- -->
 ## Not documented yet
 
-- **Cooperative Planning** has no README of its own; it is described only in the
-  chat types table in `harnesses/README.md` and in its code
-  (`backend/chat_app/websocket/harnesses/cooperative_planning/`).
+- **Cooperative Planning** has no README of its own; it is described only in
+  `harnesses/README.md` (the chat types table, and "Planning chat types") and in
+  its code: what every planning chat type shares
+  (`backend/chat_app/websocket/harnesses/planning/`), and its own scenarios and
+  words (`backend/chat_app/websocket/harnesses/cooperative_planning/`).
 - **The chat page and the admin pages** have no README. That covers the configure-chat
   modal (`frontend/src/pages/chat/chatModes.ts`), the map panel, the
   live page's Task tab (`frontend/src/pages/admin/components/LiveSidePanel.tsx`),

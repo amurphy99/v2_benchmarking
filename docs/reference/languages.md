@@ -6,7 +6,7 @@ What works in each language a chat can run in, and which content has been transl
 A chat runs in one language from start to finish. Each participant's language (`Profile.language`) is set from the **Language** dropdown on the admin **Participants** page.
 
 
-> **Note:** Not sure how to address participants in languages that differentiate between formal and informal speech (e.g., *du*, *εσύ*). *Discussed more in [`scenarios.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios.py).*
+> **Note:** Not sure how to address participants in languages that differentiate between formal and informal speech (e.g., *du*, *εσύ*). *Discussed more in [`scenarios.py`](../../backend/chat_app/websocket/harnesses/planning/scenarios.py).*
 
 
 > **[Translations Pending Review](#translated-content):**\
@@ -55,7 +55,7 @@ Content written in English in the codebase, and whether it has a German or Greek
 | | | | |
 | **Speech Tasks** | | | |
 | Planning scenarios (all 11; three have their cards done) | [`scenarios/`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/) | ⏳ | ⏳ |
-| Planning card labels ("Your card") | [`plan_state.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/plan_state.py) | ⚠️ | ⚠️ |
+| Planning card labels ("Your card") | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py) | ⚠️ | ⚠️ |
 | Map Task landmark names (all 5 maps) | [`maps/`](../../backend/chat_app/websocket/harnesses/map_task/maps/) | ⚠️ | ⚠️ |
 | Speech elicitation topic openings (all 3) | [`topics.py`](../../backend/chat_app/websocket/harnesses/speech_elicitation/topics.py) | ⚠️ | ⚠️ |
 | Avatar's scripted lines (intro, "say that again", recaps) | Each task's harness code | ⚠️ | ⚠️ |
@@ -117,10 +117,10 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Scenario: `house_party` | | [`house_party.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/house_party.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/house_party.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/house_party.json) |
 | Scenario: `movie_night` | | [`movie_night.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/movie_night.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/movie_night.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/movie_night.json) |
 | Scenario: `weekend_activity` | | [`weekend_activity.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/weekend_activity.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/weekend_activity.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/weekend_activity.json) |
-| Card labels | "Your card", "Only you know these:", "Plan complete" | [`plan_state.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/plan_state.py) | ⚠️ | ⚠️ |
+| Card labels | "Your card", "Only you know these:", "Plan complete" | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py) | ⚠️ | ⚠️ |
 | Intro rules, and the read-back | "Here's how it works…", and "So that's … Anything you'd change?" once everything is agreed | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py) | ⚠️ | ⚠️ |
-| Fallback line | Said when no reply could be made: "Sorry, could you say that again?" | [`harness.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/harness.py) | ⚠️ | ⚠️ |
-| Listening sound | "Mm-hm." | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/behaviors.py) | ⚠️ | ⚠️ |
+| Fallback line | Said when no reply could be made: "Sorry, could you say that again?" | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py) | ⚠️ | ⚠️ |
+| Listening sound | "Mm-hm." | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/planning/behaviors.py) | ⚠️ | ⚠️ |
 | | | | | |
 | **Map Task** | | | German | Greek |
 | Landmark names: `demo` | Made up for testing | [`maps/demo.json`](../../backend/chat_app/websocket/harnesses/map_task/maps/demo.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/de/demo.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/el/demo.json) |

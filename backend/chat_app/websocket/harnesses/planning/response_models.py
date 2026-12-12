@@ -1,7 +1,7 @@
 """
 Planning calls' structured outputs: plan changes, the reply, and its behavior.
 --------------------------------------------------------------------------------
-`backend.chat_app.websocket.harnesses.cooperative_planning.response_models`
+`backend.chat_app.websocket.harnesses.planning.response_models`
 
 A call never edits the plan. It proposes changes, each one of a few shapes told
 apart by its `op`, and `plan_state.apply_changes` makes the ones the rules allow.
@@ -11,8 +11,9 @@ only the participant reopens an item or approves the plan, and only the avatar
 reveals its own constraints.
 
 The responses are built once per scenario (`models_for_scenario`), with every
-item and constraint limited to that scenario's ids, so the schema the endpoint
-decodes against only allows names the plan has. The question asked about words
+item and constraint limited to that scenario's ids, and the reply's behavior
+limited to its chat type's menu, so the schema the endpoint decodes against only
+allows names the plan and the chat type have. The question asked about words
 the reply check thinks were misheard (`ClarifyingQuestion`) changes nothing on
 the plan, so it is the same for every scenario. The call that decides which of
 a cut-off reply's changes the user heard picks them by number from a list, so it
@@ -33,15 +34,14 @@ from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
 # From this project
 from ..languages import asks_question
+from ..reactions import ReactionName
 
 # What the avatar does with its card while it says a reply (`behaviors.py`)
 CardBehavior = Literal["glance_at_card", "check_card"]
 
-# This chat's shared reactions (`harnesses/reactions.py`), none with a hand (the card would hide it)
-PlanningReaction = Literal["none", "nod", "smile", "delighted", "love_it", "laugh", "dreamy", "surprised", "curious", "ponder", "sorry"]
-
-# How the avatar acts while it says a reply (`behaviors.py` turns each one into an avatar plan)
-Behavior = Literal[PlanningReaction, CardBehavior]
+# How the avatar acts while it says a reply: a shared reaction (`harnesses/reactions.py`) or a look at its card
+# (`behaviors.py` turns each one into an avatar plan; each chat type's own menu limits its responses)
+Behavior = Literal[ReactionName, CardBehavior]
 
 # The most changes one side makes in a turn
 PLANNING_MAX_CHANGES = 8
@@ -173,7 +173,7 @@ def heard_model(count: int) -> type[HeardChanges]:
 # ================================================================================
 # Responses for One Scenario
 # ================================================================================
-# Every response, with its items and constraints limited to one scenario's ids
+# Every response, with its items and constraints limited to one scenario's ids, and its behavior to one chat type's menu
 @dataclass(frozen=True, slots=True)
 class PlanningModels:
     plan_update     : type[PlanUpdate]
@@ -182,9 +182,13 @@ class PlanningModels:
     quick_reply     : type[QuickReply]
     combined_turn   : type[CombinedTurn]
 
-# Build every response for one scenario's item and avatar constraint ids (once per scenario)
+# Build every response for one scenario and its chat type's behavior menu (once for each pair)
 @functools.cache
-def models_for_scenario(item_ids: tuple[str, ...], constraint_ids: tuple[str, ...]) -> PlanningModels:
+def models_for_scenario(
+    item_ids       : tuple[str, ...],  # The scenario's item ids
+    constraint_ids : tuple[str, ...],  # The avatar's own constraint ids
+    behaviors      : tuple[str, ...],  # Every behavior the chat type's replies can pick (`prompts.behavior_names`)
+) -> PlanningModels:
     # 1) The changes that name an item or a constraint, limited to this scenario's
     item    = (Literal[item_ids], ...)
     suggest = create_model("Suggest", __base__=Suggest, item=item)
@@ -198,13 +202,16 @@ def models_for_scenario(item_ids: tuple[str, ...], constraint_ids: tuple[str, ..
     avatar_change  = Annotated[Union[suggest, agree, reject, reveal],                              Field(discriminator="op")]
     user_changes   = (list[user_change],   Field(max_length=PLANNING_MAX_CHANGES))
     avatar_changes = (list[avatar_change], Field(max_length=PLANNING_MAX_CHANGES))
-    about          = (Literal[item_ids] | None, ...)
 
-    # 3) The responses
+    # 3) How a reply acts, limited to the chat type's menu, and the item it is about
+    behavior = (Literal[behaviors], ...)
+    about    = (Literal[item_ids] | None, ...)
+
+    # 4) The responses
     return PlanningModels(
         plan_update     = create_model("PlanUpdate",     __base__=PlanUpdate,     user_changes=user_changes),
         exchange_update = create_model("ExchangeUpdate", __base__=ExchangeUpdate, user_changes=user_changes, avatar_changes=avatar_changes),
-        spoken_turn     = create_model("SpokenTurn",     __base__=SpokenTurn,     avatar_changes=avatar_changes, about=about),
-        quick_reply     = create_model("QuickReply",     __base__=QuickReply,     about=about),
-        combined_turn   = create_model("CombinedTurn",   __base__=CombinedTurn,   user_changes=user_changes, avatar_changes=avatar_changes, about=about),
+        spoken_turn     = create_model("SpokenTurn",     __base__=SpokenTurn,     avatar_changes=avatar_changes, behavior=behavior, about=about),
+        quick_reply     = create_model("QuickReply",     __base__=QuickReply,     behavior=behavior, about=about),
+        combined_turn   = create_model("CombinedTurn",   __base__=CombinedTurn,   user_changes=user_changes, avatar_changes=avatar_changes, behavior=behavior, about=about),
     )

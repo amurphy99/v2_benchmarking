@@ -86,7 +86,8 @@ reply's audio starts, from a menu of the shared reactions in `reactions.py`: nam
 movements, and animations from the Smiley's catalog (`HARNESS_PROTOCOL.md` §9), each with
 prompt words for what it looks like and when it fits. Every menu starts with `none`, and
 the prompt asks for a reaction only when one fits. A chat type hand-picks its menu (in its
-`response_models.py`) and can word when a reaction fits its own way (in its `prompts.py`).
+`response_models.py`; a planning chat type's is in its `prompts.py`, with the rest of its
+words) and can word when a reaction fits its own way (in its `prompts.py`).
 The avatar's own hands fade while it holds its map or card, so only `speech_elicitation`
 offers the reactions with a hand. Each turn's pick is logged, not saved, and with
 `no_cues` it is still picked, but the reply's plan goes out cut down to the state it sets
@@ -149,29 +150,33 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
  │   ├── cues.py                  # LandmarkGlance, DirectionGlance, MapTaskBackchannels
  │   └── ...
  │
-+├── cooperative_planning/        # Working out a plan together, each side with a brief and private constraints
- │   ├── harness.py               # Opens the chat, answers each turn through the chosen pipeline, and keeps the card current
- │   ├── scenarios.py             # Loads and checks the scenario files and their translations (the format is in its docstring)
-+│   ├── scenarios/                # The English files; `de/` and `el/` hold a translation of each, under the same name
- │   │   ├── dinner_party.json    # A made-up test scenario: a starter, a main course, and a dessert
- │   │   ├── day_trip.json        # A destination, transportation, and lunch, when neither side can drive
- │   │   ├── birthday_party.json  # A place, an activity, and a gift for a friend both sides know
- │   │   ├── movie_night.json     # A movie, a snack, and a day that fits both sides' week
- │   │   ├── hotel_room.json      # A guest and the receptionist: a new room, when to move, and compensation
- │   │   ├── weekend_activity.json # An activity, and when and where to meet
- │   │   ├── club_event.json      # Two college students: a theme, volunteer roles, and an invitation
- │   │   ├── house_party.json     # Snacks and drinks, music, and an activity
- │   │   ├── apartment_hunt.json  # Three apartments: each side's favorite is ruled out by what the other knows
- │   │   ├── camping_trip.json    # Three campsites, and the one left changes what dinner can be
- │   │   └── flight_rebooking.json # A traveler and an airline agent who holds the three flights
++├── planning/                    # What every planning chat type runs: not a chat type itself (Planning chat types, below)
+ │   ├── harness.py               # PlanningHarness: opens the chat, answers each turn through the chosen pipeline, and keeps the card current
+ │   ├── scenarios.py             # Loads and checks a chat type's scenario files and their translations (the format is in its docstring)
  │   ├── plan_state.py            # The plan, the rules for changing it, and the participant's card frame
  │   ├── response_models.py       # The proposed changes, each call's response, the per-scenario schemas, and the clarifying question
- │   ├── prompts.py               # How to plan together, each call's task (the clarifying question's too), the plan block, the directives, and its notes for the reply check
+ │   ├── prompts.py               # PlanningStyle (a chat type's own words), each call's task (the clarifying question's too), the plan block, and the builders
  │   ├── pipelines.py             # track_then_reply, single_call, reply_then_track
  │   ├── planning_api.py          # PlanningAPI: one method per call, on the shared StructuredAPI
  │   ├── behaviors.py             # The avatar's setup, its card, the plan for each named behavior, and its signs of listening
  │   ├── cues.py                  # ItemGlance, QuietNudge, PlanningBackchannels (with the shared BackToListening)
  │   └── config.py                # Request limits, each call's settings and the reply check's hold, the pipeline, and the cue timings
+ │
++├── cooperative_planning/        # Working out a plan together, each side with a brief and private constraints
+ │   ├── harness.py               # CooperativePlanningHarness: its name, its variants, and its scenarios, on PlanningHarness
+ │   ├── prompts.py               # Its own words: how to plan together, its reactions, the read-back, the fallback line, the card's labels, and its notes for the reply check
++│   └── scenarios/                # The English files; `de/` and `el/` hold a translation of each, under the same name
+ │       ├── dinner_party.json    # A made-up test scenario: a starter, a main course, and a dessert
+ │       ├── day_trip.json        # A destination, transportation, and lunch, when neither side can drive
+ │       ├── birthday_party.json  # A place, an activity, and a gift for a friend both sides know
+ │       ├── movie_night.json     # A movie, a snack, and a day that fits both sides' week
+ │       ├── hotel_room.json      # A guest and the receptionist: a new room, when to move, and compensation
+ │       ├── weekend_activity.json # An activity, and when and where to meet
+ │       ├── club_event.json      # Two college students: a theme, volunteer roles, and an invitation
+ │       ├── house_party.json     # Snacks and drinks, music, and an activity
+ │       ├── apartment_hunt.json  # Three apartments: each side's favorite is ruled out by what the other knows
+ │       ├── camping_trip.json    # Three campsites, and the one left changes what dinner can be
+ │       └── flight_rebooking.json # A traveler and an airline agent who holds the three flights
  │
 +└── speech_elicitation/          # One light question, then keep the user talking
      ├── harness.py               # Opens with the topic's question, and answers each turn with one call through the reply gate
@@ -235,7 +240,7 @@ content is kept per *content language* (`ChatLanguage.content`: `en`, `de`, or `
 |---|---|
 | A line the avatar says from code (a fallback line, the intro's lines, the read-back, a listening sound) | A dict beside the code that says it, keyed by content language (`MSG_SAY_AGAIN["de"]`) |
 | A word list code reads the user's speech with (listening words, the Map Task's question, movement, and direction words) | The same, as patterns or phrases per content language |
-| The planning card's own words ("Your card") | `PLANNING_CARD_LABELS` in `cooperative_planning/plan_state.py`, sent with the card (`task_card`), so the whole card is in the chat's language on any page that shows it |
+| The planning card's own words ("Your card") | `COOPERATIVE_CARD_LABELS` in `cooperative_planning/prompts.py`, sent with the card (`task_card`), so the whole card is in the chat's language on any page that shows it |
 | A planning scenario | A whole translated copy, `cooperative_planning/scenarios/<de\|el>/<variant>.json` |
 | A map | Its landmarks' names only, `map_task/maps/<de\|el>/<variant>.json` (the Map Task README has the format) |
 | A speech elicitation topic | Its opening per content language in `topics.py` (the angles stay English: only the prompt reads them) |
@@ -804,9 +809,39 @@ history (below) stays private to staff, and to linked caregivers and researchers
 <br>
 
 <!-- -------------------------------------------------------------------------------- -->
+<!-- Planning Chat Types                                                              -->
+<!-- -------------------------------------------------------------------------------- -->
+## Planning chat types
+
+Some chat types are the same task underneath: the two sides agree on one choice for each
+item of a scenario, each with private constraints, while the participant's card fills in.
+What they share is in `planning/`, which is not a chat type itself (the registry never
+lists `PlanningHarness`). Each planning chat type is a small folder that subclasses it:
+
+| A planning chat type supplies | Where |
+|---|---|
+| Its name, its variants, and its scenario files (`scenarios/`, with `de/` and `el/`) | Its `harness.py`: `NAME`, `VARIANTS`, and `SCENARIOS`, loaded with `planning/scenarios.py`'s `load_scenarios` |
+| Its own words: how the two sides work things out, its reactions and when each fits, its example clarifying questions, the nudge, its notes for the reply check, how the task works (for the intro), the read-back, the fallback line, and the card's labels | One `PlanningStyle` in its `prompts.py`, set as `STYLE` on its harness |
+
+Everything else is the same for each of them, so a fix reaches them all: the plan and the
+rules for changing it, the scenario file format, the response schemas, the three pipelines,
+the LLM client, the avatar's card and cues, and the whole turn flow (the intro, the reply
+gate, the read-back, a reply that was cut off). The card, the reveal, and the task history
+each carry the chat type's own name as their `kind`.
+
+`cooperative_planning` is the only one so far. When a planning chat type needs a rule of
+its own, and not just its own words, it gets its own version of that one module, instead of
+a branch on the chat type inside `planning/`.
+
+<br>
+
+<!-- -------------------------------------------------------------------------------- -->
 <!-- Adding a Chat Type                                                               -->
 <!-- -------------------------------------------------------------------------------- -->
 ## Adding a chat type
+
+A planning task subclasses `PlanningHarness` instead of following steps 1 to 3 (Planning chat
+types, above): its folder holds only its `harness.py`, its `prompts.py`, and its `scenarios/`.
 
 1. Make a folder here named after it, with a `harness.py` whose class subclasses `ChatHarness`.
 2. Put everything only it uses in that folder: prompts, response models, API clients, cues, and task data such as maps or scenarios.

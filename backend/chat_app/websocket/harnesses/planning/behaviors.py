@@ -1,7 +1,7 @@
 """
 The planning avatar's plans: its setup, its card, and each named behavior.
 --------------------------------------------------------------------------------
-`backend.chat_app.websocket.harnesses.cooperative_planning.behaviors`
+`backend.chat_app.websocket.harnesses.planning.behaviors`
 
 The reply calls pick a behavior by name (`response_models.Behavior`), and code
 turns it into an avatar plan built from the Smiley's own names
@@ -10,9 +10,9 @@ the shared reactions (`harnesses/reactions.py`). Every reply's plan starts with
 the reply's audio: the card comes down, the avatar looks at the user (and is idle
 once it stops talking), and the behavior plays on top. When the exchange
 settled an item, the avatar then looks down at that item's line on its card and
-nods, as if writing the choice in. The reactions with a hand are left out of this
-chat's menu, since the avatar's own hands fade while it holds the card (Ponder
-keeps its look up and away, without the hand on the chin).
+nods, as if writing the choice in. The reactions with a hand are left out of a
+planning chat type's menu, since the avatar's own hands fade while it holds the
+card (Ponder keeps its look up and away, without the hand on the chin).
 
 The cues and the harness send these whole only in the `cues` condition, where the
 avatar holds its own card: its constraints at the top, then a line for each item.

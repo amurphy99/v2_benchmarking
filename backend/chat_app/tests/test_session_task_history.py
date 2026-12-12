@@ -18,13 +18,14 @@ from django.urls         import reverse
 from rest_framework.test import APIClient
 
 # From this project
-from chat_app.models                                             import Access, Account, ChatRun, ChatSession, Profile, TaskSnapshot
-from chat_app.services.db_services                               import ChatService
-from chat_app.websocket.harnesses.cooperative_planning.harness    import PLANNING_SCENARIOS
-from chat_app.websocket.harnesses.cooperative_planning.plan_state import initial_state, planning_history
-from chat_app.websocket.harnesses.languages                       import CHAT_LANGUAGES
-from chat_app.websocket.harnesses.map_task.harness                import MapTaskHarness, MapTaskState
-from chat_app.websocket.harnesses.speech_elicitation.topics       import ELICITATION_TOPICS
+from chat_app.models                                           import Access, Account, ChatRun, ChatSession, Profile, TaskSnapshot
+from chat_app.services.db_services                             import ChatService
+from chat_app.websocket.harnesses.cooperative_planning.harness import COOPERATIVE_SCENARIOS
+from chat_app.websocket.harnesses.cooperative_planning.prompts import COOPERATIVE_STYLE
+from chat_app.websocket.harnesses.languages                    import CHAT_LANGUAGES
+from chat_app.websocket.harnesses.map_task.harness             import MapTaskHarness, MapTaskState
+from chat_app.websocket.harnesses.planning.plan_state          import initial_state, planning_history
+from chat_app.websocket.harnesses.speech_elicitation.topics    import ELICITATION_TOPICS
 
 
 # ================================================================================
@@ -114,8 +115,8 @@ class SessionTaskHistoryTests(TestCase):
     # Opening replies without a user message also preserve the scenario
     def test_single_reply_keeps_both_sides_of_the_scenario(self) -> None:
         # Save the opening reply with the starting plan
-        scenario = PLANNING_SCENARIOS["en"]["dinner_party"]
-        snapshot = planning_history(scenario, initial_state(scenario))
+        scenario = COOPERATIVE_SCENARIOS["en"]["dinner_party"]
+        snapshot = planning_history(COOPERATIVE_STYLE, scenario, initial_state(scenario))
         ChatService.add_message(self.session.id, "assistant", "Let's plan dinner", task_snapshot=snapshot)
 
         # Both sides' constraints are kept

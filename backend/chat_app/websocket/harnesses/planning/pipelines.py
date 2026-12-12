@@ -1,7 +1,7 @@
 """
 Interchangeable ways to answer a planning turn, and the table that names them.
 --------------------------------------------------------------------------------
-`backend.chat_app.websocket.harnesses.cooperative_planning.pipelines`
+`backend.chat_app.websocket.harnesses.planning.pipelines`
 
 Every pipeline takes the same inputs (the client and the turn) and returns a
 `PlanningReply`: what the avatar says and how it acts, and every change the
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from ..languages       import ChatLanguage
     from  .plan_state      import PlanningState, Side
     from  .planning_api    import PlanningAPI
-    from  .prompts         import Directive
+    from  .prompts         import Directive, PlanningStyle
     from  .response_models import Behavior, Change, PlanningModels
     from  .scenarios       import Scenario
 
@@ -46,6 +46,7 @@ ProposedChanges = tuple[tuple["Side", "Change"], ...]
 # Everything a pipeline knows about one turn
 @dataclass(frozen=True, slots=True)
 class PlanningTurn:
+    style    : PlanningStyle         # The chat type's own words (every call's instructions start with them)
     scenario : Scenario              # The scenario being planned, in the chat's language
     models   : PlanningModels        # Its responses (`models_for_scenario`)
     state    : PlanningState         # The plan before this turn

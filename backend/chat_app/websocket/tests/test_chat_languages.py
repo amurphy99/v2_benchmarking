@@ -32,14 +32,15 @@ from pydantic import BaseModel, ValidationError
 from chat_app.models                                                   import Account, ChatRun, ChatSession, Profile, UserSettings
 from chat_app.services.db_services                                     import ChatService
 from chat_app.services.llm.structured_api                              import StructuredAPI
-from chat_app.websocket.harnesses.cooperative_planning                 import behaviors as planning_behaviors, harness as planning_harness, plan_state as planning_state, prompts as planning_prompts
-from chat_app.websocket.harnesses.cooperative_planning.response_models import ClarifyingQuestion
+from chat_app.websocket.harnesses.cooperative_planning                 import harness as cooperative_harness, prompts as cooperative_prompts
 from chat_app.websocket.harnesses.features.intro                       import prompts as intro_prompts
 from chat_app.websocket.harnesses.features.overlap.config              import OVERLAP_LISTENING_PHRASES
 from chat_app.websocket.harnesses.features.reply_gate.response_models  import Clarify
 from chat_app.websocket.harnesses.languages                            import CHAT_LANGUAGES, ChatLanguage, STT_LONG_API, STT_LONG_MODEL, TTS_PERSONA, asks_question, chat_language, content_languages, matching_text
 from chat_app.websocket.harnesses.map_task                             import behaviors as map_behaviors, cues as map_cues, finish as map_finish, harness as map_harness
 from chat_app.websocket.harnesses.map_task                             import maps as map_files, pipelines as map_pipelines, prompts as map_prompts, understanding as map_reading
+from chat_app.websocket.harnesses.planning                             import behaviors as planning_behaviors, prompts as planning_prompts
+from chat_app.websocket.harnesses.planning.response_models             import ClarifyingQuestion
 from chat_app.websocket.harnesses.registry                             import CHAT_TYPES, build_harness
 from chat_app.websocket.harnesses.speech_elicitation                   import behaviors as elicitation_behaviors, harness as elicitation_harness, topics as elicitation_topics
 from chat_app.websocket.harnesses.speech_elicitation.response_models   import ElicitationTurn
@@ -203,13 +204,13 @@ class TranslatedContentTests(unittest.TestCase):
         "elicitation topics"        : elicitation_topics.ELICITATION_TOPICS,
         "elicitation sounds"        : elicitation_behaviors.ELICITATION_SOUNDS,
         "elicitation say more"      : elicitation_harness.MSG_SAY_MORE,
-        "planning scenarios"        : planning_harness.PLANNING_SCENARIOS,
-        "planning say again"        : planning_harness.MSG_SAY_AGAIN,
-        "planning recap"            : planning_prompts.PLANNING_RECAP,
+        "planning scenarios"        : cooperative_harness.COOPERATIVE_SCENARIOS,
+        "planning say again"        : cooperative_prompts.MSG_SAY_AGAIN,
+        "planning recap"            : cooperative_prompts.COOPERATIVE_RECAP,
         "planning recap joins"      : planning_prompts.PLANNING_RECAP_JOINS,
-        "planning intro rules"      : planning_prompts.PLANNING_INTRO_RULES,
+        "planning intro rules"      : cooperative_prompts.COOPERATIVE_INTRO_RULES,
         "planning sounds"           : planning_behaviors.PLANNING_SOUNDS,
-        "planning card labels"      : planning_state.PLANNING_CARD_LABELS,
+        "planning card labels"      : cooperative_prompts.COOPERATIVE_CARD_LABELS,
         "map maps"                  : map_harness.MAP_TASK_MAPS,
         "map say again"             : map_harness.MSG_SAY_AGAIN,
         "map sounds"                : map_behaviors.MAP_TASK_SOUNDS,

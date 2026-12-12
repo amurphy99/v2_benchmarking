@@ -1,14 +1,15 @@
 """
-Structured LLM client for the cooperative planning calls.
+Structured LLM client for the planning calls.
 --------------------------------------------------------------------------------
-`backend.chat_app.websocket.harnesses.cooperative_planning.planning_api`
+`backend.chat_app.websocket.harnesses.planning.planning_api`
 
 Each method is one call a pipeline makes (`pipelines.py`), the question the
 harness asks instead of a reply about words the reply check thinks were misheard
 (`clarify`), or the call that decides which of a cut-off reply's changes the user
-heard (`heard`). One client is shared by every planning chat (`get_planning_api`),
-and building it does not contact the endpoint. Each call's temperature and
-thinking switch are in `config.py`.
+heard (`heard`). One client is shared by every planning chat of every chat type
+(`get_planning_api`), and building it does not contact the endpoint. Each call
+gets its chat type's words from the turn (`PlanningTurn.style`), and its
+temperature and thinking switch are in `config.py`.
 
 """
 from __future__ import annotations
@@ -21,7 +22,7 @@ from    .config                      import (
     PLANNING_TRACK_TEMP, PLANNING_REPLY_TEMP, PLANNING_COMBINED_TEMP, PLANNING_CLARIFY_TEMP, PLANNING_HEARD_TEMP,
     PLANNING_TRACK_THINKING, PLANNING_REPLY_THINKING, PLANNING_COMBINED_THINKING, PLANNING_CLARIFY_THINKING, PLANNING_HEARD_THINKING,
 )
-from    .prompts                     import CLARIFY_TASK, COMBINED_TASK, HEARD_TASK, QUICK_REPLY_TASK, REPLY_TASK, TRACK_EXCHANGE_TASK, TRACK_TASK, build_messages
+from    .prompts                     import HEARD_TASK, TRACK_EXCHANGE_TASK, TRACK_TASK, build_messages, clarify_task, combined_task, quick_reply_task, reply_task
 from    .response_models             import ClarifyingQuestion, heard_model
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ class PlanningAPIError(RuntimeError):
 # ================================================================================
 # The planning calls, each retried a set number of times before raising `PlanningAPIError`
 class PlanningAPI(StructuredAPI):
-    NAME  = "Cooperative planning"
+    NAME  = "Planning"
     ERROR = PlanningAPIError
 
     # Build the client every planning call reuses
@@ -60,7 +61,7 @@ class PlanningAPI(StructuredAPI):
         return await self._request(
             label          = "track",
             response_model = turn.models.plan_update,
-            messages       = build_messages(TRACK_TASK, turn.scenario, turn.state, turn.history, None),
+            messages       = build_messages(TRACK_TASK, turn.style, turn.scenario, turn.state, turn.history, None),
             temperature    = PLANNING_TRACK_TEMP,
             language       = turn.language,
             thinking       = PLANNING_TRACK_THINKING,
@@ -71,7 +72,7 @@ class PlanningAPI(StructuredAPI):
         return await self._request(
             label          = "reply",
             response_model = turn.models.spoken_turn,
-            messages       = build_messages(REPLY_TASK, turn.scenario, state, turn.history, directive),
+            messages       = build_messages(reply_task(turn.style), turn.style, turn.scenario, state, turn.history, directive),
             temperature    = PLANNING_REPLY_TEMP,
             language       = turn.language,
             thinking       = PLANNING_REPLY_THINKING,
@@ -82,7 +83,7 @@ class PlanningAPI(StructuredAPI):
         return await self._request(
             label          = "combined",
             response_model = turn.models.combined_turn,
-            messages       = build_messages(COMBINED_TASK, turn.scenario, turn.state, turn.history, directive),
+            messages       = build_messages(combined_task(turn.style), turn.style, turn.scenario, turn.state, turn.history, directive),
             temperature    = PLANNING_COMBINED_TEMP,
             language       = turn.language,
             thinking       = PLANNING_COMBINED_THINKING,
@@ -93,7 +94,7 @@ class PlanningAPI(StructuredAPI):
         return await self._request(
             label          = "quick reply",
             response_model = turn.models.quick_reply,
-            messages       = build_messages(QUICK_REPLY_TASK, turn.scenario, turn.state, turn.history, directive),
+            messages       = build_messages(quick_reply_task(turn.style), turn.style, turn.scenario, turn.state, turn.history, directive),
             temperature    = PLANNING_REPLY_TEMP,
             language       = turn.language,
             thinking       = PLANNING_REPLY_THINKING,
@@ -104,7 +105,7 @@ class PlanningAPI(StructuredAPI):
         return await self._request(
             label          = "track exchange",
             response_model = turn.models.exchange_update,
-            messages       = build_messages(TRACK_EXCHANGE_TASK, turn.scenario, turn.state, [*turn.history, {"role": "assistant", "content": reply}], None),
+            messages       = build_messages(TRACK_EXCHANGE_TASK, turn.style, turn.scenario, turn.state, [*turn.history, {"role": "assistant", "content": reply}], None),
             temperature    = PLANNING_TRACK_TEMP,
             language       = turn.language,
             thinking       = PLANNING_TRACK_THINKING,
@@ -120,7 +121,7 @@ class PlanningAPI(StructuredAPI):
         return await self._request(
             label          = "clarify",
             response_model = ClarifyingQuestion,
-            messages       = build_messages(CLARIFY_TASK.format(misheard=misheard, check_question=check_question), turn.scenario, turn.state, turn.history, None),
+            messages       = build_messages(clarify_task(turn.style, misheard, check_question), turn.style, turn.scenario, turn.state, turn.history, None),
             temperature    = PLANNING_CLARIFY_TEMP,
             language       = turn.language,
             thinking       = PLANNING_CLARIFY_THINKING,
@@ -138,7 +139,7 @@ class PlanningAPI(StructuredAPI):
         return await self._request(
             label          = "heard",
             response_model = heard_model(len(changes)),
-            messages       = build_messages(HEARD_TASK.format(heard=heard, unsaid=unsaid, changes=numbered), turn.scenario, turn.state, turn.history, None),
+            messages       = build_messages(HEARD_TASK.format(heard=heard, unsaid=unsaid, changes=numbered), turn.style, turn.scenario, turn.state, turn.history, None),
             temperature    = PLANNING_HEARD_TEMP,
             language       = turn.language,
             thinking       = PLANNING_HEARD_THINKING,

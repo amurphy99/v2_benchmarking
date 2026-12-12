@@ -1,7 +1,7 @@
 """
 The plan the two sides are building, the rules for changing it, and the card.
 --------------------------------------------------------------------------------
-`backend.chat_app.websocket.harnesses.cooperative_planning.plan_state`
+`backend.chat_app.websocket.harnesses.planning.plan_state`
 
 The LLM never edits the plan. Its calls propose changes (`response_models.py`),
 and `apply_changes` makes only the ones these rules allow:
@@ -26,9 +26,13 @@ their message, and a user's own "let's do X" is often noted as their yes.
 The participant's card shows their own brief and constraints, and the agreed
 choices. It goes out as a `task_card` frame (`HARNESS_PROTOCOL.md` §13) whenever
 a saved reply changes it, with the card's own few words ("Your card") in the
-chat's language (`PLANNING_CARD_LABELS`). Once the chat ends, their client is
-shown the avatar's side too: its brief and constraints, marking the ones it
-mentioned (`task_reveal`, §14).
+chat's language. Once the chat ends, their client is shown the avatar's side
+too: its brief and constraints, marking the ones it mentioned (`task_reveal`,
+§14).
+
+The card, the reveal, and the history each carry their chat type's name as
+their `kind`, and the card's own words are that chat type's (its `PlanningStyle`,
+`prompts.py`).
 
 """
 from __future__  import annotations
@@ -39,6 +43,7 @@ if TYPE_CHECKING:
     from ...consumers.consumers import ChatConsumer
     from  ..features.intro.flow import IntroState
     from  ..languages           import ChatLanguage
+    from   .prompts             import PlanningStyle
     from   .response_models     import Change
     from   .scenarios           import Scenario
 
@@ -47,13 +52,6 @@ Side = Literal["user", "avatar"]
 
 # Where the planning is: items still open, the avatar's read-back waiting for a yes, or the plan approved
 Stage = Literal["planning", "final_check", "approved"]
-
-# The card's own words by content language: over its title, over the constraints, and once approved
-PLANNING_CARD_LABELS = {
-    "en" : {"card": "Your card",   "constraints": "Only you know these:",     "complete": "Plan complete"},
-    "de" : {"card": "Deine Karte", "constraints": "Nur du weißt Folgendes:",  "complete": "Plan abgeschlossen"},
-    "el" : {"card": "Η κάρτα σου", "constraints": "Μόνο εσύ ξέρεις τα εξής:", "complete": "Το σχέδιο ολοκληρώθηκε"},
-}
 
 
 # --------------------------------------------------------------------------------
@@ -232,11 +230,16 @@ def _first_by(put_forward: tuple[Suggestion, ...], choice: str) -> Side | None:
 # What the Participant Sees
 # ================================================================================
 # The card as the `task_card` frame carries it, with its own words in the chat's language
-def card_frame(scenario: Scenario, state: PlanningState, language: ChatLanguage) -> dict[str, object]:
+def card_frame(
+    style    : PlanningStyle,  # The chat type's name and its card's own words
+    scenario : Scenario,       # The scenario, in the chat's language
+    state    : PlanningState,  # The plan the card shows
+    language : ChatLanguage,   # The chat's language, for the card's own words
+) -> dict[str, object]:
     return {"type": "task_card", "data": {
-        "kind"        : "cooperative_planning",
+        "kind"        : style.kind,
         "language"    : language.code,
-        "labels"      : PLANNING_CARD_LABELS[language.content],
+        "labels"      : style.card_labels[language.content],
         "title"       : scenario.title,
         "brief"       : scenario.participant.brief,
         "constraints" : [constraint.text for constraint in scenario.participant.constraints],
@@ -251,16 +254,21 @@ def _card_line(item_id: str, label: str, item: ItemState) -> dict[str, object]:
 # Send the participant's card to the primary client
 async def send_task_card(
     consumer : ChatConsumer,   # The participant's connection
+    style    : PlanningStyle,  # The chat type's name and its card's own words
     scenario : Scenario,       # The scenario, in the chat's language
     state    : PlanningState,  # The plan the card shows
     language : ChatLanguage,   # The chat's language, for the card's own words
 ) -> None:
-    await consumer.send_json(card_frame(scenario, state, language))
+    await consumer.send_json(card_frame(style, scenario, state, language))
 
 # The avatar's side, shown to the participant once the chat ends: its brief, and each constraint with whether it mentioned it
-def planning_reveal(scenario: Scenario, state: PlanningState) -> dict[str, object]:
+def planning_reveal(
+    style    : PlanningStyle,  # The chat type's name
+    scenario : Scenario,       # The scenario, in the chat's language
+    state    : PlanningState,  # The plan, for the constraints the avatar mentioned
+) -> dict[str, object]:
     return {
-        "kind"        : "cooperative_planning",
+        "kind"        : style.kind,
         "brief"       : scenario.avatar.brief,
         "constraints" : [{"text": constraint.text, "mentioned": constraint.id in state.revealed} for constraint in scenario.avatar.constraints],
     }
@@ -270,10 +278,14 @@ def planning_reveal(scenario: Scenario, state: PlanningState) -> dict[str, objec
 # Completed Task History
 # --------------------------------------------------------------------------------
 # Preserve both sides' materials and decisions; None means an older unsaved state
-def planning_history(scenario: Scenario, state: PlanningState | None) -> dict[str, object]:
+def planning_history(
+    style    : PlanningStyle,         # The chat type's name
+    scenario : Scenario,              # The scenario, in the chat's language
+    state    : PlanningState | None,  # The plan to keep (None for a session saved before plans were kept)
+) -> dict[str, object]:
     avatar_texts = {constraint.id: constraint.text for constraint in scenario.avatar.constraints}
     return {
-        "kind"                    : "cooperative_planning",
+        "kind"                    : style.kind,
         "title"                   : scenario.title,
         "event"                   : scenario.event,
         "participant_brief"       : scenario.participant.brief,

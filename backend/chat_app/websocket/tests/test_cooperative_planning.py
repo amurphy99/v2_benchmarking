@@ -8,6 +8,10 @@ except the ones that check every scenario file. The LLM client is replaced with 
 so these tests check what code decides: which changes the rules allow, what the
 prompts show the model, which frames go to the client, and when the chat ends.
 
+The plan rules, pipelines, and harness tested here are the ones every planning
+chat type shares (`harnesses/planning/`), run with this chat type's scenarios
+and its own words (`cooperative_planning/prompts.py`).
+
 """
 from dataclasses   import replace
 from datetime      import datetime, timezone
@@ -21,36 +25,39 @@ import asyncio, json, tempfile, unittest
 from pydantic import ValidationError
 
 # From this project
-from chat_app.websocket.harnesses.base                                 import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
-from chat_app.websocket.harnesses.cooperative_planning.behaviors       import PLANNING_SOUNDS, reply_plan
-from chat_app.websocket.harnesses.cooperative_planning.cues            import ItemGlance, PlanningBackchannels, QuietNudge
-from chat_app.websocket.harnesses.cooperative_planning.harness         import MSG_SAY_AGAIN, PLANNING_SCENARIOS, PlanningOutcome
-from chat_app.websocket.harnesses.cooperative_planning.pipelines       import PlanningTurn, reply_then_track, single_call, track_then_reply
-from chat_app.websocket.harnesses.cooperative_planning.plan_state      import PlanningState, Suggestion, apply_changes, card_frame, initial_state, planning_history, planning_reveal
-from chat_app.websocket.harnesses.cooperative_planning.planning_api    import PlanningAPI, PlanningAPIError
-from chat_app.websocket.harnesses.cooperative_planning.prompts         import BEHAVIOR_FIELD, CLARIFY_TASK, COMBINED_TASK, PLANNING_REACTION_WHEN, QUICK_REPLY_TASK, REPLY_TASK, TRACK_EXCHANGE_TASK, TRACK_TASK, build_messages, directive_for, misheard_notes, plan_block, recap_line
-from chat_app.websocket.harnesses.cooperative_planning.response_models import Behavior, CardBehavior, ClarifyingQuestion, HeardChanges, PlanningReaction, heard_model, models_for_scenario
-from chat_app.websocket.harnesses.cooperative_planning.scenarios       import PLANNING_SCENARIOS_DIR, load_scenario
-from chat_app.websocket.harnesses.cues                                 import TurnState
-from chat_app.websocket.harnesses.features.intro.flow                  import IntroState
-from chat_app.websocket.harnesses.features.intro.intro_api             import IntroReading
-from chat_app.websocket.harnesses.features.intro.prompts               import INTRO_HELLO, INTRO_QUESTION
-from chat_app.websocket.harnesses.features.overlap.cue                 import Overlap
-from chat_app.websocket.harnesses.features.reply_gate.response_models  import CheckResult, Reply, check_model
-from chat_app.websocket.harnesses.languages                            import CHAT_LANGUAGES
-from chat_app.websocket.harnesses.reactions                            import REACTIONS
-from chat_app.websocket.harnesses.registry                             import build_harness
+from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
+from chat_app.websocket.harnesses.cooperative_planning.harness        import COOPERATIVE_SCENARIOS, COOPERATIVE_SCENARIOS_DIR
+from chat_app.websocket.harnesses.cooperative_planning.prompts        import COOPERATIVE_REACTION_WHEN, COOPERATIVE_REACTIONS, COOPERATIVE_STYLE, MSG_SAY_AGAIN
+from chat_app.websocket.harnesses.cues                                import TurnState
+from chat_app.websocket.harnesses.features.intro.flow                 import IntroState
+from chat_app.websocket.harnesses.features.intro.intro_api            import IntroReading
+from chat_app.websocket.harnesses.features.intro.prompts              import INTRO_HELLO, INTRO_QUESTION
+from chat_app.websocket.harnesses.features.overlap.cue                import Overlap
+from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Reply, check_model
+from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES
+from chat_app.websocket.harnesses.planning.behaviors                  import PLANNING_SOUNDS, reply_plan
+from chat_app.websocket.harnesses.planning.cues                       import ItemGlance, PlanningBackchannels, QuietNudge
+from chat_app.websocket.harnesses.planning.harness                    import PlanningOutcome
+from chat_app.websocket.harnesses.planning.pipelines                  import PlanningTurn, reply_then_track, single_call, track_then_reply
+from chat_app.websocket.harnesses.planning.plan_state                 import PlanningState, Suggestion, apply_changes, card_frame, initial_state, planning_history, planning_reveal
+from chat_app.websocket.harnesses.planning.planning_api               import PlanningAPI, PlanningAPIError
+from chat_app.websocket.harnesses.planning.response_models            import CardBehavior, ClarifyingQuestion, HeardChanges, heard_model, models_for_scenario
+from chat_app.websocket.harnesses.planning.scenarios                  import load_scenario
+from chat_app.websocket.harnesses.reactions                           import REACTIONS
+from chat_app.websocket.harnesses.registry                            import build_harness
+from chat_app.websocket.harnesses.planning.prompts                    import TRACK_EXCHANGE_TASK, TRACK_TASK, behavior_field, behavior_names, build_messages, clarify_task, combined_task, directive_for, misheard_notes, plan_block, quick_reply_task, recap_line, reply_task
 
-# The language every test's chat runs in, the scenario it plans, and its responses
+# The language every test's chat runs in, this chat type's own words, the scenario it plans, and its responses
 ENGLISH  = CHAT_LANGUAGES["en-US"]
-SCENARIO = PLANNING_SCENARIOS["en"]["dinner_party"]
-MODELS   = models_for_scenario(SCENARIO.item_ids, SCENARIO.avatar_constraint_ids)
+STYLE    = COOPERATIVE_STYLE
+SCENARIO = COOPERATIVE_SCENARIOS["en"]["dinner_party"]
+MODELS   = models_for_scenario(SCENARIO.item_ids, SCENARIO.avatar_constraint_ids, behavior_names(STYLE))
 
 # A chat language for each content language the scenarios are translated into
 LANGUAGE_FOR = {"en": ENGLISH, "de": CHAT_LANGUAGES["de-DE"], "el": CHAT_LANGUAGES["el-GR"]}
 
-# Where the harness module looks its collaborators up (patched there)
-HARNESS = "chat_app.websocket.harnesses.cooperative_planning.harness"
+# Where the shared planning harness looks its collaborators up (patched there), and where it logs
+HARNESS = "chat_app.websocket.harnesses.planning.harness"
 
 # Where the signs of listening synthesize their sound, and the clip the stand-in returns
 SYNTHESIZE_SOUNDS = "chat_app.websocket.harnesses.features.backchannels.cue.synthesize_sounds"
@@ -76,7 +83,7 @@ CHECK_MISHEARD = check_model(tuple(PLANNING_SOUNDS["en"]), PlanningBackchannels.
 )
 
 # The clarifying question task, as a call about that slip would get it
-CLARIFY_TIRAMISU = CLARIFY_TASK.format(misheard="tear a misu", check_question=CHECK_QUESTION)
+CLARIFY_TIRAMISU = clarify_task(STYLE, "tear a misu", CHECK_QUESTION)
 
 
 # --------------------------------------------------------------------------------
@@ -173,14 +180,14 @@ class ScenarioFileTests(unittest.TestCase):
 
     # The task's first line, said after the intro's "Hi!", never says hi again, in any language
     def test_no_scenario_starts_its_task_with_a_second_hello(self) -> None:
-        for content, scenarios in PLANNING_SCENARIOS.items():
+        for content, scenarios in COOPERATIVE_SCENARIOS.items():
             hello = INTRO_HELLO[content].rstrip("!")
             for variant, scenario in scenarios.items():
                 with self.subTest(content=content, variant=variant): self.assertFalse(scenario.start_line.startswith(hello), scenario.start_line)
 
     # Every scenario has the same shape, so no variant or language changes how much there is to plan
     def test_every_scenario_has_three_items_and_three_constraints_a_side(self) -> None:
-        for content, scenarios in PLANNING_SCENARIOS.items():
+        for content, scenarios in COOPERATIVE_SCENARIOS.items():
             for variant, scenario in scenarios.items():
                 with self.subTest(content=content, variant=variant):
                     self.assertEqual(len(scenario.items), 3)
@@ -189,9 +196,9 @@ class ScenarioFileTests(unittest.TestCase):
     # A translation keeps its English scenario's items and constraints, with every text its own
     def test_every_translation_keeps_its_scenarios_ids_and_translates_every_text(self) -> None:
         for content in ("de", "el"):
-            for variant, english in PLANNING_SCENARIOS["en"].items():
+            for variant, english in COOPERATIVE_SCENARIOS["en"].items():
                 with self.subTest(content=content, variant=variant):
-                    translated = PLANNING_SCENARIOS[content][variant]
+                    translated = COOPERATIVE_SCENARIOS[content][variant]
                     self.assertEqual(translated.ids, english.ids)
                     for field in ("title", "event", "opening_line", "intro", "start_line", "closing_line"):
                         self.assertNotEqual(getattr(translated, field), getattr(english, field), field)
@@ -202,18 +209,19 @@ class ScenarioFileTests(unittest.TestCase):
 
     # A translation that plans other items than its English scenario is refused, naming its file
     def test_a_translation_with_other_ids_is_refused(self) -> None:
-        with tempfile.TemporaryDirectory() as folder, patch("chat_app.websocket.harnesses.cooperative_planning.scenarios.PLANNING_SCENARIOS_DIR", Path(folder)):
-            data = json.loads((PLANNING_SCENARIOS_DIR / "dinner_party.json").read_text(encoding="utf-8"))
-            (Path(folder) / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            data   = json.loads((COOPERATIVE_SCENARIOS_DIR / "dinner_party.json").read_text(encoding="utf-8"))
+            (folder / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
 
             # The same file under a language's folder loads; with one item renamed, it doesn't
-            (Path(folder) / "de").mkdir()
-            (Path(folder) / "de" / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
-            self.assertEqual(load_scenario("dinner_party", "de").ids, load_scenario("dinner_party", "en").ids)
+            (folder / "de").mkdir()
+            (folder / "de" / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(load_scenario(folder, "dinner_party", "de").ids, load_scenario(folder, "dinner_party", "en").ids)
 
             data["items"][0]["id"] = "soup"
-            (Path(folder) / "de" / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "de/dinner_party.json.*ids must match"): load_scenario("dinner_party", "de")
+            (folder / "de" / "dinner_party.json").write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "de/dinner_party.json.*ids must match"): load_scenario(folder, "dinner_party", "de")
 
     # A broken scenario file is refused, naming the file and what is wrong
     def test_broken_scenario_files_are_refused_by_field(self) -> None:
@@ -224,13 +232,14 @@ class ScenarioFileTests(unittest.TestCase):
             "every constraint id"    : lambda data: data["avatar"]["constraints"][0].update(id="no_fish"),
             "participant.constraints": lambda data: data["participant"].update(constraints=[]),
         }
-        with tempfile.TemporaryDirectory() as folder, patch("chat_app.websocket.harnesses.cooperative_planning.scenarios.PLANNING_SCENARIOS_DIR", Path(folder)):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
             for fault, breaks in breakages.items():
                 with self.subTest(fault):
-                    data = json.loads((PLANNING_SCENARIOS_DIR / "dinner_party.json").read_text(encoding="utf-8"))
+                    data = json.loads((COOPERATIVE_SCENARIOS_DIR / "dinner_party.json").read_text(encoding="utf-8"))
                     breaks(data)
-                    (Path(folder) / "broken.json").write_text(json.dumps(data), encoding="utf-8")
-                    with self.assertRaisesRegex(ValueError, f"broken.json[\\s\\S]*{fault}"): load_scenario("broken", "en")
+                    (folder / "broken.json").write_text(json.dumps(data), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, f"broken.json[\\s\\S]*{fault}"): load_scenario(folder, "broken", "en")
 
 
 # ================================================================================
@@ -336,7 +345,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(state.items["starter"].put_forward, (Suggestion("Breadsticks", "avatar"),))
 
         # A choice turned down before either side suggested it has no suggester
-        items = {item["id"]: item["state"] for item in planning_history(SCENARIO, state)["items"]}
+        items = {item["id"]: item["state"] for item in planning_history(STYLE, SCENARIO, state)["items"]}
         self.assertEqual((items["starter"]["agreed"], items["starter"]["suggested_by"]), ("breadsticks", "avatar"))
         self.assertNotIn("settling", items["starter"])  # Nothing waits for a yes any more
         self.assertEqual(items["main"]["put_forward"], [{"choice": "salmon", "by": "user"}])
@@ -349,9 +358,9 @@ class HistoryTests(unittest.TestCase):
     def test_the_avatars_mentioned_constraints_are_kept_and_revealed(self) -> None:
         state, _ = apply_changes(initial_state(SCENARIO), [("avatar", avatar_change(op="reveal", constraint="make_ahead")), ("avatar", avatar_change(op="reveal", constraint="broken_oven"))])
         texts    = {constraint.id: constraint.text for constraint in SCENARIO.avatar.constraints}
-        self.assertEqual(planning_history(SCENARIO, state)["avatar_mentioned"], [texts["make_ahead"], texts["broken_oven"]])
+        self.assertEqual(planning_history(STYLE, SCENARIO, state)["avatar_mentioned"], [texts["make_ahead"], texts["broken_oven"]])
 
-        reveal = planning_reveal(SCENARIO, state)
+        reveal = planning_reveal(STYLE, SCENARIO, state)
         self.assertEqual((reveal["kind"], reveal["brief"]), ("cooperative_planning", SCENARIO.avatar.brief))
         self.assertEqual(reveal["constraints"], [{"text": texts[constraint_id], "mentioned": constraint_id != "no_spicy"} for constraint_id in SCENARIO.avatar_constraint_ids])
 
@@ -362,28 +371,28 @@ class HistoryTests(unittest.TestCase):
 class PromptTests(unittest.TestCase):
     # The avatar learns the participant's constraints only from the conversation, never from a prompt
     def test_no_prompt_ever_shows_the_participants_constraints(self) -> None:
-        for task in (TRACK_TASK, REPLY_TASK, COMBINED_TASK, QUICK_REPLY_TASK, TRACK_EXCHANGE_TASK, CLARIFY_TIRAMISU):
+        for task in (TRACK_TASK, reply_task(STYLE), combined_task(STYLE), quick_reply_task(STYLE), TRACK_EXCHANGE_TASK, CLARIFY_TIRAMISU):
             for directive in (None, "nudge"):
-                system = build_messages(task, SCENARIO, starter_settled(), [], directive)[0]["content"]
+                system = build_messages(task, STYLE, SCENARIO, starter_settled(), [], directive)[0]["content"]
                 for constraint in SCENARIO.participant.constraints:
                     with self.subTest(task=task[:20], directive=directive, constraint=constraint.id): self.assertNotIn(constraint.text, system)
 
     # Every scenario's prompt opens with the avatar's brief and never carries the participant's
     def test_each_prompt_opens_with_the_avatars_brief_and_never_shows_the_participants(self) -> None:
-        for content, scenarios in PLANNING_SCENARIOS.items():
+        for content, scenarios in COOPERATIVE_SCENARIOS.items():
             for variant, scenario in scenarios.items():
                 with self.subTest(content=content, variant=variant):
-                    system = build_messages(REPLY_TASK, scenario, initial_state(scenario), [], None)[0]["content"]
+                    system = build_messages(reply_task(STYLE), STYLE, scenario, initial_state(scenario), [], None)[0]["content"]
                     self.assertTrue(system.startswith(scenario.avatar.brief))
                     self.assertNotIn(scenario.participant.brief, system)
 
     # The participant's card carries their own brief and constraints, and nothing of the avatar's
     # (each line holds just the item, its label, and the agreed choice)
     def test_the_card_carries_the_participants_brief_and_none_of_the_avatars_materials(self) -> None:
-        for content, scenarios in PLANNING_SCENARIOS.items():
+        for content, scenarios in COOPERATIVE_SCENARIOS.items():
             for variant, scenario in scenarios.items():
                 with self.subTest(content=content, variant=variant):
-                    card = card_frame(scenario, initial_state(scenario), LANGUAGE_FOR[content])["data"]
+                    card = card_frame(STYLE, scenario, initial_state(scenario), LANGUAGE_FOR[content])["data"]
                     self.assertEqual(card["brief"], scenario.participant.brief)
                     self.assertNotIn(scenario.avatar.brief, json.dumps(card, ensure_ascii=False))
                 for constraint in scenario.avatar.constraints: self.assertNotIn(constraint.text, json.dumps(card))
@@ -392,7 +401,7 @@ class PromptTests(unittest.TestCase):
     # The card's own words come in the chat's language, with its tag for the client to mark the card
     def test_the_cards_own_words_come_in_the_chats_language(self) -> None:
         cards = {
-            code: card_frame(PLANNING_SCENARIOS[language.content]["dinner_party"], initial_state(SCENARIO), language)["data"]
+            code: card_frame(STYLE, COOPERATIVE_SCENARIOS[language.content]["dinner_party"], initial_state(SCENARIO), language)["data"]
             for code, language in CHAT_LANGUAGES.items()
         }
         self.assertEqual({code: card["language"] for code, card in cards.items()}, {code: code for code in CHAT_LANGUAGES})
@@ -404,14 +413,14 @@ class PromptTests(unittest.TestCase):
     # The instructions settle a yes at once, say a user's idea works for the avatar too, and read a slip
     # against the ideas on the table
     def test_the_instructions_settle_on_a_yes_and_read_slips_against_the_ideas(self) -> None:
-        system = build_messages(COMBINED_TASK, SCENARIO, initial_state(SCENARIO), [], None)[0]["content"]
+        system = build_messages(combined_task(STYLE), STYLE, SCENARIO, initial_state(SCENARIO), [], None)[0]["content"]
         for text in ("it goes on the card right away, so never ask them to confirm it", "That works for me too, awesome!", "words that sound like one of those ideas"): self.assertIn(text, system)
         self.assertNotIn("ask_to_settle", system)
 
     # The question about misheard words sees the flagged words and the check's own question, describes
     # both fields it fills in, and gets the plan like every other call
     def test_the_clarifying_question_sees_the_flagged_words_and_the_checks_question(self) -> None:
-        system = build_messages(CLARIFY_TIRAMISU, SCENARIO, starter_settled(), [], None)[0]["content"]
+        system = build_messages(CLARIFY_TIRAMISU, STYLE, SCENARIO, starter_settled(), [], None)[0]["content"]
         for shown in ('"tear a misu"', f'"{CHECK_QUESTION}"', "- understood:", "- message:", "Never ask about the word alone", "Starter [id: starter]: agreed: breadsticks."): self.assertIn(shown, system)
 
     # The question hands the turn back, so it must be one
@@ -440,35 +449,41 @@ class PromptTests(unittest.TestCase):
         self.assertIn("Turned down: lasagna (by you: my oven is broken).", block)
         self.assertIn("- Nothing yet.", block)
 
-    # The behaviors are the card's two looks and shared reactions with no hand (the card hides it),
-    # each in the prompt, in planning's own words where it has them
+    # The behaviors are this chat type's shared reactions, none with a hand (the card hides it), then the
+    # card's two looks, each in the prompt, in planning's own words where it has them
     def test_the_behaviors_are_the_card_looks_and_shared_reactions(self) -> None:
-        reactions = get_args(PlanningReaction)
-        self.assertEqual(set(get_args(Behavior)), {*reactions, *get_args(CardBehavior)})
+        reactions = COOPERATIVE_REACTIONS
+        behaviors = behavior_names(STYLE)
+        self.assertEqual(behaviors, (*reactions, *get_args(CardBehavior)))
         self.assertLessEqual(set(reactions), set(REACTIONS))
-        self.assertLessEqual(set(PLANNING_REACTION_WHEN), set(reactions))
+        self.assertLessEqual(set(COOPERATIVE_REACTION_WHEN), set(reactions))
         self.assertFalse({"giggle", "gasp"} & set(reactions))
-        for name in get_args(Behavior): self.assertIn(f"  - {name}: ", BEHAVIOR_FIELD)
-        self.assertIn(f"  - sorry: a sorry look, {PLANNING_REACTION_WHEN['sorry']}.", BEHAVIOR_FIELD)
+        for name in behaviors: self.assertIn(f"  - {name}: ", behavior_field(STYLE))
+        self.assertIn(f"  - sorry: a sorry look, {COOPERATIVE_REACTION_WHEN['sorry']}.", behavior_field(STYLE))
+
+    # A reply can pick only a behavior on its chat type's menu, not every shared reaction
+    def test_a_reply_picks_only_from_its_chat_types_menu(self) -> None:
+        self.assertEqual(spoken_turn("Lovely!", behavior="love_it").behavior, "love_it")
+        with self.assertRaises(ValidationError): spoken_turn("Oh my.", behavior="giggle")
 
     # A quiet user gets nudged about the first open item (a finished plan is read back by code instead)
     def test_a_quiet_user_is_nudged_about_the_first_open_item(self) -> None:
         self.assertIsNone(directive_for(every_item_settled(), nudge=True))
         self.assertIsNone(directive_for(starter_settled(), nudge=False))
-        system = build_messages(REPLY_TASK, SCENARIO, starter_settled(), [], directive_for(starter_settled(), nudge=True))[0]["content"]
+        system = build_messages(reply_task(STYLE), STYLE, SCENARIO, starter_settled(), [], directive_for(starter_settled(), nudge=True))[0]["content"]
         self.assertIn("invite them to keep going with the main course", system)
 
     # The read-back lists the agreed choices in the card's order, and asks if they'd change anything
     def test_the_recap_reads_the_plan_back(self) -> None:
-        self.assertEqual(recap_line(SCENARIO, every_item_settled(), "en"), "So that's breadsticks, pasta, and tiramisu. Anything you'd change?")
-        self.assertEqual(recap_line(SCENARIO, every_item_settled(), "de"), "Das wären also breadsticks, pasta und tiramisu. Möchten Sie noch etwas ändern?")
-        self.assertEqual(recap_line(SCENARIO, every_item_settled(), "el"), "Έχουμε λοιπόν breadsticks, pasta και tiramisu. Θα θέλατε να αλλάξετε κάτι;")
+        self.assertEqual(recap_line(STYLE, SCENARIO, every_item_settled(), "en"), "So that's breadsticks, pasta, and tiramisu. Anything you'd change?")
+        self.assertEqual(recap_line(STYLE, SCENARIO, every_item_settled(), "de"), "Das wären also breadsticks, pasta und tiramisu. Möchten Sie noch etwas ändern?")
+        self.assertEqual(recap_line(STYLE, SCENARIO, every_item_settled(), "el"), "Έχουμε λοιπόν breadsticks, pasta και tiramisu. Θα θέλατε να αλλάξετε κάτι;")
 
     # The reply check's notes name every idea on the table so far, the agreed ones marked
     def test_the_misheard_notes_list_the_ideas_on_the_table(self) -> None:
-        self.assertIn("The ideas on the table so far: none yet.", misheard_notes(SCENARIO, initial_state(SCENARIO)))
+        self.assertIn("The ideas on the table so far: none yet.", misheard_notes(STYLE, SCENARIO, initial_state(SCENARIO)))
         state, _ = apply_changes(starter_settled(), [("user", user_change(op="suggest", item="dessert", choice="ice cream"))])
-        self.assertIn("The ideas on the table so far: starter: breadsticks (agreed); dessert: ice cream.", misheard_notes(SCENARIO, state))
+        self.assertIn("The ideas on the table so far: starter: breadsticks (agreed); dessert: ice cream.", misheard_notes(STYLE, SCENARIO, state))
 
 
 # ================================================================================
@@ -477,7 +492,7 @@ class PromptTests(unittest.TestCase):
 class PipelineTests(unittest.IsolatedAsyncioTestCase):
     # One turn after the opening line
     def setUp(self) -> None:
-        self.turn = PlanningTurn(SCENARIO, MODELS, starter_settled(), [{"role": "user", "content": "How about pasta?"}], nudge=False, language=ENGLISH)
+        self.turn = PlanningTurn(STYLE, SCENARIO, MODELS, starter_settled(), [{"role": "user", "content": "How about pasta?"}], nudge=False, language=ENGLISH)
 
     # The reply sees the plan with the user's changes already in it, and both sides' changes come back in order
     async def test_track_then_reply_replies_from_the_plan_the_users_changes_leave(self) -> None:
@@ -705,7 +720,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         harness, _, api = self.make()
         harness.state = every_item_settled("final_check")
         outcome = await harness.generate(make_attempt("", trigger="harness"))
-        self.assertEqual((outcome.message, outcome.state.stage, api.calls), (recap_line(SCENARIO, harness.state, "en"), "final_check", []))
+        self.assertEqual((outcome.message, outcome.state.stage, api.calls), (recap_line(STYLE, SCENARIO, harness.state, "en"), "final_check", []))
 
     # A call that fails every attempt gets the scripted line, and the plan stays as it was
     async def test_a_failed_call_says_it_again_and_keeps_the_plan(self) -> None:
@@ -786,7 +801,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((harness.state.stage, harness.state.all_agreed), ("planning", True))
 
         again = await harness.generate(make_attempt("", trigger="harness"))
-        self.assertEqual(again.message, recap_line(SCENARIO, harness.state, "en"))
+        self.assertEqual(again.message, recap_line(STYLE, SCENARIO, harness.state, "en"))
 
     # When the call that reads the reply again fails, the plan stays as it was saved
     async def test_a_failed_reading_keeps_the_plan_as_saved(self) -> None:
@@ -818,7 +833,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_heard_call_lists_the_replys_changes_by_number(self) -> None:
         api          = PlanningAPI()
         api._request = AsyncMock(return_value=heard_changes(2))
-        turn         = PlanningTurn(SCENARIO, MODELS, initial_state(SCENARIO), [{"role": "user", "content": "What should we have?"}], nudge=False, language=ENGLISH)
+        turn         = PlanningTurn(STYLE, SCENARIO, MODELS, initial_state(SCENARIO), [{"role": "user", "content": "What should we have?"}], nudge=False, language=ENGLISH)
         changes      = [avatar_change(op="suggest", item="main", choice="pasta"), avatar_change(op="reveal", constraint=SCENARIO.avatar_constraint_ids[0])]
         await api.heard(turn, "How about", "pasta for the main course?", changes)
 

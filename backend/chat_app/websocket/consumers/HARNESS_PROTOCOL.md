@@ -447,7 +447,7 @@ lowest look.
 The card (the cooperative planning task's notes) is held the same way and is the same size,
 so `"card"` points work exactly like `"map"` points: 0-1 across and down the card as the
 avatar reads it. The planning harness puts the avatar's constraints near the top and one line
-per item below them (`harnesses/cooperative_planning/behaviors.py`).
+per item below them (`harnesses/planning/behaviors.py`).
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Catalog                                                                          -->

@@ -23,19 +23,20 @@ NOTE: This holds the avatar's map and its private constraints, which a
 
 """
 from __future__ import annotations
+from functools  import partial
 from typing     import Callable, TypeVar
 
 # From this project
-from ...websocket.harnesses.cooperative_planning.harness    import PLANNING_SCENARIOS, PLANNING_VARIANTS
-from ...websocket.harnesses.cooperative_planning.plan_state import card_frame, initial_state
-from ...websocket.harnesses.cooperative_planning.prompts    import intro_script
-from ...websocket.harnesses.cooperative_planning.scenarios  import Scenario
-from ...websocket.harnesses.features.intro.flow             import IntroScript
-from ...websocket.harnesses.languages                       import CHAT_LANGUAGES, ChatLanguage
-from ...websocket.harnesses.map_task.harness                import MAP_TASK_MAPS, MAP_TASK_VARIANTS
-from ...websocket.harnesses.map_task.maps                   import TaskMap, follower_view, giver_view
-from ...websocket.harnesses.map_task.prompts                import MAP_TASK_INTRO
-from ...websocket.harnesses.speech_elicitation.topics       import ELICITATION_TOPICS, ELICITATION_VARIANTS, Topic
+from ...websocket.harnesses.cooperative_planning.harness import CooperativePlanningHarness
+from ...websocket.harnesses.features.intro.flow          import IntroScript
+from ...websocket.harnesses.languages                    import CHAT_LANGUAGES, ChatLanguage
+from ...websocket.harnesses.map_task.harness             import MAP_TASK_MAPS, MAP_TASK_VARIANTS
+from ...websocket.harnesses.map_task.maps                import TaskMap, follower_view, giver_view
+from ...websocket.harnesses.map_task.prompts             import MAP_TASK_INTRO
+from ...websocket.harnesses.planning.plan_state          import card_frame, initial_state
+from ...websocket.harnesses.planning.prompts             import PlanningStyle, intro_script
+from ...websocket.harnesses.planning.scenarios           import Scenario
+from ...websocket.harnesses.speech_elicitation.topics    import ELICITATION_TOPICS, ELICITATION_VARIANTS, Topic
 
 # What one variant is loaded as: a map, a scenario, or a topic
 Loaded = TypeVar("Loaded")
@@ -46,10 +47,11 @@ Loaded = TypeVar("Loaded")
 # ================================================================================
 # Every task chat type's variants as the researcher pages get them, in each language they have
 def task_materials_view() -> dict[str, object]:
+    planning = CooperativePlanningHarness
     return {"tasks": [
-        _task_view("map_task",             MAP_TASK_VARIANTS,    MAP_TASK_MAPS,      _map_materials        ),
-        _task_view("cooperative_planning", PLANNING_VARIANTS,    PLANNING_SCENARIOS, _planning_materials   ),
-        _task_view("speech_elicitation",   ELICITATION_VARIANTS, ELICITATION_TOPICS, _elicitation_materials),
+        _task_view("map_task",           MAP_TASK_VARIANTS,    MAP_TASK_MAPS,      _map_materials                              ),
+        _task_view(planning.NAME,        planning.VARIANTS,    planning.SCENARIOS, partial(_planning_materials, planning.STYLE)),
+        _task_view("speech_elicitation", ELICITATION_VARIANTS, ELICITATION_TOPICS, _elicitation_materials                      ),
     ]}
 
 # One chat type's variants, in the order clients pick them, each in every language it was loaded in
@@ -78,13 +80,17 @@ def _map_materials(task_map: TaskMap, content: str) -> dict[str, object]:
     }
 
 # A planning scenario: the card a chat starts with, the avatar's side, the items, and its lines
-def _planning_materials(scenario: Scenario, content: str) -> dict[str, object]:
+def _planning_materials(
+    style    : PlanningStyle,  # Its chat type's own words (the card's labels, and how the task works)
+    scenario : Scenario,       # The scenario, in one content language
+    content  : str,            # That content language
+) -> dict[str, object]:
     return {
         "description" : scenario.description,
-        "card"        : card_frame(scenario, initial_state(scenario), _language_of(content))["data"],
+        "card"        : card_frame(style, scenario, initial_state(scenario), _language_of(content))["data"],
         "avatar"      : {"brief": scenario.avatar.brief, "constraints": [constraint.text for constraint in scenario.avatar.constraints]},
         "items"       : [{"id": item.id, "label": item.label, "also_called": list(item.also_called)} for item in scenario.items],
-        "lines"       : {**_opening_lines(intro_script(scenario, content)), "closing": scenario.closing_line},
+        "lines"       : {**_opening_lines(intro_script(style, scenario, content)), "closing": scenario.closing_line},
     }
 
 # A speech elicitation topic: its opening question and its fresh angles (the same in every language)

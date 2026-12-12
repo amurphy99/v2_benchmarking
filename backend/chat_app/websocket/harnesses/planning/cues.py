@@ -1,7 +1,7 @@
 """
 The planning harness's cues: reading the card, glancing at items, and nudging.
 --------------------------------------------------------------------------------
-`backend.chat_app.websocket.harnesses.cooperative_planning.cues`
+`backend.chat_app.websocket.harnesses.planning.cues`
 
 Switched on by the `cues` condition, with the shared `BackToListening`
 (`harnesses/cues.py`), which lowers the card and looks back at the user when newer
@@ -39,7 +39,7 @@ from   .config                    import PLANNING_MAX_NUDGES, PLANNING_NUDGE_AFT
 
 if TYPE_CHECKING:
     from ..base    import FinalUtterance
-    from  .harness import CooperativePlanningHarness
+    from  .harness import PlanningHarness
 
 
 # --------------------------------------------------------------------------------
@@ -47,11 +47,11 @@ if TYPE_CHECKING:
 # --------------------------------------------------------------------------------
 # Glance at an item's line on the card the moment the user names the item (never while a reply owns the avatar)
 class ItemGlance(KeywordCue):
-    harness              : CooperativePlanningHarness
+    harness              : PlanningHarness
     QUIET_WHILE_REPLYING = True
 
     # Listen for each item's every name in the chat's language ("main course", "entree"), longest first
-    def __init__(self, harness: CooperativePlanningHarness) -> None:
+    def __init__(self, harness: PlanningHarness) -> None:
         super().__init__(harness)
         self.PATTERNS = {
             item.id: re.compile(r"\b(" + "|".join(re.escape(matching_text(name)) for name in sorted(item.names, key=len, reverse=True)) + r")\b")
@@ -63,7 +63,7 @@ class ItemGlance(KeywordCue):
     def on_match(self, name: str, match: re.Match[str]) -> None:
         self._glances += 1
         plan = glance_plan(self.harness.scenario, name, self._glances)
-        fire_and_log(send_avatar_plan(self.harness.consumer, plan), name="cooperative_planning::item_glance")
+        fire_and_log(send_avatar_plan(self.harness.consumer, plan), name=f"{self.harness.NAME}::item_glance")
 
 
 # --------------------------------------------------------------------------------
@@ -71,11 +71,11 @@ class ItemGlance(KeywordCue):
 # --------------------------------------------------------------------------------
 # Invite the user to keep going after a long silence on their turn (a few times in a row at most)
 class QuietNudge(SilenceWatcher):
-    harness        : CooperativePlanningHarness
+    harness        : PlanningHarness
     THRESHOLDS_SEC = (PLANNING_NUDGE_AFTER_SEC,)
 
     # Start with no nudges given
-    def __init__(self, harness: CooperativePlanningHarness) -> None:
+    def __init__(self, harness: PlanningHarness) -> None:
         super().__init__(harness)
         self._nudges = 0  # Nudges since the user last spoke
 

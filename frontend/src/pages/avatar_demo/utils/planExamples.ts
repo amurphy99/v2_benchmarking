@@ -17,7 +17,7 @@ thinking look are off), then the avatar picks up its map. Their spots are on
 the demo's made-up map (`sampleMap`).
 
 The card examples copy what the cooperative planning chat sends with cues
-(`backend/.../cooperative_planning/behaviors.py`, with the shared reactions in
+(`backend/.../harnesses/planning/behaviors.py`, with the shared reactions in
 `backend/.../harnesses/reactions.py`): its setup, the card read over while a
 reply is worked out, then the reply's own plan for the behavior the reply
 picked. Their spots are on the dinner party card (`sampleCard`).

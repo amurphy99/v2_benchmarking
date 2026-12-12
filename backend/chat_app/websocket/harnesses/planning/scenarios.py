@@ -1,9 +1,11 @@
 """
 Planning scenario files: the items to agree on, and each side's brief and constraints.
 --------------------------------------------------------------------------------
-`backend.chat_app.websocket.harnesses.cooperative_planning.scenarios`
+`backend.chat_app.websocket.harnesses.planning.scenarios`
 
-Each variant is one file, `scenarios/<variant>.json`:
+Each planning chat type keeps its scenarios in its own folder
+(`harnesses/<chat type>/scenarios/`). Each variant is one file there,
+`<variant>.json`:
 
     description     Where the scenario comes from
     title           The heading on the participant's card ("Plan a dinner party")
@@ -37,10 +39,10 @@ friends starts with what they need to pick, without a second hello.
 Every id is lowercase letters, digits, and underscores, and differs from the
 others of its kind.
 
-The files in `scenarios/` are the English ones. A translation is a whole copy of
-its scenario in `scenarios/<content language>/<variant>.json` (`de/`, `el/`),
-with every text translated, and the same item and constraint ids in the same
-order. Its `also_called` lists the forms of each item's name a speaker of that
+The files in a `scenarios/` folder are the English ones. A translation is a whole
+copy of its scenario in `scenarios/<content language>/<variant>.json` (`de/`,
+`el/`), with every text translated, and the same item and constraint ids in the
+same order. Its `also_called` lists the forms of each item's name a speaker of that
 language might say. Names of people and places in a scenario are ones a speaker
 of the language would say. A file's `description` says which of its texts a
 co-researcher translated.
@@ -48,8 +50,8 @@ co-researcher translated.
 TODO: The avatar's own lines address the user formally (Sie, εσείς), and so do
       most participant cards. The three cards a co-researcher translated
       (`dinner_party`, `day_trip`, `birthday_party`) address the participant
-      informally (du, εσύ), as do the card's own words in `plan_state.py`.
-      Settle on one.
+      informally (du, εσύ), as do the card's own words
+      (`cooperative_planning/prompts.py`). Settle on one.
 
 """
 from __future__ import annotations
@@ -59,10 +61,7 @@ from typing     import Annotated, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
 # From this project
-from ..languages import SOURCE_CONTENT
-
-# Where each variant's scenario file lives (a translation's sits in its content language's folder)
-PLANNING_SCENARIOS_DIR = Path(__file__).parent / "scenarios"
+from ..languages import SOURCE_CONTENT, content_languages
 
 # An id the plan, the prompts, and the cues use
 ScenarioId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]*$")]
@@ -138,21 +137,28 @@ class Scenario(_ScenarioPart):
 
 
 # ================================================================================
-# Load a Scenario File
+# Load Scenario Files
 # ================================================================================
 # Read one variant's scenario file in one content language, refusing anything a chat couldn't use
-def load_scenario(variant: str, content: str) -> Scenario:
+def load_scenario(folder: Path, variant: str, content: str) -> Scenario:
     """
-    The harness loads every variant in every language at import, so a broken
-    scenario file stops the backend at startup, naming the file and the field at
-    fault, instead of failing partway through a session.
+    A chat type loads every variant in every language at import (`load_scenarios`),
+    so a broken scenario file stops the backend at startup, naming the file and the
+    field at fault, instead of failing partway through a session.
     """
-    folder = PLANNING_SCENARIOS_DIR if (content == SOURCE_CONTENT) else (PLANNING_SCENARIOS_DIR / content)
-    path   = folder / f"{variant}.json"
+    path = (folder if (content == SOURCE_CONTENT) else (folder / content)) / f"{variant}.json"
     try:                             scenario = Scenario.model_validate_json(path.read_text(encoding="utf-8"))
     except ValidationError as error: raise ValueError(f"{path.name}: {error}") from error
 
     # A translation plans the same items under the same constraints (the plan goes by their ids)
-    if (content != SOURCE_CONTENT) and (scenario.ids != load_scenario(variant, SOURCE_CONTENT).ids):
+    if (content != SOURCE_CONTENT) and (scenario.ids != load_scenario(folder, variant, SOURCE_CONTENT).ids):
         raise ValueError(f"{content}/{path.name}: its item and constraint ids must match the English file's, in the same order")
     return scenario
+
+# Every variant in a chat type's `scenarios/` folder, by content language and then by variant
+def load_scenarios(
+    folder    : Path,             # The chat type's `scenarios/` folder
+    variants  : tuple[str, ...],  # Its variants, each one a file there
+    languages : tuple[str, ...],  # The languages it runs in, by their tags (each one's content language is loaded)
+) -> dict[str, dict[str, Scenario]]:
+    return {content: {variant: load_scenario(folder, variant, content) for variant in variants} for content in content_languages(languages)}
