@@ -55,7 +55,7 @@ const PREVIEW_LOOK_BACK_MS  = 1_500;
 const PREVIEW_AWAY_AFTER_MS = 1_600;
 
 // The lights each conversation state shows (the backend's own table)
-const PREVIEW_STATE_LIGHTS = stateLightsFrame(DEMO_STATE_LIGHT_PRESETS[0].table);
+export const PREVIEW_STATE_LIGHTS = stateLightsFrame(DEMO_STATE_LIGHT_PRESETS[0].table);
 
 
 // --------------------------------------------------------------------------------
@@ -124,7 +124,7 @@ function setupFrame(prop: PropName): ExampleFrame {
 }
 
 // A plan frame (every plan asks to hear when it ends, as the demo's examples do)
-function plan(atMs: number, id: string, steps: Record<string, unknown>[]): ExampleFrame {
+export function plan(atMs: number, id: string, steps: Record<string, unknown>[]): ExampleFrame {
     return {atMs, type: "avatar_plan", data: {id, feedback: "end", steps}};
 }
 

@@ -495,12 +495,26 @@ page's, with a caption bar that says the state and what the avatar is doing.
   in a box outlined in cyan: which screens open, when the prop goes away once
   the reply starts, and the prop's own moves by hand.
 * **The panel under the avatar**, for the laptop and the screens, has a switch
-  between two views. "Look settings": lettered places to start from, and every
+  between views. "Look settings": lettered places to start from, and every
   setting of the prop's own look, down to whether the laptop's lid opens and
   shuts as it comes and goes (`utils/robotPropLookSettings.ts`). "Example
   plans": the prop's examples. The map and the card have nothing to set, so
   their panel is their example plans, beside a picture of the map or the card
   as the avatar reads it.
+* **"Negotiation turns"**, a third view the screens have
+  (`prop_preview/utils/negotiationTurns.ts`): the turns the Negotiation chat
+  type is planned to send with the screens, written as its harness will send
+  them. No chat sends them yet. They run at the pace of saved planning chats
+  (the reply check answers 0.6 s after the user's utterance is final, the
+  reply's text is ready 0.3 s later, and its voice is heard 1.7 s after that),
+  where the page's own turns think for 5 s or more. The right screen opens as
+  the check answers, and the start of the reply shows what kind of reply it
+  is: the avatar looks up at once, reads a limit off its screen first, or
+  enters a choice just agreed on the left screen. Others show a slow reply, a
+  reply cancelled by more speech, a held reply, the intro's "how it works"
+  line, and what a chat without the prop's cues could show (the screens held
+  open and still, or none). Each runs with its own captions, like the turns
+  the page builds.
 * **Each prop's example plans** are whole exchanges written by hand, sent with
   the state lights on:
   * **Map** (on the made-up map, `utils/sampleMap.ts`): finding the bridge,
@@ -563,7 +577,8 @@ log can show how each run ended: finished, cancelled, or rejected with the
 reason. An example with a reply sends the reply's text at a set time, then plays
 the saved sample clip (`frontend/public/audio/sample_reply.wav`) 0.5 s later as
 a new reply, its two sentences numbered the way the backend will number them
-(`utils/useSampleReply.ts`).
+(`utils/useSampleReply.ts`). An example can give that wait itself (`synthMs`),
+as the Negotiation turns do to run at a chat's pace.
 
 * Starting an example stops the one running. An action button or Reset cancels
   it like a newer command, but a reply already playing plays on.
@@ -766,9 +781,10 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │   └── prop_preview/
      │       ├── PropPreview.tsx           # The prop preview page (`/avatar-demo/props`)
      │       ├── utils/propTurns.ts        # A whole turn with a prop from the page's options, each prop's moves by hand, and its example plans with the page's lights
+     │       ├── utils/negotiationTurns.ts # The Negotiation chat's planned turns with the hologram screens, at a chat's pace
      │       ├── utils/propPresets.ts      # The chat page's box shapes, and the places to start a look from
      │       ├── utils/useTurnCaption.ts   # What the avatar is doing, a step of a turn at a time
-     │       └── components/               # The avatar's card, the turn controls, the gaze settings, the panel under the avatar (look settings and example plans), and one setting's control
+     │       └── components/               # The avatar's card, the turn controls, the gaze settings, the panel under the avatar (look settings, the screens' Negotiation turns, and example plans), and one setting's control
      │
      └── admin/
          ├── capabilities/profiles.ts      # Each avatar's admin and demo buttons

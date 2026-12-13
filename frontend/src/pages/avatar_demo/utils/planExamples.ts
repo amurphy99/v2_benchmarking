@@ -39,12 +39,16 @@ export type ExampleFrame =
     | {atMs: number; type: "avatar_setup"; data: Record<string, unknown>}
     | {atMs: number; type: "avatar_plan";  data: {id: string; feedback: "end"; steps: Record<string, unknown>[]}};
 
+// The reply an example simulates: when its text arrives, and how long its speech then takes to "synthesize"
+// (left out, the page's own wait: `usePlanExamples`)
+export type ExampleReply = {textAtMs: number; synthMs?: number | undefined};
+
 // One example
 export type PlanExample = {
-    name   : string;                      // Its button
-    blurb  : string;                      // What it shows (the button's tooltip)
+    name   : string;                // Its button
+    blurb  : string;                // What it shows (the button's tooltip)
     frames : ExampleFrame[];
-    reply  : {textAtMs: number} | null;   // The reply it simulates (null for none)
+    reply  : ExampleReply | null;   // The reply it simulates (null for none)
 };
 
 // A plan frame (every example asks to hear when each plan ends, for the demo's log)

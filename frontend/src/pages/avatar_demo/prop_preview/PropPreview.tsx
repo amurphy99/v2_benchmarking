@@ -21,9 +21,10 @@ so the avatar and the controls that run it are always in view:
     (`usePlanExamples`), with the sample reply, so what works here works in a
     chat
   - under the avatar, scrolling on its own: every setting of the laptop's or
-    the screens' own look, and each prop's example plans (the only thing in
-    the panel for the map and the card, beside a picture of what the avatar
-    reads on it; `components/PropBottomPanel`)
+    the screens' own look, the screens' turns in a Negotiation chat at a
+    chat's pace, and each prop's example plans (the only thing in the panel
+    for the map and the card, beside a picture of what the avatar reads on
+    it; `components/PropBottomPanel`)
 
 The looks, how the avatar looks at a prop among them, are stored in the browser
 (`useStoredPropLooks`), so they outlast a reload. A chat's Robot never takes
@@ -64,7 +65,7 @@ import        PropStage                                  from "./components/Prop
 import        PropTurnPanel                              from "./components/PropTurnPanel";
 import type { PreviewBox                               } from "./utils/propPresets";
 import      { PREVIEW_BOXES, PREVIEW_BOX_OPTIONS       } from "./utils/propPresets";
-import type { TurnOptions                              } from "./utils/propTurns";
+import type { PreviewTurn, TurnOptions                 } from "./utils/propTurns";
 import      { PREVIEW_PROP_OPTIONS, PREVIEW_PUT_AWAY   } from "./utils/propTurns";
 import      { propMoves, propState, propTurn           } from "./utils/propTurns";
 import      { useTurnCaption                           } from "./utils/useTurnCaption";
@@ -146,12 +147,14 @@ export function PropPreview(): ReactElement {
     // --------------------------------------------------------------------------------
     // The Page's Controls
     // --------------------------------------------------------------------------------
-    // Run a whole turn with the prop, as the options have it
-    const runTurn = (long: boolean): void => {
-        const built = propTurn(prop, turn, long);
+    // Run one whole turn, with its captions
+    const runBuilt = (built: PreviewTurn): void => {
         captions.play(built.captions);
         send(built.example);
     };
+
+    // Run a whole turn with the prop, as the options have it
+    const runTurn = (long: boolean): void => runBuilt(propTurn(prop, turn, long));
 
     // Stop whatever is running, quiet the reply, and put the prop away
     const stop = (): void => {
@@ -248,7 +251,7 @@ export function PropPreview(): ReactElement {
                 {/* The Prop's Look */}
                 {/* -------------------------------------------------------------------------------- */}
                 <div className="lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto">
-                    <PropBottomPanel changed={stored.changed} looks={stored.looks} onChange={stored.setLooks} onReset={stored.reset} onRunExample={runExample} prop={prop} room={room} />
+                    <PropBottomPanel changed={stored.changed} looks={stored.looks} onChange={stored.setLooks} onReset={stored.reset} onRunExample={runExample} onRunTurn={runBuilt} prop={prop} room={room} />
                 </div>
             </div>
         </AdminPage>
