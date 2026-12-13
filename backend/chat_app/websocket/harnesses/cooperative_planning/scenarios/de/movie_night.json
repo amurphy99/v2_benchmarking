@@ -2,10 +2,10 @@
     "description"    : "German translation of movie_night.json: planning a movie night, where the day has to fit both sides' week.",
     "title"          : "Einen Filmabend planen",
     "event"          : "einen Filmabend",
-    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir diesen Filmabend zusammen planen. Wir müssen einen Film, einen Snack und einen Tag aussuchen. Haben Sie schon Ideen?",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir diesen Filmabend zusammen planen. Wir müssen einen Film, einen Snack und einen Tag aussuchen. Hast Du schon Ideen?",
     "intro"          : "Heute planen wir zusammen einen Filmabend.",
-    "start_line"     : "Wir müssen einen Film, einen Snack und einen Tag aussuchen. Haben Sie schon Ideen?",
-    "closing_line"   : "Damit ist unser ganzer Filmabend geplant. Danke, dass Sie das mit mir geplant haben, das wird ein großer Spaß!",
+    "start_line"     : "Wir müssen einen Film, einen Snack und einen Tag aussuchen. Hast Duschon Ideen?",
+    "closing_line"   : "Damit ist unser ganzer Filmabend geplant. Danke, dass wir das gemeinsam geplant haben, das wird ein großer Spaß!",
     "items": [
         {"id": "movie", "label": "Film",  "also_called": ["filme", "films", "streifen"]},
         {"id": "snack", "label": "Snack", "also_called": ["snacks", "knabberei", "etwas zu essen", "etwas zum knabbern"]},

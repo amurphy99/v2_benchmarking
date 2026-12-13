@@ -268,7 +268,7 @@ class ScenarioFileTests(PlanningScenarioChecks, unittest.TestCase):
             "every item id must be"  : lambda data: data["items"].append(dict(data["items"][0])),
             "items.0.id"             : lambda data: data["items"][0].update(id="Starter"),
             "colour"                 : lambda data: data.update(colour="red"),
-            "every constraint id"    : lambda data: data["avatar"]["constraints"][0].update(id="no_fish"),
+            "every constraint id"    : lambda data: data["avatar"]["constraints"][0].update(id=data["participant"]["constraints"][0]["id"]),
             "participant.constraints": lambda data: data["participant"].update(constraints=[]),
         }
         with tempfile.TemporaryDirectory() as name:

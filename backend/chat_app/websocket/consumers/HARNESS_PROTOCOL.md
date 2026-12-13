@@ -837,7 +837,7 @@ ones address the participant formally).
   "labels": {"card": "Your card", "constraints": "Only you know these:", "complete": "Plan complete"},
   "title": "Plan a dinner party",
   "brief": "You two are hosting a dinner party. Plan the menu together.",
-  "constraints": ["You can't cook fish.", "One of the guests is vegetarian.", "Your budget is limited."],
+  "constraints": ["You don't like garlic.", "One of the guests is vegetarian.", "Your budget is limited."],
   "items": [
     {"id": "starter", "label": "Starter",     "value": "breadsticks"},
     {"id": "main",    "label": "Main course", "value": null},

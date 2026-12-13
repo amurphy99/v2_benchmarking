@@ -2,29 +2,29 @@
     "description"    : "German translation of day_trip.json: planning a day trip when neither side can drive. The participant's brief and constraints are a co-researcher's translation.",
     "title"          : "Einen Tagesausflug planen",
     "event"          : "einen Tagesausflug",
-    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir diesen Tagesausflug zusammen planen. Wir müssen ein Ziel aussuchen, wie wir dorthin kommen und was wir zu Mittag essen. Haben Sie schon Ideen?",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir diesen Tagesausflug zusammen planen. Wir müssen ein Ziel aussuchen, wie wir dorthin kommen und was wir zu Mittag essen. Hast Du schon Ideen?",
     "intro"          : "Heute planen wir zusammen einen Tagesausflug.",
-    "start_line"     : "Wir müssen ein Ziel aussuchen, wie wir dorthin kommen und was wir zu Mittag essen. Haben Sie schon Ideen?",
-    "closing_line"   : "Damit ist unser ganzer Tag geplant. Danke, dass Sie das mit mir geplant haben, das wird ein schöner Ausflug!",
+    "start_line"     : "Wir müssen ein Ziel aussuchen, wie wir dorthin kommen und was wir zu Mittag essen. Hast Du schon Ideen?",
+    "closing_line"   : "Damit ist unser ganzer Tag geplant. Danke, dass Du das mit mir geplant hast, das wird ein schöner Ausflug!",
     "items": [
         {"id": "destination", "label": "Ziel",        "also_called": ["ausflugsziel", "wohin", "reiseziel"]},
         {"id": "transport",   "label": "Anreise",     "also_called": ["verkehrsmittel", "wie wir hinkommen", "hinfahrt", "fahrt"]},
         {"id": "lunch",       "label": "Mittagessen", "also_called": ["mittag", "mittagspause"]}
     ],
     "participant": {
-        "brief": "Ihr beiden möchtet gemeinsam einen Tagesausflug machen. Plant den Tag.",
+        "brief": "Sie möchten gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, gemeinsam einen Tagesausflug machen. Plant den Tag.",
         "constraints": [
-            {"id": "short_walks", "text": "Du kannst jeweils nur ein paar Minuten am Stück gehen."},
-            {"id": "no_car",      "text": "Du hast kein Auto."},
-            {"id": "home_early",  "text": "Du musst bis 16 Uhr zu Hause sein."}
+            {"id": "short_walks", "text": "Sie können jeweils nur ein paar Minuten am Stück gehen."},
+            {"id": "no_car",      "text": "Sie haben kein Auto."},
+            {"id": "home_early",  "text": "Sie müssen bis 16 Uhr zu Hause sein."}
         ]
     },
     "avatar": {
-        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, einen Tagesausflug.",
+        "brief": "Du planst gemeinsam mit deinem Gegenüber, mit dem du befreundet bist, einen Tagesausflug.",
         "constraints": [
-            {"id": "car_in_shop",     "text": "Ihr Auto ist diese Woche in der Werkstatt."},
-            {"id": "seafood_allergy", "text": "Sie sind allergisch gegen Meeresfrüchte."},
-            {"id": "stay_shaded",     "text": "Sie bekommen leicht einen Sonnenbrand und möchten deshalb drinnen oder im Schatten bleiben."}
+            {"id": "car_in_shop",     "text": "Dein Auto ist diese Woche in der Werkstatt."},
+            {"id": "seafood_allergy", "text": "Du bist allergisch gegen Meeresfrüchte."},
+            {"id": "stay_shaded",     "text": "Du bekommst leicht einen Sonnenbrand und möchtest deshalb drinnen oder im Schatten bleiben."}
         ]
     }
 }
