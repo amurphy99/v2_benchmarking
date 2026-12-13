@@ -1,0 +1,252 @@
+{
+    "description" : "Der Fragebogen vor der Sitzung für die Studie: zur teilnehmenden Person, ihren Sprachen sowie ihren Erfahrungen mit und Einstellungen zu KI. Jede Frage kann übersprungen werden.",
+    "kind"        : "pre_session",
+    "version"     : 1,
+    "title"       : "Fragebogen vor der Sitzung",
+    "intro"       : "Bitte beantworten Sie einige Fragen zu Ihrer Person und Ihren Erfahrungen mit KI. Sie können jede Frage überspringen, die Sie nicht beantworten möchten.",
+    "sections"    : [
+        {
+            "title" : "Zu Ihrer Person",
+            "items" : [
+                {
+                    "id"       : "age",
+                    "type"     : "choice",
+                    "text"     : "Wie alt sind Sie?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "age_18_19",         "label": "18–19"},
+                        {"id": "age_20_25",         "label": "20–25"},
+                        {"id": "age_26_30",         "label": "26–30"},
+                        {"id": "age_31_35",         "label": "31–35"},
+                        {"id": "age_36_40",         "label": "36–40"},
+                        {"id": "age_41_50",         "label": "41–50"},
+                        {"id": "over_50",           "label": "Über 50"},
+                        {"id": "prefer_not_to_say", "label": "Keine Angabe"}
+                    ]
+                },
+                {
+                    "id"       : "gender",
+                    "type"     : "choice",
+                    "text"     : "Welches Geschlecht haben Sie?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "woman",             "label": "Frau"},
+                        {"id": "man",               "label": "Mann"},
+                        {"id": "non_binary",        "label": "Nicht-binär"},
+                        {"id": "self_describe",     "label": "Ich möchte mich selbst beschreiben"},
+                        {"id": "prefer_not_to_say", "label": "Keine Angabe"}
+                    ]
+                },
+                {"id": "gender_self_described", "type": "text", "text": "Wie würden Sie Ihr Geschlecht beschreiben?", "show_if": {"item": "gender", "any_of": ["self_describe"]}, "required": false},
+                {
+                    "id"       : "education",
+                    "type"     : "choice",
+                    "text"     : "Was ist Ihr höchster abgeschlossener Bildungsabschluss?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "high_school",       "label": "Schulabschluss oder gleichwertig"},
+                        {"id": "some_college",      "label": "Einige Semester Studium ohne Abschluss"},
+                        {"id": "associate",         "label": "Associate Degree (zweijähriger Hochschulabschluss)"},
+                        {"id": "bachelors",         "label": "Bachelorabschluss"},
+                        {"id": "masters",           "label": "Masterabschluss"},
+                        {"id": "doctoral",          "label": "Promotion oder berufsqualifizierender Abschluss (z. B. Staatsexamen)"},
+                        {"id": "prefer_not_to_say", "label": "Keine Angabe"}
+                    ]
+                },
+                {"id": "occupation",            "type": "text", "text": "Welchen Beruf üben Sie aus?", "required": false}
+            ]
+        },
+        {
+            "title" : "Sprachen",
+            "items" : [
+                {
+                    "id"       : "german_native",
+                    "type"     : "choice",
+                    "text"     : "Ist Deutsch Ihre Muttersprache?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "native",     "label": "Muttersprachler/in"},
+                        {"id": "non_native", "label": "Kein/e Muttersprachler/in"}
+                    ]
+                },
+                {"id": "native_language", "type": "text", "text": "Was ist Ihre Muttersprache?", "show_if": {"item": "german_native", "any_of": ["non_native"]}, "required": false},
+                {
+                    "id"       : "german_proficiency",
+                    "type"     : "choice",
+                    "text"     : "Wie würden Sie Ihre eigenen Deutschkenntnisse beschreiben?",
+                    "show_if"  : {"item": "german_native", "any_of": ["non_native"]},
+                    "required" : false,
+                    "options"  : [
+                        {"id": "basic",        "label": "Grundkenntnisse (Ich kann einfache Gespräche führen)"},
+                        {"id": "intermediate", "label": "Mittleres Niveau (Ich kann über Alltagsthemen sprechen)"},
+                        {"id": "advanced",     "label": "Fortgeschritten (Ich kann die meisten Themen mühelos besprechen)"},
+                        {"id": "fluent",       "label": "Fließend (nahezu muttersprachlich)"}
+                    ]
+                },
+                {"id": "other_languages", "type": "text", "text": "Welche anderen Sprachen sprechen Sie, falls zutreffend?", "required": false}
+            ]
+        },
+        {
+            "title" : "Erfahrung mit KI",
+            "items" : [
+                {
+                    "id"       : "ai_use_frequency",
+                    "type"     : "choice",
+                    "text"     : "Wie oft nutzen Sie dialogbasierte KI (zum Beispiel ChatGPT, Claude, Siri, Alexa)?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "never",                "label": "Nie"},
+                        {"id": "less_than_monthly",    "label": "Seltener als einmal im Monat"},
+                        {"id": "monthly",              "label": "Monatlich"},
+                        {"id": "weekly",               "label": "Wöchentlich"},
+                        {"id": "several_times_a_week", "label": "Mehrmals pro Woche"},
+                        {"id": "daily",                "label": "Täglich"}
+                    ]
+                },
+                {
+                    "id"       : "voice_ai_experience",
+                    "type"     : "choice",
+                    "text"     : "Was beschreibt Ihre Erfahrung mit Sprachassistenten oder anderer KI, mit der Sie gesprochen kommunizieren, am besten (zum Beispiel Siri, Alexa oder der Sprachmodus von ChatGPT)?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "never_used",    "label": "Noch nie genutzt"},
+                        {"id": "once_or_twice", "label": "Ein- oder zweimal genutzt"},
+                        {"id": "occasionally",  "label": "Gelegentliche Nutzung, seltener als einmal pro Woche"},
+                        {"id": "frequently",    "label": "Häufige Nutzung, mehrmals pro Woche"},
+                        {"id": "daily",         "label": "Tägliche oder nahezu tägliche Nutzung"}
+                    ]
+                },
+                {
+                    "id"       : "ai_usual_mode",
+                    "type"     : "choice",
+                    "text"     : "Wenn Sie dialogbasierte KI nutzen, wie kommunizieren Sie üblicherweise mit ihr?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "always_voice",  "label": "Immer per Sprache"},
+                        {"id": "mostly_voice",  "label": "Überwiegend per Sprache"},
+                        {"id": "about_equally", "label": "Etwa gleich häufig"},
+                        {"id": "mostly_typing", "label": "Überwiegend per Tastatur"},
+                        {"id": "always_typing", "label": "Immer per Tastatur"},
+                        {"id": "dont_use",      "label": "Ich nutze sie nicht"}
+                    ]
+                },
+                {
+                    "id"       : "ai_preferred_mode",
+                    "type"     : "choice",
+                    "text"     : "Wenn Sie die Wahl hätten: Würden Sie dialogbasierte KI lieber per Sprache oder per Tastatur nutzen?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "strongly_voice",  "label": "Ich bevorzuge deutlich die Sprache"},
+                        {"id": "somewhat_voice",  "label": "Ich bevorzuge eher die Sprache"},
+                        {"id": "no_preference",   "label": "Keine Präferenz"},
+                        {"id": "somewhat_typing", "label": "Ich bevorzuge eher die Tastatur"},
+                        {"id": "strongly_typing", "label": "Ich bevorzuge deutlich die Tastatur"}
+                    ]
+                },
+                {
+                    "id"       : "ai_languages",
+                    "type"     : "multi_choice",
+                    "text"     : "In welchen Sprachen sprechen oder schreiben Sie mit dialogbasierter KI?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "german",  "label": "Deutsch"},
+                        {"id": "other",    "label": "Andere (bitte angeben)"},
+                        {"id": "dont_use", "label": "Ich nutze sie nicht"}
+                    ]
+                },
+                {"id": "ai_languages_other", "type": "text", "text": "Welche andere Sprache oder welche anderen Sprachen?", "show_if": {"item": "ai_languages", "any_of": ["other"]}, "required": false},
+                {"id": "ai_language_share",  "type": "text", "text": "Wie hoch ist ungefähr der Anteil der einzelnen Sprachen an Ihrer Nutzung dialogbasierter KI (zum Beispiel „Deutsch 70 %, Englisch 30 %“)?", "show_if": {"item": "ai_languages", "any_of": ["other"]}, "required": false},
+                {
+                    "id"       : "switched_language",
+                    "type"     : "choice",
+                    "text"     : "Sind Sie schon einmal in eine andere Sprache gewechselt, weil die KI in der bisher verwendeten Sprache schlecht funktioniert hat?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "yes",      "label": "Ja"},
+                        {"id": "no",       "label": "Nein"},
+                        {"id": "dont_use", "label": "Ich nutze sie nicht"}
+                    ]
+                },
+                {
+                    "id"       : "ai_uses",
+                    "type"     : "multi_choice",
+                    "text"     : "Wofür nutzen Sie dialogbasierte KI hauptsächlich?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "work",          "label": "Arbeit"},
+                        {"id": "study",         "label": "Studium"},
+                        {"id": "looking_up",    "label": "Informationen nachschlagen"},
+                        {"id": "writing",       "label": "Schreiben oder Bearbeiten von Texten"},
+                        {"id": "coding",        "label": "Programmieren"},
+                        {"id": "entertainment", "label": "Unterhaltung"},
+                        {"id": "companionship", "label": "Gesellschaft oder emotionale Unterstützung"},
+                        {"id": "voice_tasks",   "label": "Aufgaben für Sprachassistenten (zum Beispiel Timer, Smart Home)"},
+                        {"id": "other",         "label": "Sonstiges (bitte angeben)"},
+                        {"id": "dont_use",      "label": "Ich nutze sie nicht"}
+                    ]
+                },
+                {"id": "ai_uses_other",      "type": "text", "text": "Wofür nutzen Sie sie sonst noch?", "show_if": {"item": "ai_uses", "any_of": ["other"]}, "required": false},
+                {
+                    "id"       : "ai_relationship",
+                    "type"     : "choice",
+                    "text"     : "Wie würden Sie Ihre Beziehung zu dialogbasierter KI beschreiben?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "tool",        "label": "Rein ein Werkzeug"},
+                        {"id": "mostly_tool", "label": "Überwiegend ein Werkzeug, mit einer gewissen sozialen Seite"},
+                        {"id": "assistant",   "label": "Wie ein Assistent oder eine Kollegin bzw. ein Kollege"},
+                        {"id": "friend",      "label": "Wie ein Freund bzw. eine Freundin oder ein Begleiter"},
+                        {"id": "none",        "label": "Ich habe keine Beziehung zu ihr"}
+                    ]
+                },
+                {
+                    "id"       : "ai_attitude",
+                    "type"     : "choice",
+                    "text"     : "Wie ist Ihre generelle Einstellung zur Entwicklung von KI?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "positive",  "label": "Positiv"},
+                        {"id": "neutral",   "label": "Neutral"},
+                        {"id": "concerned", "label": "Besorgt"}
+                    ]
+                },
+                {
+                    "id"       : "avatar_experience",
+                    "type"     : "choice",
+                    "text"     : "Haben Sie schon einmal mit einem animierten Avatar oder einer virtuellen Figur gesprochen (zum Beispiel in einem Spiel, einer App oder im Kundenservice)?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "never",         "label": "Nie"},
+                        {"id": "once_or_twice", "label": "Ein- oder zweimal"},
+                        {"id": "a_few_times",   "label": "Einige Male"},
+                        {"id": "often",         "label": "Oft"}
+                    ]
+                },
+                {
+                    "id"       : "comfort_speaking",
+                    "type"     : "choice",
+                    "text"     : "Wie wohl fühlen Sie sich dabei, laut mit einem Computer oder einer KI zu sprechen?",
+                    "required" : false,
+                    "options"  : [
+                        {"id": "very_uncomfortable",     "label": "Sehr unwohl"},
+                        {"id": "somewhat_uncomfortable", "label": "Eher unwohl"},
+                        {"id": "neutral",                "label": "Neutral"},
+                        {"id": "somewhat_comfortable",   "label": "Eher wohl"},
+                        {"id": "very_comfortable",       "label": "Sehr wohl"}
+                    ]
+                }
+            ]
+        },
+        {
+            "title" : "Einstellungen zu KI",
+            "text"  : "Wie sehr stimmen Sie den folgenden Aussagen zu?",
+            "scale" : {"points": 10, "low": "Überhaupt nicht", "high": "Stimme voll und ganz zu"},
+            "items" : [
+                {"id": "aias_improve_life",      "type": "rating", "text": "Ich glaube, dass KI mein Leben verbessern wird.", "required": false},
+                {"id": "aias_improve_work",      "type": "rating", "text": "Ich glaube, dass KI meine Arbeit verbessern wird.", "required": false},
+                {"id": "aias_future_use",        "type": "rating", "text": "Ich denke, dass ich KI-Technologie in Zukunft nutzen werde.", "required": false},
+                {"id": "aias_positive_humanity", "type": "rating", "text": "Ich denke, dass KI-Technologie für die Menschheit positiv ist.", "required": false}
+            ]
+        }
+    ]
+}
