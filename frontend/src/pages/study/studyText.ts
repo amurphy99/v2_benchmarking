@@ -34,7 +34,7 @@ export type StudyText = {
     // The frame around every screen
     logOut       : string;                                 // The button that signs the account out
     progress     : (part: number, of: number) => string;   // How far along the session is
-    untranslated : string;                                 // Over a pilot's page that isn't translated yet, shown in English
+    untranslated : string;                                 // Over a page that isn't translated yet, shown in English
 
     // Screens that are only a message
     loading     : string;         // While the page gets something it needs before it can show a step

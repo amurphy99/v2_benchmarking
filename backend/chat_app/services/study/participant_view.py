@@ -52,8 +52,8 @@ def participant_view(user: User) -> dict[str, object]:
     A running one carries its current step: only its id and state while it waits for a
     release, and otherwise what the page needs to show it, in the session's language. A
     chat step never carries its condition, variant, or feature switches. A questionnaire
-    or a text page says whether it is `untranslated`: a pilot session's file that has no
-    copy in the session's language yet, sent in English (`sessions.shown_file`).
+    or a text page says whether it is `untranslated`: a file that has no copy in the
+    session's language yet, sent in English (`sessions.shown_file`).
 
     `content_language` is the content language of the page's own words: the latest
     session's, or the account's before any session (English for an account set to a

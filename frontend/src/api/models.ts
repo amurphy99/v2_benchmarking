@@ -663,7 +663,7 @@ export type StudyStep = {
     restarted_at : string | null;          // The researcher last restarted it
     attempts     : StudyAttempt[];         // A chat step's chats, oldest first ([] for another kind)
     response     : StudyResponse | null;   // A questionnaire step's answers (null until submitted, and for another kind)
-    untranslated : boolean;                // Its file has no copy in the session's language (a pilot is shown the English one)
+    untranslated : boolean;                // Its file has no copy in the session's language (the English one is shown)
 };
 
 // The step a running session is on, as every session carries it

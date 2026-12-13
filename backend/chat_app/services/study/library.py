@@ -282,10 +282,8 @@ def load_library(folder: Path, model: type[StudyFile]) -> dict[str, dict[str, St
     always there. A translation is there when its file exists, and must keep
     everything but the wording (`_structure`). A language a file isn't translated
     into yet is only left out, so the library can hold a file whose translations
-    are still being written. Starting a study session refuses a protocol whose
-    files lack the account's language (`sessions.runnable_steps`), so nobody is
-    shown another one. Only a pilot session may start, and it is shown the English
-    file (`sessions.shown_file`).
+    are still being written. A study session shows such a file in English
+    (`sessions.shown_file`), and the start form warns of it first.
     """
     library: dict[str, dict[str, StudyFile]] = {}
     for path in sorted(folder.glob("*.json")):

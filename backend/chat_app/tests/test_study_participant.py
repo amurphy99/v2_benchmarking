@@ -144,12 +144,12 @@ class ParticipantPageTests(StudySessionTestCase):
         self.post_answers(session["steps"][1]["id"], real_answers("sample_mid_session"))
         self.assertEqual(QuestionnaireResponse.objects.get().language, "de-DE")
 
-    # A pilot's untranslated file comes in English and says so, and its answers record that language
-    def test_a_pilot_is_shown_an_untranslated_file_in_english(self) -> None:
+    # An untranslated file comes in English and says so, and its answers record that language
+    def test_an_untranslated_file_is_shown_in_english(self) -> None:
         Profile.objects.filter(id=self.account.id).update(language="de-DE")
         with patch.dict(QUESTIONNAIRES["sample_mid_session"]):
             del QUESTIONNAIRES["sample_mid_session"]["de"]
-            session = self.start([QUESTIONNAIRE, PAGE], is_pilot=True)
+            session = self.start([QUESTIONNAIRE, PAGE])
 
             # The page's own words stay German, and the questionnaire is the English file
             view  = self.page.get(reverse("study_participant")).data
@@ -161,10 +161,6 @@ class ParticipantPageTests(StudySessionTestCase):
             shown = self.post_answers(session["steps"][0]["id"], real_answers("sample_mid_session")).data["session"]["step"]
             self.assertEqual(QuestionnaireResponse.objects.get().language, "en-US")
             self.assertEqual((shown["untranslated"], shown["text_page"]["title"]), (False, TEXT_PAGES["sample_instructions"]["de"].title))
-
-        # Answers read in English keep the session a pilot, even once the translation exists
-        url = reverse("study_session-detail", kwargs={"pk": session["id"]})
-        self.assertEqual(self.api.patch(url, {"is_pilot": False}, format="json").status_code, 400)
 
     # The page's own words follow the account until a session runs on it, and then that session
     def test_the_pages_own_words_follow_the_account_then_the_session(self) -> None:

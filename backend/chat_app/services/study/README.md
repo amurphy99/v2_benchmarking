@@ -48,8 +48,8 @@ backend/chat_app/services/study/
  │
 +├── questionnaires/                # One file per questionnaire; its name is its id
  │   ├── pre_session.json           # The study's own questionnaires, as drafts: long on purpose until the
- │   ├── mid_session.json           #   approved versions are settled, and English only so far (a pilot
- │   ├── post_session.json          #   session can still run them in German or Greek: Translations, below)
+ │   ├── mid_session.json           #   approved versions are settled, and English only so far (a German
+ │   ├── post_session.json          #   or Greek session shows them in English: Translations, below)
  │   ├── sample_pre_session.json    # Made-up stand-ins from before those drafts, one of each kind, in all
  │   ├── sample_mid_session.json    #   three languages
  │   ├── sample_post_session.json
@@ -186,27 +186,26 @@ refuses, with one sentence for each reason, when:
 * the account is already in a session (one participant at a time on an account);
 * the protocol has no steps, or a step no longer passes `check_steps` (a file or a
   variant was removed since it was saved);
-* anything in the protocol lacks the account's language: a questionnaire or text page
-  without that translation, or a chat type that doesn't run in it. Nobody is shown
-  another language. An account set to a language no chat runs in can't run a session.
+* a chat type in the protocol doesn't run in the account's language. An account set to a
+  language no chat runs in can't run a session.
 
 The session's language is the account's when it starts, and stays that for all of it: its
 pages, its answers, and its chats, whatever the account is set to afterwards.
 
-**A pilot session is the one exception to the language rule.** A session started with its
-pilot mark on may run a protocol whose questionnaires or text pages aren't translated
-into its language yet, so a protocol can be tried in German or Greek before its files
-are (`sessions.shown_file`):
+**A questionnaire or text page that isn't translated yet doesn't refuse a session**, so a
+protocol can be tried in German or Greek before its files are (`sessions.shown_file`):
 
+* The start form warns of it first, naming each such step, and the session's page marks
+  each one "Shown in English". Starting is still allowed, pilot or not.
 * Each such file is shown in English, under one line in the page's own language saying it
   isn't translated yet. Everything else is in the session's language: the page's own
   words, the files that are translated, and the chats.
 * A questionnaire's answers record the language they were read in (`en-US`), not the
   session's.
-* A chat type that doesn't run in the language still refuses the session, pilot or not.
-* Such a session stays a pilot. Its mark can't be taken off while one of its files has no
-  translation, or once any of its answers were read in English (`sessions.pilot_only`).
-  A session without the mark is never shown another language.
+
+TODO: This is for trying the German and Greek sessions while their files are still being
+      translated. Before real data collection, refuse an untranslated file again (a pilot
+      session excepted), in `sessions.runnable_steps` and `sessions.shown_file`.
 
 ### Where a step stands
 
@@ -229,7 +228,7 @@ is over it is on no step, so a step it left pending is `waiting`: it was never d
 | Move | Allowed when | Does |
 |---|---|---|
 | Continue (`complete`) | The step the session is on is a text page that is `ready`, or a chat step that is `ended` | Completes the step |
-| Answers (`response`) | It is a questionnaire that is `ready` | Checks the answers (`answer_errors`). Any that are missing or not valid save nothing. Otherwise saves them as the step's `QuestionnaireResponse`, with the file's version and the language it was shown in (the session's, or English for a pilot's untranslated file), and completes the step |
+| Answers (`response`) | It is a questionnaire that is `ready` | Checks the answers (`answer_errors`). Any that are missing or not valid save nothing. Otherwise saves them as the step's `QuestionnaireResponse`, with the file's version and the language it was shown in (the session's, or English for a file not translated into it yet), and completes the step |
 
 Completing the last step still to do finishes the session (`completed`).
 
@@ -244,8 +243,7 @@ Completing the last step still to do finishes the session (`completed`).
 | End | The session is running | Marks it `ended_early`, and ends a chat going on in it. Its steps stay as they were |
 
 A session that is over takes no move. Its participant ID, pilot mark, and notes can still
-be corrected, except that a pilot shown a file in English keeps its mark (Starting one,
-above).
+be corrected.
 
 **Restart.** The step is to do again, so the session goes back to it, and afterwards on to
 the next step still to do: steps the participant already finished stay finished. A step
@@ -305,7 +303,7 @@ on study accounts linked to them (`Access`); staff reach every one.
 |---|---|
 | `GET /api/study/sessions/` | The caller's sessions, newest first, each as a summary with `steps_total`, `steps_done`, and `current_step` |
 | `POST /api/study/sessions/` | Start one: `{"profile", "protocol", "participant_code", "is_pilot", "notes"}` (the last two are optional) |
-| `GET /api/study/sessions/<id>/` | One session whole: every step with its `config`, `status`, `state`, timestamps, `attempts`, `response`, and `untranslated` (its file has no copy in the session's language, so a pilot is shown the English one) |
+| `GET /api/study/sessions/<id>/` | One session whole: every step with its `config`, `status`, `state`, timestamps, `attempts`, `response`, and `untranslated` (its file has no copy in the session's language, so the English one is shown) |
 | `PATCH /api/study/sessions/<id>/` | Correct its `participant_code`, `is_pilot`, or `notes` |
 | `POST /api/study/sessions/<id>/end/` | End it early |
 | `POST /api/study/sessions/<id>/steps/<step>/release/`, `skip/`, `restart/`, `end-chat/` | The researcher's moves on one step |
@@ -361,9 +359,8 @@ Each answers with what the page shows next (`participant_view.py`):
   session's language), `questionnaire` (as `questionnaire_view` sends it), or `chat`
   (how the chat is shown). The files' `description`, which is for researchers, is left
   out.
-* A text page or a questionnaire also says whether it is `untranslated`: a pilot
-  session's file that has no copy in the session's language yet, sent in English
-  (Starting one, above). `content_language` is still the session's.
+* A text page or a questionnaire also says whether it is `untranslated`: a file that
+  has no copy in the session's language yet, sent in English (Starting one, above). `content_language` is still the session's.
 * **It never carries a chat step's condition, variant, or feature switches.**
 * The first time a step is sent open is saved as when the participant got it
   (`StudyStep.opened_at`).
@@ -417,10 +414,10 @@ Each answers with what the page shows next (`participant_view.py`):
   and a page asked for words it doesn't have fails rather than falling back to English.
 * **Before its first answer the page doesn't know its language**, so it shows a spinner
   and no words. If the backend can't be reached at all, it says so in English.
-* **A file that isn't translated yet** reaches the page only in a pilot session
-  (`untranslated`). The page shows it in English under one line of its own, in the
-  session's language, saying so (`untranslated` in `studyText.ts`). Its buttons, and the
-  form's own words, stay in the session's language.
+* **A file that isn't translated yet** reaches the page in English (`untranslated`).
+  The page shows it under one line of its own, in the session's language, saying so
+  (`untranslated` in `studyText.ts`). Its buttons, and the form's own words, stay in the
+  session's language.
 
 NOTE: The page's German and Greek were written alongside the code, not by a native
       speaker, like the stand-in files (Translations, below). Have a native speaker
@@ -555,8 +552,8 @@ languages are the chats' own, `websocket/harnesses/languages.py`).
   saved by item and option id, so they mean the same in every language.
 * **A missing translation is not an error**, when the backend starts or in the tests: a
   file can go in before its translations are written. The Study Materials page flags the
-  file. A session can't start for an account whose language a file in its protocol lacks,
-  unless it is a pilot, which is shown the English file (Sessions, "Starting one").
+  file, and a session in a language it lacks is shown the English file (Sessions,
+  "Starting one").
 * The German and Greek address the participant formally (Sie, εσείς), like the chats.
 
 NOTE: The German and Greek stand-ins were written alongside the code, not by a native
@@ -684,8 +681,8 @@ its scale's `apart` id, so an answer means the same in every language.
 
 1. Write the English file in `questionnaires/` or `text_pages/`, named for its id.
 2. Add its German and Greek copies in `de/` and `el/`, under the same file name, with
-   only the wording changed. A file can go in without them: until they exist, only a
-   pilot session can run a protocol that uses it in those languages.
+   only the wording changed. A file can go in without them: until they exist, a session
+   in those languages shows the English file.
 3. When changing a questionnaire that participants may already have answered, raise its
    `version` in all three files. A wording fix that changes what a question asks counts.
 4. Restart the backend. A file it can't use stops the startup, naming the file and the
@@ -708,8 +705,8 @@ it and adding another.
 | `chat_app/tests/test_study_library.py` | No shipped translation is left in English; what loading refuses (a translation that changes more than wording, an unknown key, a rating without a scale, a repeated id, a condition that reads no earlier choice, a text page without a kind); what a client is sent; answer checking for each item type, for a question that wasn't asked, and for a scale's answer apart from its points; and who may read the library |
 | `chat_app/tests/test_study_task_materials.py` | Every variant of the three task chat types is sent in each language; a map's two maps and opening lines; a scenario's starting card, the avatar's side, and its lines; a topic's opening and angles; and who may read them |
 | `chat_app/tests/test_study_protocols.py` | What a step may hold for each kind, and what `check_steps` refuses; who reaches protocols; saving one whole; locking; and copying |
-| `chat_app/tests/test_study_sessions.py` | Starting a session: what it copies, and what is refused (a busy account, an account that isn't the caller's study account, a protocol that can't run, a missing language); a pilot starting before its files are translated, and keeping its mark; who reaches sessions; and each of the researcher's moves |
-| `chat_app/tests/test_study_participant.py` | What the participant's page is sent and never sent, in the session's language, a pilot's untranslated file coming in English with its answers saying so, which language the page's own words are in, and what each of the participant's moves needs |
+| `chat_app/tests/test_study_sessions.py` | Starting a session: what it copies, and what is refused (a busy account, an account that isn't the caller's study account, a protocol that can't run, a chat type missing the language); a session starting before its files are translated; who reaches sessions; and each of the researcher's moves |
+| `chat_app/tests/test_study_participant.py` | What the participant's page is sent and never sent, in the session's language, an untranslated file coming in English with its answers saying so, which language the page's own words are in, and what each of the participant's moves needs |
 | `chat_app/tests/test_study_chat_steps.py` | How a chat step's state follows its attempts (and a restart), a move ending the chat going on in its step, End chat, and which chat a connection may open as a step |
 | `chat_app/tests/test_chat_end_reasons.py` | A chat's end reason is saved once and kept, and a chat without speech is deleted unless it is an attempt at a study step |
 | `chat_app/websocket/tests/test_study_chat.py` | Real chat sockets: what a step's chat runs and records, what closes with `4005`, the reason each kind of end records, the reveal switch, the locked feature switches, and a session move or End chat ending the chat in its step (from the service, and from a researcher's own HTTP request) |

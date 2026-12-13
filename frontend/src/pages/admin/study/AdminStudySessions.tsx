@@ -69,6 +69,7 @@ export function AdminStudySessions(): ReactElement {
                 {starting ? (
                     <SessionStartForm
                         accounts  = {accounts}
+                        library   = {library}
                         now       = {now}
                         onCancel  = {() => setStarting(false)}
                         onStarted = {(session: StudySession) => navigate(`${SESSIONS_PATH}/${session.id}`)}

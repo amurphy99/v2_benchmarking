@@ -127,7 +127,7 @@ export function SessionStepRow({step, library, now, open, live, busy, onToggle, 
                     </span>
                     {(summary.cues === null) ? null : <CuesPill on={summary.cues} />}
 
-                    {/* Its file has no copy in the session's language: a pilot is shown the English one */}
+                    {/* Its file has no copy in the session's language: the English one is shown */}
                     {step.untranslated ? <Pill className="shrink-0" value="Shown in English" variant="paused" /> : null}
 
                     {/* What came of it, or what is happening in it */}
