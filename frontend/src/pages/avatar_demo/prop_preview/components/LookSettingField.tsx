@@ -11,10 +11,10 @@ whole looks with that setting changed.
 import type { ChangeEvent, ReactElement } from "react";
 
 // From this project
+import        ChoiceButtons    from "@/pages/avatar_demo/components/ChoiceButtons";
+import      { DEMO_LABEL     } from "@/pages/avatar_demo/utils/demoStyles";
 import type { LookSetting    } from "@/pages/avatar_demo/utils/robotPropLookSettings";
 import type { RobotPropLooks } from "@/pages/common/avatar/robot/props/robotPropLooks";
-import      { PREVIEW_LABEL  } from "../utils/previewStyles";
-import        ChoiceButtons    from "./ChoiceButtons";
 
 
 // --------------------------------------------------------------------------------
@@ -45,7 +45,7 @@ export default function LookSettingField({setting, looks, onChange}: {
     const value = setting.get(looks);
     return (
         <div className="flex flex-col gap-[2px]">
-            <span className={PREVIEW_LABEL}>{setting.label} <b className="tabular-nums text-admin-text">{Number(value.toFixed(2))}</b></span>
+            <span className={DEMO_LABEL}>{setting.label} <b className="tabular-nums text-admin-text">{Number(value.toFixed(2))}</b></span>
             <input
                 aria-label = {setting.label}
                 className  = "w-full accent-admin-cyan"

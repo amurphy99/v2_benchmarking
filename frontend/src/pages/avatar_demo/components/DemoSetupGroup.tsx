@@ -8,17 +8,16 @@ A tab of the page's side panel. Each control applies the moment it changes.
 import type { ChangeEvent, ReactElement } from "react";
 
 // From this project
-import      { btnClass, buttonSectionHeader, groupDivStyle } from "@/hooks/chat-listener/chat-controls/styles";
-import type { AvatarEntry, RestingOption                   } from "@/pages/common/avatar/avatarRegistry";
-import      { AVATARS                                      } from "@/pages/common/avatar/avatarRegistry";
-import type { DurationOption                               } from "../utils/durationOptions";
-import      { DEMO_DURATION_OPTIONS                        } from "../utils/durationOptions";
-
-// Shared look of the two pickers
-const DEMO_SELECT_CLASS = "mt-1 w-full rounded border border-admin-border bg-white px-2 py-1.5 text-sm";
+import type { AvatarEntry, RestingOption                      } from "@/pages/common/avatar/avatarRegistry";
+import      { AVATARS                                         } from "@/pages/common/avatar/avatarRegistry";
+import      { DEMO_BUTTON_ROW, DEMO_DIVIDER, DEMO_HEADING     } from "../utils/demoStyles";
+import      { DEMO_LABEL, DEMO_PANEL, DEMO_SELECT, demoButton } from "../utils/demoStyles";
+import type { DurationOption                                  } from "../utils/durationOptions";
+import      { DEMO_DURATION_OPTIONS                           } from "../utils/durationOptions";
+import        ChoiceButtons                                     from "./ChoiceButtons";
 
 // Expression strengths the picker offers, strongest first (1 is the full face)
-const DEMO_STRENGTH_OPTIONS = [1, 0.75, 0.5, 0.25];
+const DEMO_STRENGTH_OPTIONS: [number, string][] = [[1, "100%"], [0.75, "75%"], [0.5, "50%"], [0.25, "25%"]];
 
 
 // --------------------------------------------------------------------------------
@@ -47,17 +46,18 @@ export default function DemoSetupGroup({avatarId, onAvatarChange, restingOptions
     onReset : () => void;   // Send the avatar back to Neutral
 }): ReactElement {
     return (
-        <div className={groupDivStyle}>
-            <div className={buttonSectionHeader}>Demo Setup</div>
-
-            {/* Pickers, one above the other (the side panel is narrow) */}
-            <div className="mt-2 grid grid-cols-1 gap-3">
+        <div className={DEMO_PANEL}>
+            {/* -------------------------------------------------------------------------------- */}
+            {/* Avatar and Resting Face */}
+            {/* -------------------------------------------------------------------------------- */}
+            <div className={DEMO_HEADING}>Avatar</div>
+            <div className="flex flex-col gap-[8px]">
                 {/* Avatar picker */}
-                <div>
-                    <label className="block text-xs opacity-60" htmlFor="avatar-demo-picker">Avatar</label>
+                <div className="flex flex-col gap-1">
+                    <label className={DEMO_LABEL} htmlFor="avatar-demo-picker">Avatar shown</label>
                     <select
                         id        = "avatar-demo-picker"
-                        className = {DEMO_SELECT_CLASS}
+                        className = {`${DEMO_SELECT} w-full`}
                         value     = {avatarId}
                         onChange  = {(event: ChangeEvent<HTMLSelectElement>) => onAvatarChange(event.target.value)}
                     >
@@ -67,11 +67,11 @@ export default function DemoSetupGroup({avatarId, onAvatarChange, restingOptions
 
                 {/* Resting face: what "Neutral" (and every timed emotion's return) means */}
                 {(restingOptions.length > 0) ? (
-                    <div>
-                        <label className="block text-xs opacity-60" htmlFor="avatar-demo-resting">Resting face (Neutral)</label>
+                    <div className="flex flex-col gap-1">
+                        <label className={DEMO_LABEL} htmlFor="avatar-demo-resting">Resting face (Neutral)</label>
                         <select
                             id        = "avatar-demo-resting"
-                            className = {DEMO_SELECT_CLASS}
+                            className = {`${DEMO_SELECT} w-full`}
                             value     = {restingExpression}
                             onChange  = {(event: ChangeEvent<HTMLSelectElement>) => onRestingExpression(event.target.value)}
                         >
@@ -80,36 +80,33 @@ export default function DemoSetupGroup({avatarId, onAvatarChange, restingOptions
                     </div>
                 ) : null}
             </div>
+            <div className={DEMO_DIVIDER} />
 
-            {/* Hold time sent as `duration_ms`, with the reset button at the end of the row */}
-            <div className="mt-3 text-xs opacity-60">Emotion duration (sent as duration_ms)</div>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-                {DEMO_DURATION_OPTIONS.map((option: DurationOption) => (
-                    <button
-                        key       = {option.label}
-                        className = {btnClass(false, (option.ms === durationMs) ? "primary" : "secondary")}
-                        onClick   = {() => onDurationChange(option.ms)}
-                    >
-                        {option.label}
-                    </button>
-                ))}
-                <div className="ml-auto">
-                    <button className={btnClass(false, "secondary")} onClick={onReset}>Reset to Neutral</button>
+            {/* -------------------------------------------------------------------------------- */}
+            {/* What Each Action Button Sends */}
+            {/* -------------------------------------------------------------------------------- */}
+            <div className={DEMO_HEADING}>Every action button sends</div>
+            <div className="flex flex-col gap-[8px]">
+                {/* Hold time sent as `duration_ms` */}
+                <div className="flex flex-col gap-1">
+                    <span className={DEMO_LABEL}>Emotion duration (sent as duration_ms)</span>
+                    <div className="flex flex-wrap gap-1">
+                        {DEMO_DURATION_OPTIONS.map((option: DurationOption) => (
+                            <button key={option.label} className={demoButton((option.ms === durationMs) ? "on" : "plain", true)} aria-pressed={option.ms === durationMs} onClick={() => onDurationChange(option.ms)}>{option.label}</button>
+                        ))}
+                    </div>
                 </div>
-            </div>
 
-            {/* Expression strength (passed beside each action; no backend frame carries it yet) */}
-            <div className="mt-3 text-xs opacity-60">Expression strength (shown that far from the resting face)</div>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-                {DEMO_STRENGTH_OPTIONS.map((option: number) => (
-                    <button
-                        key       = {option}
-                        className = {btnClass(false, (option === strength) ? "primary" : "secondary")}
-                        onClick   = {() => onStrengthChange(option)}
-                    >
-                        {Math.round(option * 100)}%
-                    </button>
-                ))}
+                {/* Expression strength (passed beside each action; no backend frame carries it yet) */}
+                <ChoiceButtons label="Expression strength (shown that far from the resting face)" value={strength} options={DEMO_STRENGTH_OPTIONS} onChange={onStrengthChange} />
+            </div>
+            <div className={DEMO_DIVIDER} />
+
+            {/* -------------------------------------------------------------------------------- */}
+            {/* Reset */}
+            {/* -------------------------------------------------------------------------------- */}
+            <div className={DEMO_BUTTON_ROW}>
+                <button className={demoButton("plain")} onClick={onReset}>Reset to Neutral</button>
             </div>
         </div>
     );

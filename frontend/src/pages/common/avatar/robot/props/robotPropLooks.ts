@@ -8,10 +8,9 @@ the avatar looks at one (how far its head turns and leans, how far past the
 head its eyes go, and what the eyes do once there).
 
 `RobotAvatar` reads the looks from `RobotPropLooksContext`. Nothing in a chat
-provides one, so a chat's Robot always has `ROBOT_PROP_LOOKS`. The avatar demo
-pages provide the looks set on the prop preview page
-(`pages/avatar_demo/prop_preview/`), where a new look is tried out before it
-replaces a constant here.
+provides one, so a chat's Robot always has `ROBOT_PROP_LOOKS`. The prop preview
+page (`pages/avatar_demo/prop_preview/`) provides the looks set on it: a new
+look is tried out there before it replaces a constant here.
 
 */
 import { createContext } from "react";

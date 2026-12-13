@@ -23,7 +23,7 @@ import type { AvatarHandle, ConversationState } from "@/pages/common/avatar/avat
 import type { RobotPropLooks                  } from "@/pages/common/avatar/robot/props/robotPropLooks";
 import      { RobotPropLooksContext           } from "@/pages/common/avatar/robot/props/robotPropLooks";
 import      { CHAT_STAGE_BACKDROP_CSS         } from "@/utils/styling/colors";
-import type { TurnCaption                     } from "../utils/useTurnCaption";
+import type { CaptionState, TurnCaption       } from "../utils/useTurnCaption";
 
 // The room the page gives the card
 const PREVIEW_STAGE_AREA = "flex h-[38dvh] items-center justify-center lg:h-[46dvh]";
@@ -36,10 +36,10 @@ const PREVIEW_CAPTION      = "flex items-center gap-[10px] border-t border-[#3a4
 const PREVIEW_CAPTION_H_PX = 46;
 const PREVIEW_EDGES_H_PX   = 2;
 
-// The caption's dot, by conversation state (each near that state's light)
-const PREVIEW_STATE_DOT: Record<ConversationState, string> = {idle: "bg-[#e8e9f4]", listening: "bg-[#70e88c]", thinking: "bg-[#ffd856]", speaking: "bg-[#c0aaff]"};
+// The caption's dot, by conversation state (each near that state's light; a ring while an example plan sets the state)
+const PREVIEW_STATE_DOT: Record<CaptionState, string> = {idle: "bg-[#e8e9f4]", listening: "bg-[#70e88c]", thinking: "bg-[#ffd856]", speaking: "bg-[#c0aaff]", plan: "border-2 border-[#e8e9f4]"};
 
-// Each state's name in the caption
+// Each conversation state's name in the caption
 const PREVIEW_STATE_NAME: Record<ConversationState, string> = {idle: "Idle", listening: "Listening", thinking: "Thinking", speaking: "Speaking"};
 
 
@@ -59,6 +59,10 @@ export default function PropStage({model, ratio, looks, caption, ref}: {
     const area    = useElementSize(areaRef);
     const width   = (area === null) ? null : Math.min(area.width, (area.height - PREVIEW_CAPTION_H_PX - PREVIEW_EDGES_H_PX) * ratio);
 
+    // The caption: the state and what the avatar is doing in it, or only the latter while an example plan sets the state
+    const {state, doing} = caption;
+    const text           = (state === "plan") ? `${doing[0].toUpperCase()}${doing.slice(1)}` : `${PREVIEW_STATE_NAME[state]}${(doing !== "") ? ` · ${doing}` : ""}`;
+
     return (
         <div ref={areaRef} className={PREVIEW_STAGE_AREA}>
             {/* The card, once its room has been measured */}
@@ -73,8 +77,8 @@ export default function PropStage({model, ratio, looks, caption, ref}: {
 
                     {/* What the avatar is doing (one line: a longer one is cut short) */}
                     <div className={PREVIEW_CAPTION} style={{height: PREVIEW_CAPTION_H_PX}}>
-                        <span className={`h-[10px] w-[10px] shrink-0 rounded-full ${PREVIEW_STATE_DOT[caption.state]}`} />
-                        <span className="truncate">{PREVIEW_STATE_NAME[caption.state]}{(caption.doing !== "") ? ` · ${caption.doing}` : ""}</span>
+                        <span className={`h-[10px] w-[10px] shrink-0 rounded-full ${PREVIEW_STATE_DOT[state]}`} />
+                        <span className="truncate">{text}</span>
                     </div>
                 </section>
             ) : null}

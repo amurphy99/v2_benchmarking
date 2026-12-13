@@ -23,9 +23,10 @@ import      { useState     } from "react";
 import        toast          from "react-hot-toast";
 
 // From this project
-import      { btnClass, groupDivStyle                                } from "@/hooks/chat-listener/chat-controls/styles";
 import type { LightState                                             } from "@/hooks/live-chat/avatarPlanFrames";
 import      { LIGHT_STATES                                           } from "@/hooks/live-chat/avatarPlanFrames";
+import      { DEMO_BUTTON_ROW, DEMO_DIVIDER, DEMO_HEADING            } from "../utils/demoStyles";
+import      { DEMO_HINT, DEMO_LABEL, DEMO_PANEL, demoButton          } from "../utils/demoStyles";
 import type { PlanExample                                            } from "../utils/planExamples";
 import type { StateLightPreset, StateLook, StateLookTable            } from "../utils/stateLightExamples";
 import      { DEMO_STATE_LIGHT_PRESETS, stateExample, stateLightRuns } from "../utils/stateLightExamples";
@@ -34,9 +35,6 @@ import        ExampleButtons                                           from "./E
 import        LightColorSelect                                         from "./LightColorSelect";
 import      { DEMO_LIGHT_COLUMNS                                     } from "./StateLightRow";
 import        StateLightRow                                            from "./StateLightRow";
-
-// Each section's small label
-const DEMO_SECTION_LABEL = "text-xs opacity-60";
 
 // The avatar's own color, for the swatch beside "its own" (the Robot's lilac)
 const DEMO_OWN_COLOR = "lilac";
@@ -107,14 +105,17 @@ export default function StateLightsGroup({onRun, onSpeaking, onClearSetup}: {
     // Render
     // --------------------------------------------------------------------------------
     return (
-        <div className={groupDivStyle}>
+        <div className={DEMO_PANEL}>
             {/* -------------------------------------------------------------------------------- */}
             {/* The Table: One Row per State */}
             {/* -------------------------------------------------------------------------------- */}
-            <div className={DEMO_SECTION_LABEL}>Each state's light (its button shows the state; a change shows it too)</div>
-            <div className="mt-1 overflow-x-auto">
-                <div className="grid w-max grid-cols-[repeat(9,auto)] items-center gap-2">
-                    {DEMO_LIGHT_COLUMNS.map((name: string, i: number) => <div key={i} className={DEMO_SECTION_LABEL}>{name}</div>)}
+            <div className="flex flex-wrap items-baseline gap-x-[10px]">
+                <div className={DEMO_HEADING}>Each state's light</div>
+                <p className={DEMO_HINT}>A state's button shows the state, and a change shows it too.</p>
+            </div>
+            <div className="overflow-x-auto">
+                <div className="grid w-max grid-cols-[repeat(9,auto)] items-center gap-x-[8px] gap-y-[6px]">
+                    {DEMO_LIGHT_COLUMNS.map((name: string, i: number) => <div key={i} className={DEMO_LABEL}>{name}</div>)}
 
                     {LIGHT_STATES.map((state: LightState) => (
                         <StateLightRow
@@ -128,33 +129,36 @@ export default function StateLightsGroup({onRun, onSpeaking, onClearSetup}: {
                     ))}
 
                     {/* Last, the color under every light, in place of the avatar's own */}
-                    <div className="text-sm">Rests on</div>
+                    <div className="text-[13px]">Rests on</div>
                     <LightColorSelect color={table.own} label="Color the lights rest on" ownLabel="its own" ownSwatch={DEMO_OWN_COLOR} onChange={changeOwn} />
                     <div className="col-span-6" />
                 </div>
             </div>
 
+            <div className={DEMO_DIVIDER} />
+
             {/* -------------------------------------------------------------------------------- */}
             {/* Presets */}
             {/* -------------------------------------------------------------------------------- */}
-            <div className={`mt-4 ${DEMO_SECTION_LABEL}`}>Start from</div>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-                {DEMO_STATE_LIGHT_PRESETS.map((preset: StateLightPreset) => (
-                    <button key={preset.name} className={btnClass(false, "secondary")} title={preset.blurb} onClick={() => startFrom(preset)}>{preset.name}</button>
-                ))}
-                <div className="ml-auto flex gap-2">
-                    <button className={btnClass(false, "secondary")} onClick={copyTable}>Copy table</button>
-                    <button className={btnClass(false, "secondary")} onClick={lightsOff}>Lights off</button>
+            <div className="flex flex-wrap items-start justify-between gap-x-[18px]">
+                <div className={DEMO_HEADING}>Start from</div>
+                <div className={DEMO_BUTTON_ROW}>
+                    <button className={demoButton("plain", true)} onClick={copyTable}>Copy table</button>
+                    <button className={demoButton("plain", true)} onClick={lightsOff}>Lights off</button>
                 </div>
             </div>
+            <div className={DEMO_BUTTON_ROW}>
+                {DEMO_STATE_LIGHT_PRESETS.map((preset: StateLightPreset) => (
+                    <button key={preset.name} className={demoButton("plain")} title={preset.blurb} onClick={() => startFrom(preset)}>{preset.name}</button>
+                ))}
+            </div>
+            <div className={DEMO_DIVIDER} />
 
             {/* -------------------------------------------------------------------------------- */}
             {/* Runs */}
             {/* -------------------------------------------------------------------------------- */}
-            <div className="mt-4">
-                <div className={DEMO_SECTION_LABEL}>A turn with these lights</div>
-                <ExampleButtons examples={stateLightRuns(table)} onRun={runTurn} />
-            </div>
+            <div className={DEMO_HEADING}>A turn with these lights</div>
+            <ExampleButtons examples={stateLightRuns(table)} onRun={runTurn} />
         </div>
     );
 }

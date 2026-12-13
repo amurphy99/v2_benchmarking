@@ -17,9 +17,9 @@ are a layer over the avatar's whole box (`render_2d/RobotHologram2D`), which is
 measured for them.
 
 How the two props look, and how the avatar looks at them, comes from
-`RobotPropLooksContext`: the Robot's own in a chat, and whatever the prop
-preview page has set on the avatar demo pages (`props/robotPropLooks`). A look
-may change while a prop is out, and the prop and the head follow it.
+`RobotPropLooksContext`: the Robot's own in a chat, and on the prop preview
+page whatever that page has set (`props/robotPropLooks`). A look may change
+while a prop is out, and the prop and the head follow it.
 
 */
 import type { ReactElement, Ref                                } from "react";

@@ -17,9 +17,7 @@ import type { LightColor         } from "@/hooks/live-chat/avatarPlanFrames";
 import      { LIGHT_COLORS       } from "@/hooks/live-chat/avatarPlanFrames";
 import      { ROBOT_LIGHT_COLORS } from "@/pages/common/avatar/robot/render_2d/robotColors";
 import      { rgbString          } from "@/pages/common/avatar/smiley/render_2d/gradients2D";
-
-// A picker on the demo page
-export const DEMO_ROW_SELECT = "rounded border border-admin-border bg-white px-2 py-1 text-sm disabled:opacity-50";
+import      { DEMO_SELECT        } from "../utils/demoStyles";
 
 // The picker's two choices that aren't color names, and the color a custom one starts on
 const DEMO_COLOR_OWN        = "own";
@@ -63,7 +61,7 @@ export default function LightColorSelect({color, label, ownLabel, ownSwatch, onC
 
     return (
         <>
-            <select className={DEMO_ROW_SELECT} aria-label={label} value={choice} onChange={(event: ChangeEvent<HTMLSelectElement>) => pick(event.target.value)}>
+            <select className={DEMO_SELECT} aria-label={label} value={choice} onChange={(event: ChangeEvent<HTMLSelectElement>) => pick(event.target.value)}>
                 <option value={DEMO_COLOR_OWN}>{ownLabel}</option>
                 {LIGHT_COLORS.map((name: string) => <option key={name} value={name}>{name}</option>)}
                 <option value={DEMO_COLOR_CUSTOM}>custom</option>

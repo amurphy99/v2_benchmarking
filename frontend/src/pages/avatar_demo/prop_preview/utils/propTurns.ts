@@ -20,10 +20,16 @@ Each turn comes with its captions (`useTurnCaption`). Every plan here is sent
 with one setup: plans own the conversation state and the thinking look, and
 each state shows the backend's light.
 
+The page also offers each prop's example plans (`PREVIEW_PROP_EXAMPLES`): the
+ones written for the avatar demo (`planExamples`, `robotPropExamples`), with
+the same state lights added to the setup each one sends.
+
 */
 import type { PropName, PropScreens                                             } from "@/hooks/live-chat/avatarPlanFrames";
 import type { ExampleFrame, PlanExample                                         } from "@/pages/avatar_demo/utils/planExamples";
-import      { DEMO_HOLOGRAM_STAYS_MS, DEMO_THINK_FIRST_MS, DEMO_THINK_PONDERING } from "@/pages/avatar_demo/utils/robotPropExamples";
+import      { DEMO_CARD_EXAMPLES, DEMO_MAP_EXAMPLES                             } from "@/pages/avatar_demo/utils/planExamples";
+import      { DEMO_HOLOGRAM_EXAMPLES, DEMO_HOLOGRAM_STAYS_MS                    } from "@/pages/avatar_demo/utils/robotPropExamples";
+import      { DEMO_LAPTOP_EXAMPLES, DEMO_THINK_FIRST_MS, DEMO_THINK_PONDERING   } from "@/pages/avatar_demo/utils/robotPropExamples";
 import      { DEMO_CARD_READ_AT                                                 } from "@/pages/avatar_demo/utils/sampleCard";
 import      { DEMO_STATE_LIGHT_PRESETS, stateLightsFrame                        } from "@/pages/avatar_demo/utils/stateLightExamples";
 import type { ConversationState                                                 } from "@/pages/common/avatar/avatarRegistry";
@@ -251,3 +257,23 @@ export function propState(prop: PropName, state: ConversationState): PlanExample
 
 // Put away whatever prop is out, idle and with the eyes free (before another prop is picked)
 export const PREVIEW_PUT_AWAY: PlanExample = {name: "Put the prop away", blurb: "", reply: null, frames: [plan(0, "prop-away", [{state: "idle", gaze: "release", prop: {hold: null}}])]};
+
+
+// --------------------------------------------------------------------------------
+// Example Plans
+// --------------------------------------------------------------------------------
+// An example plan as this page sends it: the same frames, with the state lights added to its setup
+function withStateLights(example: PlanExample): PlanExample {
+    return {...example, frames: example.frames.map((frame: ExampleFrame): ExampleFrame => (frame.type === "avatar_setup") ? {...frame, data: {...frame.data, lights: PREVIEW_STATE_LIGHTS}} : frame)};
+}
+
+// The example plans that use each prop
+export const PREVIEW_PROP_EXAMPLES: Record<PropName, PlanExample[]> = {
+    hologram : DEMO_HOLOGRAM_EXAMPLES.map(withStateLights),
+    laptop   : DEMO_LAPTOP_EXAMPLES.map(withStateLights),
+    map      : DEMO_MAP_EXAMPLES.map(withStateLights),
+    card     : DEMO_CARD_EXAMPLES.map(withStateLights),
+};
+
+// Each prop's name on the page
+export const PREVIEW_PROP_LABELS: Record<PropName, string> = {hologram: PREVIEW_PROPS.hologram.label, laptop: PREVIEW_PROPS.laptop.label, map: PREVIEW_PROPS.map.label, card: PREVIEW_PROPS.card.label};

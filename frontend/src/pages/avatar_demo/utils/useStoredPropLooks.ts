@@ -4,9 +4,9 @@
 
 The prop preview page changes how the Robot's laptop and hologram screens look
 (`robotPropLookSettings`). The looks are kept in the browser's storage, so they
-are still there after a reload, and the avatar demo page shows the props the
-same way. Both pages hand them to the Robot through `RobotPropLooksContext`. A
-chat never does, so a chat's Robot keeps its own looks whatever is stored.
+are still there after a reload. The page hands them to its Robot through
+`RobotPropLooksContext`. A chat never does, so a chat's Robot keeps its own
+looks whatever is stored.
 
 Stored settings are read once, as the page opens. Text that isn't JSON counts
 as nothing stored, and each value is checked against its setting

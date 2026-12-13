@@ -408,8 +408,8 @@ expressions** below).
   over the avatar's box, sized to the room the box leaves beside the head.
   `RobotAvatar` takes both props' looks, and how it looks at them, from
   `RobotPropLooksContext` (`robot/props/robotPropLooks.ts`): the Robot's own in
-  a chat, where nothing provides another, and the prop preview page's on the
-  avatar demo pages.
+  a chat, where nothing provides another, and the prop preview page's own on
+  that page.
 * **To tune it:**
 
 | To tune… | Look in |
@@ -450,13 +450,14 @@ expressions** below).
   "Think, then reply" simulates a full turn: thinking, then the reply's text
   arrives (a breath in, plus a Nod and a Smiling Face sent as separate
   commands, the smile lasting into the speech), then the sample reply.
-* **Try plans with the example buttons.** Example Plans and the Map Task group
-  send `avatar_setup` and `avatar_plan` frames on a timer, through the same
-  checks and scheduler a chat uses (`pages/avatar_demo/utils/planExamples.ts`),
-  and play the sample reply when an example needs one. The log shows how each
-  run ended: finished, cancelled, or rejected with the reason. A Map Task
-  example turns on the Map Task setup, which gives the conversation state to the
-  plans (the face controls' state buttons stop working); "Put it away" clears it.
+* **Try plans with the example buttons.** The Plans tab, and each prop's
+  example plans on the prop preview page (`/avatar-demo/props`), send
+  `avatar_setup` and `avatar_plan` frames on a timer, through the same checks
+  and scheduler a chat uses (`pages/avatar_demo/utils/planExamples.ts`), and
+  play the sample reply when an example needs one. On the demo page the log
+  shows how each run ended: finished, cancelled, or rejected with the reason.
+  On the prop preview page a rejected plan shows as a toast, and "Stop" puts
+  the prop away.
 * **Try a state's light with the State Lights group** (the Robot only). Change a
   state's color, zones, strength, or pattern and the avatar shows that state with
   it at once; the runs walk the table through a whole turn with the sample reply,

@@ -21,15 +21,18 @@ so the avatar and the controls that run it are always in view:
     (`usePlanExamples`), with the sample reply, so what works here works in a
     chat
   - under the avatar, scrolling on its own: every setting of the laptop's or
-    the screens' own look (`components/PropLookPanel`)
+    the screens' own look, and each prop's example plans (the only thing in
+    the panel for the map and the card, beside a picture of what the avatar
+    reads on it; `components/PropBottomPanel`)
 
 The looks, how the avatar looks at a prop among them, are stored in the browser
-(`useStoredPropLooks`), so they outlast a reload and the avatar demo page shows
-the props the same way. A chat's Robot never takes them.
+(`useStoredPropLooks`), so they outlast a reload. A chat's Robot never takes
+them.
 
 Stacked on a narrow screen, the avatar stays pinned to the top as the page
-scrolls. The page has a look of its own (`utils/previewStyles`): white panels,
-white buttons that fill dark when chosen, and cyan for what runs a turn.
+scrolls. The page starts with the switch between the two demo pages, and shares
+their look (`pages/avatar_demo/utils/demoStyles`): white panels, white buttons
+that fill dark when chosen, and cyan for what runs a turn.
 
 The URL can pick the prop and the box (`?prop=laptop&box=medium`), so a reload
 while tuning lands on the same view.
@@ -37,13 +40,16 @@ while tuning lands on the same view.
 */
 import type { ReactElement                } from "react";
 import      { useEffect, useRef, useState } from "react";
-import      { Link, useSearchParams       } from "react-router-dom";
+import      { useSearchParams             } from "react-router-dom";
 import        toast                         from "react-hot-toast";
 
 // From this project
 import type { PropName                                 } from "@/hooks/live-chat/avatarPlanFrames";
 import      { useAudioPlayer                           } from "@/hooks/live-chat/useAudioPlayer";
 import      { AdminPage                                } from "@/pages/admin/components/ui/AdminPage";
+import        ChoiceButtons                              from "@/pages/avatar_demo/components/ChoiceButtons";
+import        DemoPageSwitch                             from "@/pages/avatar_demo/components/DemoPageSwitch";
+import      { DEMO_DIVIDER, DEMO_HEADING, DEMO_PANEL   } from "@/pages/avatar_demo/utils/demoStyles";
 import type { PlanExample                              } from "@/pages/avatar_demo/utils/planExamples";
 import type { ExampleRunEnd                            } from "@/pages/avatar_demo/utils/usePlanExamples";
 import      { usePlanExamples                          } from "@/pages/avatar_demo/utils/usePlanExamples";
@@ -52,13 +58,10 @@ import      { useStoredPropLooks                       } from "@/pages/avatar_de
 import type { AvatarHandle, ConversationState          } from "@/pages/common/avatar/avatarRegistry";
 import      { robotBoxFit                              } from "@/pages/common/avatar/robot/render_2d/robotDrawing2D";
 import      { useSpeakingAvatar                        } from "@/pages/common/avatar/useSpeakingAvatar";
-import        ChoiceButtons                              from "./components/ChoiceButtons";
+import        PropBottomPanel                            from "./components/PropBottomPanel";
 import        PropGazeFields                             from "./components/PropGazeFields";
-import        PropLookPanel                              from "./components/PropLookPanel";
 import        PropStage                                  from "./components/PropStage";
 import        PropTurnPanel                              from "./components/PropTurnPanel";
-import      { PREVIEW_DIVIDER, PREVIEW_HEADING         } from "./utils/previewStyles";
-import      { PREVIEW_PANEL                            } from "./utils/previewStyles";
 import type { PreviewBox                               } from "./utils/propPresets";
 import      { PREVIEW_BOXES, PREVIEW_BOX_OPTIONS       } from "./utils/propPresets";
 import type { TurnOptions                              } from "./utils/propTurns";
@@ -162,6 +165,12 @@ export function PropPreview(): ReactElement {
         captions.say({state: captions.caption.state, doing: `by hand, "${example.name}"`});
     };
 
+    // One of the prop's example plans (its own plans set the state, so the caption only names it)
+    const runExample = (example: PlanExample): void => {
+        send(example);
+        captions.say({state: "plan", doing: `example plan, "${example.name}"`});
+    };
+
     // One conversation state by hand ("speaking" is the page's own to show)
     const showState = (state: ConversationState): void => {
         send(propState(prop, state));
@@ -193,11 +202,10 @@ export function PropPreview(): ReactElement {
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Pinned to the top of the screen while stacked (its backdrop hides the controls scrolling under it) */}
                 <div className="sticky top-0 z-20 bg-admin-surface pb-1 lg:static lg:col-start-1 lg:row-start-1 lg:p-0">
-                    {/* The page's name, and the way back to its parent */}
-                    <div className="mb-[6px] flex flex-wrap items-baseline gap-x-2 px-1 text-xs text-admin-subtext">
-                        <span className="text-sm font-semibold text-admin-text">Prop Previews</span>
+                    {/* The switch between the demo pages, and what this one is for */}
+                    <div className="mb-[8px] flex flex-wrap items-center gap-x-[12px] gap-y-1 text-xs text-admin-subtext">
+                        <DemoPageSwitch />
                         <span>Run a turn with each of the avatar's props, and set how the Robot's own props look.</span>
-                        <Link className="ml-auto" to="/avatar-demo">Back to the Avatar Demo</Link>
                     </div>
 
                     <PropStage caption={captions.caption} looks={stored.looks} model={PREVIEW_AVATAR_ID} ratio={width / height} ref={avatarRef} />
@@ -208,10 +216,10 @@ export function PropPreview(): ReactElement {
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Second while stacked, so what runs the avatar comes right under it */}
                 <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
-                    <div className={PREVIEW_PANEL}>
-                        <div className={PREVIEW_HEADING}>Avatar's box on the chat page</div>
+                    <div className={DEMO_PANEL}>
+                        <div className={DEMO_HEADING}>Avatar's box on the chat page</div>
                         <ChoiceButtons label="" value={box} options={PREVIEW_BOX_OPTIONS} onChange={setBox} />
-                        <div className={PREVIEW_DIVIDER} />
+                        <div className={DEMO_DIVIDER} />
 
                         <PropTurnPanel
                             moves   = {propMoves(prop)}
@@ -222,14 +230,14 @@ export function PropPreview(): ReactElement {
                             onStop  = {stop}
                             onTurn  = {setTurn}
                             prop    = {prop}
-                            state   = {captions.caption.state}
+                            state   = {(captions.caption.state === "plan") ? null : captions.caption.state}
                             turn    = {turn}
                         />
 
                         {/* The props with a place of their own are looked at their own way */}
                         {((prop === "laptop") || (prop === "hologram")) ? (
                             <>
-                                <div className={PREVIEW_DIVIDER} />
+                                <div className={DEMO_DIVIDER} />
                                 <PropGazeFields looks={stored.looks} onChange={stored.setLooks} prop={prop} />
                             </>
                         ) : null}
@@ -240,7 +248,7 @@ export function PropPreview(): ReactElement {
                 {/* The Prop's Look */}
                 {/* -------------------------------------------------------------------------------- */}
                 <div className="lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto">
-                    <PropLookPanel changed={stored.changed} looks={stored.looks} onChange={stored.setLooks} onReset={stored.reset} prop={prop} room={room} />
+                    <PropBottomPanel changed={stored.changed} looks={stored.looks} onChange={stored.setLooks} onReset={stored.reset} onRunExample={runExample} prop={prop} room={room} />
                 </div>
             </div>
         </AdminPage>

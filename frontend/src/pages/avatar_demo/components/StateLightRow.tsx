@@ -14,13 +14,12 @@ lights rest on, and then its other controls have nothing to change.
 import type { ChangeEvent, ReactElement } from "react";
 
 // From this project
-import      { btnClass              } from "@/hooks/chat-listener/chat-controls/styles";
-import type { LightState, LightZone } from "@/hooks/live-chat/avatarPlanFrames";
-import      { LIGHT_ZONES           } from "@/hooks/live-chat/avatarPlanFrames";
-import type { StateLook             } from "../utils/stateLightExamples";
-import      { DEMO_STATE_LABELS     } from "../utils/stateLightExamples";
-import      { DEMO_ROW_SELECT       } from "./LightColorSelect";
-import        LightColorSelect        from "./LightColorSelect";
+import type { LightState, LightZone   } from "@/hooks/live-chat/avatarPlanFrames";
+import      { LIGHT_ZONES             } from "@/hooks/live-chat/avatarPlanFrames";
+import      { DEMO_SELECT, demoButton } from "../utils/demoStyles";
+import type { StateLook               } from "../utils/stateLightExamples";
+import      { DEMO_STATE_LABELS       } from "../utils/stateLightExamples";
+import        LightColorSelect          from "./LightColorSelect";
 
 // The table's columns, in the order a row fills them (the swatch has no name)
 export const DEMO_LIGHT_COLUMNS = ["State", "Color", "", "Zones", "Strength", "Onset", "Pattern", "Dims to", "Every"];
@@ -72,7 +71,7 @@ export default function StateLightRow({state, look, showing, onShow, onChange}: 
             {/* -------------------------------------------------------------------------------- */}
             {/* State and Color */}
             {/* -------------------------------------------------------------------------------- */}
-            <button className={`${btnClass(false, showing ? "primary" : "secondary")} w-24`} onClick={onShow}>{label}</button>
+            <button className={`${demoButton(showing ? "on" : "plain", true)} w-24`} aria-pressed={showing} onClick={onShow}>{label}</button>
 
             {/* Color and its swatch (no light shows the color the lights rest on) */}
             <LightColorSelect color={look.color} label={`${label} color`} ownLabel="none" ownSwatch={null} onChange={(color: string | null) => onChange({...look, color})} />
@@ -85,19 +84,19 @@ export default function StateLightRow({state, look, showing, onShow, onChange}: 
                 {LIGHT_ZONES.map((zone: LightZone) => {
                     const on   = look.zones.includes(zone);
                     const last = on && (look.zones.length === 1);
-                    return <button key={zone} className={btnClass(own || last, on ? "primary" : "secondary")} disabled={own || last} onClick={() => toggleZone(zone)}>{DEMO_ROW_ZONES[zone]}</button>;
+                    return <button key={zone} className={demoButton(on ? "on" : "plain", true)} aria-pressed={on} disabled={own || last} onClick={() => toggleZone(zone)}>{DEMO_ROW_ZONES[zone]}</button>;
                 })}
             </div>
 
-            <select className={DEMO_ROW_SELECT} aria-label={`${label} strength`} disabled={own} value={look.strength} onChange={(event: ChangeEvent<HTMLSelectElement>) => changeStrength(Number(event.target.value))}>
+            <select className={DEMO_SELECT} aria-label={`${label} strength`} disabled={own} value={look.strength} onChange={(event: ChangeEvent<HTMLSelectElement>) => changeStrength(Number(event.target.value))}>
                 {DEMO_ROW_STRENGTHS.map((strength: number) => <option key={strength} value={strength}>{Math.round(strength * 100)}%</option>)}
             </select>
 
-            <select className={DEMO_ROW_SELECT} aria-label={`${label} onset`} disabled={own} value={look.onsetMs} onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange({...look, onsetMs: Number(event.target.value)})}>
+            <select className={DEMO_SELECT} aria-label={`${label} onset`} disabled={own} value={look.onsetMs} onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange({...look, onsetMs: Number(event.target.value)})}>
                 {DEMO_ROW_ONSETS_MS.map((ms: number) => <option key={ms} value={ms}>{ms / 1_000} s</option>)}
             </select>
 
-            <select className={DEMO_ROW_SELECT} aria-label={`${label} pattern`} disabled={own} value={look.pulses ? DEMO_ROW_PULSE : DEMO_ROW_STEADY} onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange({...look, pulses: event.target.value === DEMO_ROW_PULSE})}>
+            <select className={DEMO_SELECT} aria-label={`${label} pattern`} disabled={own} value={look.pulses ? DEMO_ROW_PULSE : DEMO_ROW_STEADY} onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange({...look, pulses: event.target.value === DEMO_ROW_PULSE})}>
                 <option value={DEMO_ROW_STEADY}>Steady</option>
                 <option value={DEMO_ROW_PULSE}>Pulse</option>
             </select>
@@ -107,12 +106,12 @@ export default function StateLightRow({state, look, showing, onShow, onChange}: 
             {/* -------------------------------------------------------------------------------- */}
             {/* Both cells stay empty for a steady light */}
             {look.pulses ? (
-                <select className={DEMO_ROW_SELECT} aria-label={`${label} pulse low`} disabled={own} value={look.pulseLow} onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange({...look, pulseLow: Number(event.target.value)})}>
+                <select className={DEMO_SELECT} aria-label={`${label} pulse low`} disabled={own} value={look.pulseLow} onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange({...look, pulseLow: Number(event.target.value)})}>
                     {DEMO_ROW_PULSE_LOWS.filter((low: number) => low <= look.strength).map((low: number) => <option key={low} value={low}>{Math.round(low * 100)}%</option>)}
                 </select>
             ) : <span />}
             {look.pulses ? (
-                <select className={DEMO_ROW_SELECT} aria-label={`${label} pulse length`} disabled={own} value={look.pulseMs} onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange({...look, pulseMs: Number(event.target.value)})}>
+                <select className={DEMO_SELECT} aria-label={`${label} pulse length`} disabled={own} value={look.pulseMs} onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange({...look, pulseMs: Number(event.target.value)})}>
                     {DEMO_ROW_PULSE_MS.map((ms: number) => <option key={ms} value={ms}>{ms / 1_000} s</option>)}
                 </select>
             ) : <span />}

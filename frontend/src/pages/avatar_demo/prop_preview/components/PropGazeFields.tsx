@@ -13,10 +13,10 @@ the screens. They are stored with the rest of the looks.
 import type { ReactElement } from "react";
 
 // From this project
+import      { DEMO_HEADING            } from "@/pages/avatar_demo/utils/demoStyles";
 import type { LookProp, LookSetting   } from "@/pages/avatar_demo/utils/robotPropLookSettings";
 import      { DEMO_PROP_LOOK_SETTINGS } from "@/pages/avatar_demo/utils/robotPropLookSettings";
 import type { RobotPropLooks          } from "@/pages/common/avatar/robot/props/robotPropLooks";
-import      { PREVIEW_HEADING         } from "../utils/previewStyles";
 import        LookSettingField          from "./LookSettingField";
 
 
@@ -31,7 +31,7 @@ export default function PropGazeFields({prop, looks, onChange}: {
 }): ReactElement {
     return (
         <>
-            <div className={PREVIEW_HEADING}>How it looks at the prop</div>
+            <div className={DEMO_HEADING}>How it looks at the prop</div>
             <div className="flex flex-col gap-[8px]">
                 {DEMO_PROP_LOOK_SETTINGS[prop].gaze.map((setting: LookSetting) => (
                     <LookSettingField key={setting.id} setting={setting} looks={looks} onChange={onChange} />

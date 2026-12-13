@@ -7,9 +7,9 @@ import type { ReactElement        } from "react";
 import      { useEffect, useState } from "react";
 
 // From this project
-import      { buttonSectionHeader, groupDivStyle } from "@/hooks/chat-listener/chat-controls/styles";
-import type { RobotAction                        } from "@/pages/common/avatar/avatarRegistry";
-import type { ExampleRunEnd                      } from "../utils/usePlanExamples";
+import type { RobotAction                         } from "@/pages/common/avatar/avatarRegistry";
+import      { DEMO_HEADING, DEMO_HINT, DEMO_PANEL } from "../utils/demoStyles";
+import type { ExampleRunEnd                       } from "../utils/usePlanExamples";
 
 // How often hold countdowns refresh
 const DEMO_LOG_TICK_MS = 200;
@@ -41,19 +41,19 @@ export default function ActionLog({log}: {
     const latestMoodId = log.find((entry: LoggedAction) => (entry.kind === "emotion") || (entry.kind === "reset"))?.id;
 
     return (
-        <div className={groupDivStyle}>
-            <div className={buttonSectionHeader}>Sent Actions</div>
+        <div className={DEMO_PANEL}>
+            <div className={DEMO_HEADING}>Sent actions</div>
             {(log.length === 0) ? (
-                <div className="mt-2 text-sm opacity-60">Nothing sent yet.</div>
+                <p className={DEMO_HINT}>Nothing sent yet.</p>
             ) : (
-                <ul className="mt-2 flex flex-col gap-1 text-sm">
+                <ul className="mb-0 flex list-none flex-col gap-1 pl-0 text-[13px]">
                     {log.map((entry: LoggedAction) => (
-                        <li key={entry.id} className="flex items-baseline justify-between gap-3">
+                        <li key={entry.id} className="flex items-baseline justify-between gap-[12px]">
                             <span>
-                                <span className="font-mono text-xs opacity-60">{new Date(entry.sentAt).toLocaleTimeString([], {hour12: false})}</span>
-                                {" "}<b>{entry.value}</b>{" "}<span className="opacity-60">({entry.kind}){((entry.kind === "emotion") && (entry.strength < 1)) ? ` at ${Math.round(entry.strength * 100)}%` : ""}</span>
+                                <span className="font-mono text-xs text-admin-subtext">{new Date(entry.sentAt).toLocaleTimeString([], {hour12: false})}</span>
+                                {" "}<b>{entry.value}</b>{" "}<span className="text-admin-subtext">({entry.kind}){((entry.kind === "emotion") && (entry.strength < 1)) ? ` at ${Math.round(entry.strength * 100)}%` : ""}</span>
                             </span>
-                            <span className="text-right text-xs opacity-70">{actionStatus(entry, entry.id === latestMoodId, nowMs)}</span>
+                            <span className="text-right text-xs text-admin-subtext">{actionStatus(entry, entry.id === latestMoodId, nowMs)}</span>
                         </li>
                     ))}
                 </ul>

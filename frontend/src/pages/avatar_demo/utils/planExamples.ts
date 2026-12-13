@@ -207,14 +207,6 @@ export const DEMO_MAP_EXAMPLES: PlanExample[] = [
     },
 ];
 
-// The map by hand: picked up (with the Map Task setup), put away, raised, and lowered
-export const DEMO_MAP_CONTROLS = {
-    hold    : {name: "Hold the Map",     blurb: "Takes the Map Task setup, picks up the map, and listens.", reply: null, frames: [DEMO_MAP_SETUP, plan(0, "map-hold", [{prop: {hold: "map"}, state: "listening"}])]},
-    putAway : {name: "Put the Map Away", blurb: "Puts the map away (the page clears the setup too).",        reply: null, frames: [plan(0, "map-away",  [{prop: {hold: null}}])]},
-    raise   : {name: "Raise the Map",    blurb: "Raises the map until its eyes peek over it.",              reply: null, frames: [plan(0, "map-raise", [{prop: {raise: 1}}])]},
-    lower   : {name: "Lower the Map",    blurb: "Lowers the map to its chin.",                              reply: null, frames: [plan(0, "map-lower", [{prop: {raise: 0}}])]},
-} satisfies Record<string, PlanExample>;
-
 
 // --------------------------------------------------------------------------------
 // Card Examples
@@ -310,14 +302,6 @@ export const DEMO_CARD_EXAMPLES: PlanExample[] = [
         ])],
     },
 ];
-
-// The card by hand: picked up (with the planning setup), put away, raised to read, and lowered
-export const DEMO_CARD_CONTROLS = {
-    hold    : {name: "Hold the Card",     blurb: "Takes the planning setup, picks up the card, and listens.",      reply: null, frames: [DEMO_CARD_SETUP, plan(0, "card-hold", [{prop: {hold: "card"}, state: "listening"}])]},
-    putAway : {name: "Put the Card Away", blurb: "Puts the card away (the page clears the setup too).",            reply: null, frames: [plan(0, "card-away",  [{prop: {hold: null}}])]},
-    raise   : {name: "Raise the Card",    blurb: "Raises the card all the way, as when it reads its constraints.", reply: null, frames: [plan(0, "card-raise", [{prop: {raise: 1}}])]},
-    lower   : {name: "Lower the Card",    blurb: "Lowers the card to its chin.",                                   reply: null, frames: [plan(0, "card-lower", [{prop: {raise: 0}}])]},
-} satisfies Record<string, PlanExample>;
 
 
 // --------------------------------------------------------------------------------

@@ -41,7 +41,7 @@ export default function GazePad({point, onGaze}: {
             {/* Current point */}
             {(point !== null) ? (
                 <div
-                    className = "absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-admin-accent"
+                    className = "absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-admin-cyan"
                     style     = {{left: `${(point.x + 1) * 50}%`, top: `${(point.y + 1) * 50}%`}}
                 />
             ) : null}

@@ -11,9 +11,8 @@ switcher keeps one height whatever the count is.
 
 The robot view (`pages/admin/robot_view/`) makes its first tab an empty one, so
 the space under its chat history stays clear until a tab is asked for. The
-avatar demo page puts one switcher inside another's tab (its props), and that
-second row is `compact`: only as wide as its labels need, so it reads as a
-choice within the tab above it.
+avatar demo page asks for the `dark` look: its selected tab is filled dark,
+like every chosen button on that page.
 
 */
 import type { ReactElement, ReactNode } from "react";
@@ -32,20 +31,20 @@ export type SideTab = {
 // Side Tabs
 // ================================================================================
 // Tab switcher over an area that scrolls on its own
-export default function SideTabs({label, tabs, compact = false}: {
-    label    : string;      // What the tabs are for, for screen readers
-    tabs     : SideTab[];   // In display order; the first one starts selected
-    compact? : boolean;     // A switcher only as wide as its labels need (a second row of tabs inside another's tab)
+export default function SideTabs({label, tabs, dark = false}: {
+    label : string;      // What the tabs are for, for screen readers
+    tabs  : SideTab[];   // In display order; the first one starts selected
+    dark? : boolean;     // Fill the selected tab dark, not white (the avatar demo page, whose chosen buttons are dark too)
 }): ReactElement {
     const [selected, setSelected] = useState<string>(tabs[0].id);
 
     return (
         <aside className="h-full min-h-0 flex flex-col gap-2">
             {/* Tab switcher (the highlight is a span: the Bootstrap reset squares off button corners) */}
-            <div role="tablist" aria-label={label} className={`shrink-0 flex overflow-x-auto rounded-full border border-admin-border bg-admin-muted p-0.5 ${compact ? "max-w-full self-start" : ""}`}>
+            <div role="tablist" aria-label={label} className="shrink-0 flex overflow-x-auto rounded-full border border-admin-border bg-admin-muted p-0.5">
                 {tabs.map(({id, label, count}: SideTab): ReactElement => (
-                    <button key={id} type="button" role="tab" aria-selected={selected === id} onClick={(): void => setSelected(id)} className={`${compact ? "flex-none" : "flex-auto"} min-w-0 bg-transparent p-0`}>
-                        <span className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full ${compact ? "px-4" : "px-2"} py-1 text-sm font-medium transition-colors ${(selected === id) ? "bg-admin-panel text-admin-text shadow-sm" : "text-admin-subtext hover:text-admin-text"}`}>
+                    <button key={id} type="button" role="tab" aria-selected={selected === id} onClick={(): void => setSelected(id)} className="flex-auto min-w-0 bg-transparent p-0">
+                        <span className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 py-1 text-sm font-medium transition-colors ${(selected === id) ? `${dark ? "bg-admin-text text-white" : "bg-admin-panel text-admin-text"} shadow-sm` : "text-admin-subtext hover:text-admin-text"}`}>
                             {label}
                             {((count !== undefined) && (count > 0)) ? <span className="rounded-full bg-admin-borderStrong px-1.5 text-[11px] font-semibold leading-4 text-admin-subtext">{count}</span> : null}
                         </span>

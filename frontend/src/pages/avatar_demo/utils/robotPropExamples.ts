@@ -19,14 +19,14 @@ Pondering Face) before the prop comes out, and is still pondering as it turns
 to the prop, easing back to its resting face a moment after. Two other looks
 are kept for comparison: one raised eyebrow, and the Ponder animation with its
 hand on the chin. A reply that arrives during the moment of thought drops the
-rest of the plan, so a quick reply never brings the prop out at all. "Until the Reply Comes" is the
-plan for a think of unknown length: the avatar goes from one screen to the
-other in turn, and the reply's plan, which arrives with the reply's text, drops
-the turns still waiting.
+rest of the plan, so a quick reply never brings the prop out at all. "Until the
+Reply Comes" is the plan for a think of unknown length: the avatar goes from
+one screen to the other in turn, and the reply's plan, which arrives with the
+reply's text, drops the turns still waiting.
 
-Each prop also has its moves by hand. The laptop: out, away, its lid opened and
-shut (its raise and lower), and a look at it or back at the user. The screens:
-both or one of them opened, closed, and a look at each or back at the user.
+The prop preview page offers them (`prop_preview/`), beside the turns it builds
+from its own options and each prop's moves by hand
+(`prop_preview/utils/propTurns`).
 
 */
 import type { ExampleFrame, PlanExample } from "./planExamples";
@@ -50,11 +50,6 @@ function plan(atMs: number, id: string, steps: Record<string, unknown>[]): Examp
 // A reply's plan: eyes on the user and idle as its audio starts, then whatever the prop does
 function reply(id: string, laterSteps: Record<string, unknown>[]): ExampleFrame {
     return plan(DEMO_DESK_REPLY_AT_MS, id, [{start_on: "reply_audio", state: "idle", gaze: {on: "user", hold_ms: DEMO_DESK_LOOK_BACK_MS}}, ...laterSteps]);
-}
-
-// One move by hand, as a one-step plan
-function move(name: string, blurb: string, id: string, step: Record<string, unknown>): PlanExample {
-    return {name, blurb, reply: null, frames: [plan(0, id, [step])]};
 }
 
 // A moment of thought before a prop comes out, with the Pondering Face (one brow up, a small smile, eyes up and away
@@ -134,16 +129,6 @@ export const DEMO_LAPTOP_EXAMPLES: PlanExample[] = [
         ])],
     },
 ];
-
-// The laptop by hand: out (with the setup), away, its lid, and a look at it or back at the user
-export const DEMO_LAPTOP_CONTROLS = {
-    out    : {name: "Bring It Out", blurb: "Takes the setup, and the laptop slides up and opens.", reply: null, frames: [DEMO_DESK_SETUP, plan(0, "laptop-out", [{prop: {hold: "laptop", raise: 1}}])]},
-    away   : move("Put It Away", "Its lid shuts, and then it slides away (the page clears the setup too).",          "laptop-away", {prop: {hold: null}}),
-    raise  : move("Open It",     "Opens its lid (the laptop's raise). It stays where it is.",                        "laptop-open", {prop: {raise: 1}}),
-    lower  : move("Shut It",     "Shuts its lid (the laptop's lower). It stays where it is.",                        "laptop-shut", {prop: {raise: 0}}),
-    lookAt : move("Look at It",  "Turns to the laptop and reads its screen; with the lid open it types, in bursts.", "laptop-look", {gaze: {on: "laptop"}}),
-    lookUp : move("Look at You", "Turns back to the user.",                                                          "laptop-up",   {gaze: {on: "user", hold_ms: DEMO_DESK_LOOK_BACK_MS}}),
-} satisfies Record<string, PlanExample>;
 
 
 // --------------------------------------------------------------------------------
@@ -244,15 +229,3 @@ export const DEMO_HOLOGRAM_EXAMPLES: PlanExample[] = [
         ]), hologramReplyAt(11_000, "hologram-wait-reply")],
     },
 ];
-
-// The screens by hand: both or one of them opened (with the setup), closed, and a look at each or back at the user
-export const DEMO_HOLOGRAM_CONTROLS = {
-    out       : {name: "Open Both", blurb: "Takes the setup, and both screens open, the right one first.", reply: null, frames: [DEMO_DESK_SETUP, plan(0, "hologram-out", [{prop: {hold: "hologram", screens: "both"}}])]},
-    away      : move("Close Them",     "The screens close (a lower does the same; the page clears the setup too).",                            "hologram-away",       {prop: {hold: null}}),
-    right     : move("Open the Right", "Only the right screen (the left one closes if it is open).",                                           "hologram-right-only", {prop: {hold: "hologram", screens: "right"}}),
-    left      : move("Open the Left",  "Only the left screen (the right one closes if it is open).",                                           "hologram-left-only",  {prop: {hold: "hologram", screens: "left"}}),
-    lookRight : move("Look Right",     "Turns to the right screen and looks it over, hopping around it; its content moves upward meanwhile.",  "hologram-right",      {gaze: {on: "hologram_right"}}),
-    lookLeft  : move("Look Left",      "Turns to the left screen and looks it over, hopping around it; its content moves sideways meanwhile.", "hologram-left",       {gaze: {on: "hologram_left"}}),
-    readRight : move("Read the Right", "Turns to the right screen and reads it line by line instead.",                                         "hologram-read",       {gaze: {on: "hologram_right", read: {}}}),
-    lookUp    : move("Look at You",    "Turns back to the user.",                                                                              "hologram-up",         {gaze: {on: "user", hold_ms: DEMO_DESK_LOOK_BACK_MS}}),
-} satisfies Record<string, PlanExample>;

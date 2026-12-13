@@ -3,84 +3,77 @@
 `@frontend/src/pages/avatar_demo/AvatarDemo`
 
 Pick an avatar, then trigger its emotions and animations with the same buttons
-the AdminChat panel shows (`AvatarActionsGroup`, fed by the same capability
+the AdminChat panel shows (`DemoActionsGroup`, fed by the same capability
 profile). Each button hands a `RobotAction` straight to the avatar's
 `performAction`, the same path a live chat's `robot_action` frames take, so a
 behavior that works here works in a chat. Example plans are sent through the
 same checks and scheduler a chat uses (`utils/usePlanExamples`).
 
+The page starts with the switch between the two demo pages
+(`DemoPageSwitch`): this one, and the prop previews under it
+(`prop_preview/`), where everything about the avatar's props is (the map, the
+planning card, the laptop, and the hologram screens, each with its turns, its
+moves, and its example plans).
+
 The avatar always stays in view, on a dark backdrop or a light one (a switch in
-its panel's corner; the page opens on the dark one). Everything else is in two sets of tabs (`SideTabs`), so one
-group of controls shows at a time and each scrolls on its own:
+its panel's corner; the page opens on the dark one). Everything else is in two
+sets of tabs (`SideTabs`), so one group of controls shows at a time and each
+scrolls on its own:
 
   - under the avatar, a tab per group of controls the avatar supports: the face
-    controls (gaze, conversation state, speech level, sleep), the light each
-    conversation state shows and light colors by hand (avatars drawn with
-    lights: the Robot, which the page opens on), and the props, behind a second
-    row of tabs: the Map Task's map, the planning card, the laptop, and the
-    hologram screens, each with its examples (avatars whose plans have each),
-    then the faces that show a hand and the ones with hearts (those belong to
-    a face, not to the body)
+    controls (gaze, conversation state, speech level, sleep), then the light
+    each conversation state shows and light colors by hand (avatars drawn with
+    lights: the Robot, which the page opens on)
   - beside it: the action buttons, the example plans, the log of everything
     sent (and how each example plan ended), and the demo's setup (the avatar,
     its resting face, and each action's hold and strength)
 
 Side by side, the page fills the screen; stacked on a narrow screen, the avatar
-stays pinned to the top as the page scrolls.
+stays pinned to the top as the page scrolls. The groups share the demo pages'
+look (`utils/demoStyles`): white panels, white buttons that fill dark when
+chosen, and cyan for what plays a reply.
 
 For tuning one face, the URL can pick the avatar and hold a face from the start
 (`/avatar-demo?avatar=smiley&face=Ponder`), so a reload after an edit
 lands right back on it.
 
-The Robot's laptop and hologram screens look however the prop preview page
-(`prop_preview/`, linked from the avatar's caption) last set them in this
-browser (`utils/useStoredPropLooks`); with nothing set, they are the Robot's
-own.
-
-NOTE: `AvatarActionsGroup`, `AdminPage`, and `SideTabs` stay in `pages/admin/`
-      even though this page uses them too (an agreed exception to moving shared
-      UI into `components/`).
+NOTE: `AdminPage` and `SideTabs` stay in `pages/admin/` even though this page
+      uses them too (an agreed exception to moving shared UI into
+      `components/`).
 
 */
 import type { ReactElement                } from "react";
 import      { useEffect, useRef, useState } from "react";
-import      { Link, useSearchParams       } from "react-router-dom";
+import      { useSearchParams             } from "react-router-dom";
 import        toast                         from "react-hot-toast";
 
 // From this project
-import      { btnClass                                                  } from "@/hooks/chat-listener/chat-controls/styles";
 import      { useAudioPlayer                                            } from "@/hooks/live-chat/useAudioPlayer";
 import      { getCapabilityProfile                                      } from "@/pages/admin/capabilities/profiles";
-import        AvatarActionsGroup                                          from "@/pages/admin/components/controlGroups/AvatarActionsGroup";
 import      { AdminPage                                                 } from "@/pages/admin/components/ui/AdminPage";
 import type { SideTab                                                   } from "@/pages/admin/components/ui/SideTabs";
 import        SideTabs                                                    from "@/pages/admin/components/ui/SideTabs";
 import      { Avatar                                                    } from "@/pages/common/avatar/Avatar";
 import type { AvatarHandle, ConversationState, RobotAction, SpeechPhase } from "@/pages/common/avatar/avatarRegistry";
 import      { getAvatarEntry                                            } from "@/pages/common/avatar/avatarRegistry";
-import      { RobotPropLooksContext                                     } from "@/pages/common/avatar/robot/props/robotPropLooks";
 import      { useSpeakingAvatar                                         } from "@/pages/common/avatar/useSpeakingAvatar";
 import        ActionLog                                                   from "./components/ActionLog";
+import        DemoActionsGroup                                            from "./components/DemoActionsGroup";
+import        DemoPageSwitch                                              from "./components/DemoPageSwitch";
 import        DemoSetupGroup                                              from "./components/DemoSetupGroup";
 import        FaceControlsGroup                                           from "./components/FaceControlsGroup";
-import        FaceObjectsGroup                                            from "./components/FaceObjectsGroup";
 import type { GazePoint                                                 } from "./components/GazePad";
 import        LightsGroup                                                 from "./components/LightsGroup";
-import        MapTaskGroup                                                from "./components/MapTaskGroup";
 import        PlanExamplesGroup                                           from "./components/PlanExamplesGroup";
-import        PlanningCardGroup                                           from "./components/PlanningCardGroup";
-import        RobotPropGroup                                              from "./components/RobotPropGroup";
 import        StateLightsGroup                                            from "./components/StateLightsGroup";
+import      { demoButton                                                } from "./utils/demoStyles";
 import      { DEMO_DEFAULT_DURATION_MS                                  } from "./utils/durationOptions";
 import type { PlanExample                                               } from "./utils/planExamples";
-import      { DEMO_HOLOGRAM_CONTROLS, DEMO_HOLOGRAM_EXAMPLES            } from "./utils/robotPropExamples";
-import      { DEMO_LAPTOP_CONTROLS, DEMO_LAPTOP_EXAMPLES                } from "./utils/robotPropExamples";
 import      { useActionLog                                              } from "./utils/useActionLog";
 import      { usePlanExamples                                           } from "./utils/usePlanExamples";
 import      { useSampleReply                                            } from "./utils/useSampleReply";
 import      { useSimulatedSpeech                                        } from "./utils/useSimulatedSpeech";
 import      { useSimulatedTurn                                          } from "./utils/useSimulatedTurn";
-import      { useStoredPropLooks                                        } from "./utils/useStoredPropLooks";
 
 // Avatar shown when the page opens
 const DEMO_DEFAULT_AVATAR_ID = "robot";
@@ -139,9 +132,6 @@ export function AvatarDemo(): ReactElement {
 
     // Whether the avatar sits on the dark backdrop (the page opens on it)
     const [darkBackdrop, setDarkBackdrop] = useState<boolean>(true);
-
-    // How the Robot's props look: as the prop preview page last set them in this browser
-    const propLooks = useStoredPropLooks();
 
     // What the selected avatar can do (the admin panel resolves the same profile)
     const entry        = getAvatarEntry(avatarId);
@@ -313,57 +303,9 @@ export function AvatarDemo(): ReactElement {
         {id: "lights",       label: "Lights",       content: <LightsGroup      onRun={runExample} />},
     );
 
-    // The props, each with its examples, behind a second row of tabs (avatars whose plans can hold each)
-    const propTabs: SideTab[] = [];
-    if (entry.plans?.props.includes("map" ) === true) propTabs.push({id: "map",  label: "Map",           content: <MapTaskGroup      onRun={runExample} onClearSetup={clearSetup} setupOn={examples.setupOn} />});
-    if (entry.plans?.props.includes("card") === true) propTabs.push({id: "card", label: "Planning Card", content: <PlanningCardGroup onRun={runExample} onClearSetup={clearSetup} setupOn={examples.setupOn} />});
-
-    // The Robot's own props: each one's moves by hand in button order, and its examples
-    if (entry.plans?.props.includes("laptop") === true) propTabs.push({id: "laptop", label: "Laptop", content: (
-        <RobotPropGroup
-            controls     = {[DEMO_LAPTOP_CONTROLS.out, DEMO_LAPTOP_CONTROLS.raise, DEMO_LAPTOP_CONTROLS.lower, DEMO_LAPTOP_CONTROLS.lookAt, DEMO_LAPTOP_CONTROLS.lookUp]}
-            examples     = {DEMO_LAPTOP_EXAMPLES}
-            label        = "Laptop"
-            onClearSetup = {clearSetup}
-            onRun        = {runExample}
-            putAway      = {DEMO_LAPTOP_CONTROLS.away}
-            setupOn      = {examples.setupOn}
-        />
-    )});
-    if (entry.plans?.props.includes("hologram") === true) propTabs.push({id: "hologram", label: "Hologram Screens", content: (
-        <RobotPropGroup
-            controls     = {[DEMO_HOLOGRAM_CONTROLS.out, DEMO_HOLOGRAM_CONTROLS.right, DEMO_HOLOGRAM_CONTROLS.left, DEMO_HOLOGRAM_CONTROLS.lookRight, DEMO_HOLOGRAM_CONTROLS.lookLeft, DEMO_HOLOGRAM_CONTROLS.readRight, DEMO_HOLOGRAM_CONTROLS.lookUp]}
-            examples     = {DEMO_HOLOGRAM_EXAMPLES}
-            label        = "Hologram screens"
-            onClearSetup = {clearSetup}
-            onRun        = {runExample}
-            putAway      = {DEMO_HOLOGRAM_CONTROLS.away}
-            setupOn      = {examples.setupOn}
-        />
-    )});
-
-    // Hands and hearts belong to a face, not the body, so their tabs list the faces that show one (avatars with the Smiley's faces)
-    if (entry.plans !== null) propTabs.push(
-        {id: "hands",  label: "Hands",  content: <FaceObjectsGroup kind="hand"  capabilities={capabilities} onAction={sendAction} />},
-        {id: "hearts", label: "Hearts", content: <FaceObjectsGroup kind="heart" capabilities={capabilities} onAction={sendAction} />},
-    );
-    if (propTabs.length > 0) controlTabs.push({id: "props", label: "Props", content: <SideTabs label="Props" tabs={propTabs} compact={true} />});
-
-    // Beside the avatar: the same buttons as the AdminChat panel (always "connected": nothing goes over a socket),
+    // Beside the avatar: the same buttons as the AdminChat panel (from the same profile; nothing goes over a socket),
     // the example plans (avatars that run plans), everything sent, and the demo's setup (applied as it changes)
-    const sideTabs: SideTab[] = [{
-        id      : "actions",
-        label   : "Actions",
-        content : (
-            <AvatarActionsGroup
-                connected    = {true}
-                capabilities = {capabilities}
-                pending      = {{robot_emotion: false, robot_animation: false}}
-                onEmotion    = {(value: string) => sendAction("emotion",   value)}
-                onAnimation  = {(value: string) => sendAction("animation", value)}
-            />
-        ),
-    }];
+    const sideTabs: SideTab[] = [{id: "actions", label: "Actions", content: <DemoActionsGroup capabilities={capabilities} onAction={sendAction} />}];
     if (entry.plans !== null) sideTabs.push({id: "plans", label: "Plans", content: <PlanExamplesGroup onRun={runExample} />});
     sideTabs.push({id: "sent", label: "Sent", count: log.length, content: <ActionLog log={log} />});
     sideTabs.push({
@@ -391,24 +333,21 @@ export function AvatarDemo(): ReactElement {
     return (
         <AdminPage bottomSpace={false}>
             {/* Side by side, the page fills the screen exactly (each tab's panel scrolls inside it) */}
-            <div className="grid grid-cols-1 gap-x-5 gap-y-3 py-3 lg:h-dvh lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-x-[20px] gap-y-[12px] py-[12px] text-sm lg:h-dvh lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_minmax(0,1fr)]">
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Avatar */}
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Pinned to the top of the screen while stacked (its backdrop hides the controls scrolling under it) */}
                 <div className="sticky top-0 z-20 bg-admin-surface pb-1 lg:static lg:col-start-1 lg:row-start-1 lg:p-0">
-                    {/* The page's name, as the panel's caption */}
-                    <div className="mb-1 flex flex-wrap items-baseline gap-x-2 px-1 text-xs text-admin-subtext">
-                        <span className="font-semibold text-admin-text">Avatar Demo</span>
+                    {/* The switch between the demo pages, and what this one is for */}
+                    <div className="mb-[8px] flex flex-wrap items-center gap-x-[12px] gap-y-1 text-xs text-admin-subtext">
+                        <DemoPageSwitch />
                         <span>Try each avatar's behaviors outside of a live chat.</span>
-                        <Link className="ml-auto" to="/avatar-demo/props">{propLooks.changed ? "Prop previews (the Robot's props have your settings)" : "Prop previews"}</Link>
                     </div>
 
                     <div className={DEMO_AVATAR_PANEL} style={darkBackdrop ? {background: DEMO_DARK_BACKDROP_CSS} : undefined}>
-                        <RobotPropLooksContext.Provider value={propLooks.looks}>
-                            <Avatar model={avatarId} zoom="body" ref={avatarRef} />
-                        </RobotPropLooksContext.Provider>
-                        <button className={`${btnClass(false, "secondary")} absolute top-2 right-2`} onClick={() => setDarkBackdrop(!darkBackdrop)}>{darkBackdrop ? "Light background" : "Dark background"}</button>
+                        <Avatar model={avatarId} zoom="body" ref={avatarRef} />
+                        <button className={`${demoButton("plain", true)} absolute top-2 right-2`} onClick={() => setDarkBackdrop(!darkBackdrop)}>{darkBackdrop ? "Light background" : "Dark background"}</button>
                     </div>
                 </div>
 
@@ -417,14 +356,14 @@ export function AvatarDemo(): ReactElement {
                 {/* -------------------------------------------------------------------------------- */}
                 {/* A new avatar starts on its first tab (its tabs may not be the same) */}
                 <div className="lg:min-h-0 lg:col-start-1 lg:row-start-2">
-                    {(controlTabs.length > 0) ? <SideTabs key={avatarId} label="Avatar controls" tabs={controlTabs} /> : null}
+                    {(controlTabs.length > 0) ? <SideTabs key={avatarId} label="Avatar controls" tabs={controlTabs} dark={true} /> : null}
                 </div>
 
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Actions, Plans, Log, and Setup */}
                 {/* -------------------------------------------------------------------------------- */}
                 <div className="lg:min-h-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-                    <SideTabs label="Actions, plans, log, and setup" tabs={sideTabs} />
+                    <SideTabs label="Actions, plans, log, and setup" tabs={sideTabs} dark={true} />
                 </div>
             </div>
         </AdminPage>

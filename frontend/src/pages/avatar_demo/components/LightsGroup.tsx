@@ -17,15 +17,14 @@ import type { ChangeEvent, ReactElement } from "react";
 import      { useState                  } from "react";
 
 // From this project
-import      { btnClass, groupDivStyle   } from "@/hooks/chat-listener/chat-controls/styles";
-import type { LightZone                 } from "@/hooks/live-chat/avatarPlanFrames";
-import      { LIGHT_COLORS, LIGHT_ZONES } from "@/hooks/live-chat/avatarPlanFrames";
-import type { PlanExample               } from "../utils/planExamples";
-import      { DEMO_LIGHT_EXAMPLES       } from "../utils/planExamples";
-import        ExampleButtons              from "./ExampleButtons";
-
-// Each section's small label
-const DEMO_SECTION_LABEL = "text-xs opacity-60";
+import type { LightZone                                     } from "@/hooks/live-chat/avatarPlanFrames";
+import      { LIGHT_COLORS, LIGHT_ZONES                     } from "@/hooks/live-chat/avatarPlanFrames";
+import      { DEMO_DIVIDER, DEMO_HEADING, DEMO_LABEL        } from "../utils/demoStyles";
+import      { DEMO_PANEL, demoButton                        } from "../utils/demoStyles";
+import type { PlanExample                                   } from "../utils/planExamples";
+import      { DEMO_LIGHT_EXAMPLES                           } from "../utils/planExamples";
+import        ChoiceButtons                                   from "./ChoiceButtons";
+import        ExampleButtons                                  from "./ExampleButtons";
 
 // What each zone's button says
 const DEMO_ZONE_LABELS: Record<LightZone, string> = {antennas: "Antennas", face: "Face", glow: "Screen glow"};
@@ -34,7 +33,7 @@ const DEMO_ZONE_LABELS: Record<LightZone, string> = {antennas: "Antennas", face:
 type TimeOption = {label: string; ms: number | null};
 
 // The choices: how strongly the color shows, how long it holds, and how long it takes to fade in and back
-const DEMO_LIGHT_STRENGTHS = [0.25, 0.5, 0.75, 1];
+const DEMO_LIGHT_STRENGTHS: [number, string][] = [[0.25, "25%"], [0.5, "50%"], [0.75, "75%"], [1, "100%"]];
 const DEMO_LIGHT_HOLDS: TimeOption[] = [{label: "Hold", ms: null}, {label: "1 s",     ms: 1_000}, {label: "3 s",  ms: 3_000}];
 const DEMO_LIGHT_FADES: TimeOption[] = [{label: "Quick", ms: 100}, {label: "Its own", ms: null }, {label: "Slow", ms: 1_500}];
 
@@ -109,87 +108,79 @@ export default function LightsGroup({onRun}: {
     // Render
     // --------------------------------------------------------------------------------
     return (
-        <div className={groupDivStyle}>
-            <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
+        <div className={DEMO_PANEL}>
+            <div className="grid grid-cols-1 gap-x-[24px] gap-y-[14px] md:grid-cols-2">
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Colors */}
                 {/* -------------------------------------------------------------------------------- */}
-                <div>
-                    <div className={DEMO_SECTION_LABEL}>Color (each sends a light)</div>
-                    <div className="mt-1 grid grid-cols-3 gap-2">
-                        {LIGHT_COLORS.map((color: string) => (
-                            <button key={color} className={btnClass(false, (color === shown) ? "primary" : "secondary")} onClick={() => show(color)}>
-                                <span className="mr-1.5 inline-block h-3 w-3 rounded-full border border-black/30 align-middle" style={{backgroundColor: color}} />
-                                {color}
-                            </button>
-                        ))}
+                <div className="flex flex-col gap-[8px]">
+                    <div className="flex flex-col gap-1">
+                        <span className={DEMO_LABEL}>Color (each sends a light)</span>
+                        <div className="grid grid-cols-3 gap-1">
+                            {LIGHT_COLORS.map((color: string) => (
+                                <button key={color} className={demoButton((color === shown) ? "on" : "plain", true)} aria-pressed={color === shown} onClick={() => show(color)}>
+                                    <span className="mr-[6px] inline-block h-3 w-3 rounded-full border border-black/30 align-middle" style={{backgroundColor: color}} />
+                                    {color}
+                                </button>
+                            ))}
+                        </div>
                     </div>
 
                     {/* A color of the page's own choosing, and back to the avatar's own */}
-                    <div className="mt-2 flex items-center gap-2">
+                    <div className="flex items-center gap-[6px]">
                         <input type="color" className="h-8 w-10 shrink-0 cursor-pointer" aria-label="Custom light color" value={custom} onChange={(event: ChangeEvent<HTMLInputElement>) => setCustom(event.target.value)} />
-                        <button className={btnClass(false, (custom === shown) ? "primary" : "secondary")} onClick={() => show(custom)}>Show {custom}</button>
-                        <button className={btnClass(false, "secondary")} onClick={rest}>Its own color</button>
+                        <button className={demoButton((custom === shown) ? "on" : "plain", true)} aria-pressed={custom === shown} onClick={() => show(custom)}>Show {custom}</button>
+                        <button className={demoButton("plain", true)} onClick={rest}>Its own color</button>
                     </div>
                 </div>
 
                 {/* -------------------------------------------------------------------------------- */}
                 {/* Settings */}
                 {/* -------------------------------------------------------------------------------- */}
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-[8px]">
                     {/* Zones that take the color (at least one) */}
-                    <div>
-                        <div className={DEMO_SECTION_LABEL}>Zones</div>
-                        <div className="mt-1 grid grid-cols-3 gap-2">
+                    <div className="flex flex-col gap-1">
+                        <span className={DEMO_LABEL}>Zones</span>
+                        <div className="flex flex-wrap gap-1">
                             {LIGHT_ZONES.map((zone: LightZone) => {
                                 const on   = settings.zones.includes(zone);
                                 const last = on && (settings.zones.length === 1);
-                                return <button key={zone} className={btnClass(last, on ? "primary" : "secondary")} disabled={last} onClick={() => toggleZone(zone)}>{DEMO_ZONE_LABELS[zone]}</button>;
+                                return <button key={zone} className={demoButton(on ? "on" : "plain", true)} aria-pressed={on} disabled={last} onClick={() => toggleZone(zone)}>{DEMO_ZONE_LABELS[zone]}</button>;
                             })}
                         </div>
                     </div>
 
                     {/* How far from the avatar's own color */}
-                    <div>
-                        <div className={DEMO_SECTION_LABEL}>Strength</div>
-                        <div className="mt-1 grid grid-cols-4 gap-2">
-                            {DEMO_LIGHT_STRENGTHS.map((strength: number) => (
-                                <button key={strength} className={btnClass(false, (strength === settings.strength) ? "primary" : "secondary")} onClick={() => change({...settings, strength})}>
-                                    {Math.round(strength * 100)}%
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    <ChoiceButtons label="Strength" value={settings.strength} options={DEMO_LIGHT_STRENGTHS} onChange={(strength: number) => change({...settings, strength})} />
 
                     {/* How long it holds, and how fast it fades in and back */}
-                    <div className="grid grid-cols-2 gap-x-4">
-                        <div>
-                            <div className={DEMO_SECTION_LABEL}>Hold</div>
-                            <div className="mt-1 grid grid-cols-3 gap-2 whitespace-nowrap">
+                    <div className="flex flex-wrap gap-x-[18px] gap-y-[8px]">
+                        <div className="flex flex-col gap-1">
+                            <span className={DEMO_LABEL}>Hold</span>
+                            <div className="flex flex-wrap gap-1">
                                 {DEMO_LIGHT_HOLDS.map((option: TimeOption) => (
-                                    <button key={option.label} className={btnClass(false, (option.ms === settings.holdMs) ? "primary" : "secondary")} onClick={() => change({...settings, holdMs: option.ms})}>{option.label}</button>
+                                    <button key={option.label} className={demoButton((option.ms === settings.holdMs) ? "on" : "plain", true)} aria-pressed={option.ms === settings.holdMs} onClick={() => change({...settings, holdMs: option.ms})}>{option.label}</button>
                                 ))}
                             </div>
                         </div>
-                        <div>
-                            <div className={DEMO_SECTION_LABEL}>Fade</div>
-                            <div className="mt-1 grid grid-cols-3 gap-2 whitespace-nowrap">
+                        <div className="flex flex-col gap-1">
+                            <span className={DEMO_LABEL}>Fade</span>
+                            <div className="flex flex-wrap gap-1">
                                 {DEMO_LIGHT_FADES.map((option: TimeOption) => (
-                                    <button key={option.label} className={btnClass(false, (option.ms === settings.fadeMs) ? "primary" : "secondary")} onClick={() => change({...settings, fadeMs: option.ms})}>{option.label}</button>
+                                    <button key={option.label} className={demoButton((option.ms === settings.fadeMs) ? "on" : "plain", true)} aria-pressed={option.ms === settings.fadeMs} onClick={() => change({...settings, fadeMs: option.ms})}>{option.label}</button>
                                 ))}
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
+            <div className={DEMO_DIVIDER} />
 
             {/* -------------------------------------------------------------------------------- */}
             {/* Examples */}
             {/* -------------------------------------------------------------------------------- */}
-            <div className="mt-4">
-                <div className={DEMO_SECTION_LABEL}>Example plans</div>
-                <ExampleButtons examples={DEMO_LIGHT_EXAMPLES} onRun={onRun} />
-            </div>
+            <div className={DEMO_HEADING}>Example plans</div>
+            <ExampleButtons examples={DEMO_LIGHT_EXAMPLES} onRun={onRun} />
         </div>
     );
 }

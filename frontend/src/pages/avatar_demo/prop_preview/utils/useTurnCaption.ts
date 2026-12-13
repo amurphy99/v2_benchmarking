@@ -5,9 +5,10 @@
 A plan sets the avatar's conversation state inside the avatar, so the page
 can't read it back. A turn on the prop preview page is built with its own times
 (`propTurns`), and this hook shows what each one means as it comes: the state,
-and what the avatar is doing in it. While a reply plays the caption says so,
-whatever was shown before, and it goes back to idle when the reply ends (the
-reply's plan sets idle as its audio starts).
+and what the avatar is doing in it. An example plan has no such times, so while
+one runs the caption only names it (the state is the plan's own). While a reply
+plays the caption says so, whatever was shown before, and it goes back to idle
+when the reply ends (the reply's plan sets idle as its audio starts).
 
 */
 import { useEffect, useRef, useState } from "react";
@@ -15,8 +16,12 @@ import { useEffect, useRef, useState } from "react";
 // From this project
 import type { ConversationState } from "@/pages/common/avatar/avatarRegistry";
 
-// What the caption says: the conversation state, and what the avatar is doing in it ("" for nothing more)
-export type TurnCaption = {state: ConversationState; doing: string};
+// What the caption can say about the state: one of the conversation states, or that an example plan is setting it
+export type CaptionState = ConversationState | "plan";
+
+// What the caption says: the state, and what the avatar is doing in it ("" for nothing more, but never while a plan
+// sets the state: the caption is then these words alone)
+export type TurnCaption = {state: CaptionState; doing: string};
 
 // One caption of a turn, shown this long after the turn starts
 export type CaptionStep = TurnCaption & {atMs: number};
