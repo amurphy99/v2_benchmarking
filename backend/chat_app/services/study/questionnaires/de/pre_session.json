@@ -1,5 +1,5 @@
 {
-    "description" : "Der Fragebogen vor der Sitzung für die Studie: zur teilnehmenden Person, ihren Sprachen sowie ihren Erfahrungen mit und Einstellungen zu KI. Jede Frage kann übersprungen werden.",
+    "description" : "The study's pre-session questionnaire: about the participant, their languages, and their experience with and attitudes toward AI. Every question can be skipped. A draft, translated to German.",
     "kind"        : "pre_session",
     "version"     : 1,
     "title"       : "Fragebogen vor der Sitzung",
