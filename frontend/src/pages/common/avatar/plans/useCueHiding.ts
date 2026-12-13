@@ -34,7 +34,7 @@ const CUES_HIDDEN_PLAN: AvatarPlan = {
     turn      : null,
     feedback  : "none",
     expire_ms : PLAN_DEFAULT_EXPIRE_MS,
-    steps     : [{start_on: "previous", wait_ms: 0, hold_audio_ms: 0, response_id: null, ms: null, actions: {reset: true, prop: {hold: null, raise: null, move_ms: null}}}],
+    steps     : [{start_on: "previous", wait_ms: 0, hold_audio_ms: 0, response_id: null, ms: null, actions: {reset: true, prop: {hold: null, raise: null, move_ms: null, screens: null}}}],
 };
 
 // What takes the backend's setups and plans in the plan runner's place

@@ -17,20 +17,24 @@ Neither needs anything from a plan beyond the prop being out and a look at it,
 so a chat brings the laptop out, looks at it, and the typing follows.
 
 `robotPropSpots` says where each one is for the gaze layer, so a look at one
-turns the head to face it, and how each is looked at when a plan doesn't say:
-the laptop is read line by line, and a screen is hopped around
-(`smiley/behavior/gaze.ts`).
+turns the head to face it, and how each is looked at when a plan doesn't say
+(`robotPropLooks`: the laptop is read line by line, and a screen is hopped
+around; `smiley/behavior/gaze.ts` does the looking). `robotPropMoves` says how
+each comes and goes for the prop layer (`smiley/behavior/mapTask.ts`): the
+usual way, but for a laptop whose look keeps its lid out of it.
 
 */
 import type { Ease                                         } from "@/pages/common/avatar/smiley/actions/faceMotions";
 import      { clampRange, easeAt, easeStep, randomBetween  } from "@/pages/common/avatar/smiley/actions/faceMotions";
 import type { OwnLook, PropSpots                           } from "@/pages/common/avatar/smiley/behavior/gaze";
+import type { PropMovesTable                               } from "@/pages/common/avatar/smiley/behavior/mapTask";
 import      { SMILEY_PROP_MOVES                            } from "@/pages/common/avatar/smiley/behavior/mapTask";
 import type { FaceState                                    } from "@/pages/common/avatar/smiley/state/faceState";
 import type { RobotLaptopLook                              } from "./laptopLook";
 import      { ROBOT_LAPTOP_HAND_OUT, ROBOT_LAPTOP_KEY_COLS } from "./laptopShape";
 import      { ROBOT_LAPTOP_KEY_ROWS, ROBOT_LAPTOP_WELL     } from "./laptopShape";
 import      { laptopShape, lidCenter                       } from "./laptopShape";
+import type { RobotPropEyes, RobotPropLooks                } from "./robotPropLooks";
 
 // Longest step one frame may take (a tab coming back from the background would otherwise jump)
 const ROBOT_PROPS_MAX_FRAME_SEC = 0.1;
@@ -42,10 +46,13 @@ const ROBOT_LAPTOP_TURN_DOWN  = 0.62;
 // Looking at a screen: a full turn to its side, and a little up
 const ROBOT_HOLOGRAM_TURN_UP = -0.05;
 
-// How each prop is looked at when a plan doesn't say: the laptop's screen is read line by line (the gaze layer's own
-// lines and pace), and a hologram screen is hopped around (short stays at spots all over its middle)
-const ROBOT_LAPTOP_OWN_LOOK   = {kind: "read", lines: null, line_ms: null} as const;
-const ROBOT_HOLOGRAM_OWN_LOOK = {kind: "scan", around: [0.5, 0.5], radius: 0.3, fix_ms: [260, 680]} satisfies OwnLook;
+// What the eyes can do on a prop when a plan doesn't say: read it line by line (the gaze layer's own lines and pace),
+// hop around it (short stays at spots all over its middle), or rest on its middle
+const ROBOT_PROP_EYES: Record<RobotPropEyes, OwnLook> = {
+    read  : {kind: "read",  lines: null, line_ms: null},
+    hop   : {kind: "scan",  around: [0.5, 0.5], radius: 0.3, fix_ms: [260, 680]},
+    still : {kind: "point", at: [0.5, 0.5]},
+};
 
 // --------------------------------------------------------------------------------
 // Typing
@@ -110,7 +117,7 @@ export type RobotPropsFrame = {laptop: RobotLaptopFrame | null; screens: RobotHo
 
 // What `RobotAvatar` drives
 export type RobotProps = {
-    step : (face: FaceState) => RobotPropsFrame;   // This frame's props (asked twice for one frame, it answers the same)
+    step : (face: FaceState, laptopLook: RobotLaptopLook) => RobotPropsFrame;   // This frame's props (asked twice for one frame, it answers the same)
 };
 
 // One hand between frames: when it last tapped, and where it is along the keys and where it is heading
@@ -124,7 +131,7 @@ type ScreenState = {side: -1 | 1; wanted: boolean; open: Ease; focus: number; tr
 // Robot Props
 // ================================================================================
 // Start with nothing out
-export function createRobotProps(laptopLook: RobotLaptopLook): RobotProps {
+export function createRobotProps(): RobotProps {
     // The frame last stepped, and its answer
     let lastSec : number | null   = null;
     let last    : RobotPropsFrame = {laptop: null, screens: []};
@@ -146,7 +153,7 @@ export function createRobotProps(laptopLook: RobotLaptopLook): RobotProps {
     // --------------------------------------------------------------------------------
     // The Laptop
     // --------------------------------------------------------------------------------
-    const stepLaptop = (face: FaceState, nowMs: number, dtSec: number): RobotLaptopFrame | null => {
+    const stepLaptop = (face: FaceState, laptopLook: RobotLaptopLook, nowMs: number, dtSec: number): RobotLaptopFrame | null => {
         if ((face.mapKind !== "laptop") || (face.map <= 0)) {
             working = false;
             typing  = false;
@@ -230,12 +237,12 @@ export function createRobotProps(laptopLook: RobotLaptopLook): RobotProps {
     };
 
     return {
-        step: (face: FaceState): RobotPropsFrame => {
+        step: (face: FaceState, laptopLook: RobotLaptopLook): RobotPropsFrame => {
             if (face.timeSec === lastSec) return last;
             const dtSec = (lastSec === null) ? 0 : Math.min(face.timeSec - lastSec, ROBOT_PROPS_MAX_FRAME_SEC);
             const nowMs = face.timeSec * 1_000;
             lastSec = face.timeSec;
-            last    = {laptop: stepLaptop(face, nowMs, dtSec), screens: stepScreens(face, nowMs, dtSec)};
+            last    = {laptop: stepLaptop(face, laptopLook, nowMs, dtSec), screens: stepScreens(face, nowMs, dtSec)};
             return last;
         },
     };
@@ -245,14 +252,21 @@ export function createRobotProps(laptopLook: RobotLaptopLook): RobotProps {
 // --------------------------------------------------------------------------------
 // Where the Props Are
 // --------------------------------------------------------------------------------
-// Which way the head faces to look at the laptop's screen and at each hologram screen, and each one's own look. The
-// avatar reads its laptop from the far side, so its points flip on screen; the hologram screens are see-through
-// and read as we see them
-export function robotPropSpots(laptopLook: RobotLaptopLook): PropSpots {
-    const lidX = lidCenter(laptopLook, laptopShape(laptopLook, 1, 1))[0];
+// Which way the head faces to look at the laptop's screen and at each hologram screen, how far it turns, and each
+// one's own look. The avatar reads its laptop from the far side, so its points flip on screen; the hologram screens
+// are see-through and read as we see them
+export function robotPropSpots({laptop, gaze}: RobotPropLooks): PropSpots {
+    const lidX = lidCenter(laptop, laptopShape(laptop, 1, 1))[0];
+    const turn = {head: gaze.head, leanDeg: gaze.leanDeg, eyes: gaze.eyes};
     return {
-        laptop         : {facing: [clampRange(lidX / ROBOT_LAPTOP_TURN_REACH, -1, 1), ROBOT_LAPTOP_TURN_DOWN], mirrored: true,  look: ROBOT_LAPTOP_OWN_LOOK  },
-        hologram_left  : {facing: [-1, ROBOT_HOLOGRAM_TURN_UP],                                                mirrored: false, look: ROBOT_HOLOGRAM_OWN_LOOK},
-        hologram_right : {facing: [ 1, ROBOT_HOLOGRAM_TURN_UP],                                                mirrored: false, look: ROBOT_HOLOGRAM_OWN_LOOK},
+        laptop         : {...turn, facing: [clampRange(lidX / ROBOT_LAPTOP_TURN_REACH, -1, 1), ROBOT_LAPTOP_TURN_DOWN], mirrored: true,  look: ROBOT_PROP_EYES[gaze.laptop  ]},
+        hologram_left  : {...turn, facing: [-1, ROBOT_HOLOGRAM_TURN_UP],                                                mirrored: false, look: ROBOT_PROP_EYES[gaze.hologram]},
+        hologram_right : {...turn, facing: [ 1, ROBOT_HOLOGRAM_TURN_UP],                                                mirrored: false, look: ROBOT_PROP_EYES[gaze.hologram]},
     };
+}
+
+// How each prop comes out and goes away: everyone's moves, but a laptop whose lid stays out of it slides up already
+// open and slides away open (a plan's raise and lower still open and shut it once it is there)
+export function robotPropMoves({laptop}: RobotPropLooks): PropMovesTable {
+    return {...SMILEY_PROP_MOVES, laptop: {...SMILEY_PROP_MOVES.laptop, comesRaised: !laptop.lidOpens}};
 }

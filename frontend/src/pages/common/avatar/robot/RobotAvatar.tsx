@@ -16,24 +16,26 @@ part of the Robot's drawing. The screens hang in the room beside it, so they
 are a layer over the avatar's whole box (`render_2d/RobotHologram2D`), which is
 measured for them.
 
+How the two props look, and how the avatar looks at them, comes from
+`RobotPropLooksContext`: the Robot's own in a chat, and whatever the prop
+preview page has set on the avatar demo pages (`props/robotPropLooks`). A look
+may change while a prop is out, and the prop and the head follow it.
+
 */
-import type { ReactElement, Ref                    } from "react";
-import      { useImperativeHandle, useMemo, useRef } from "react";
+import type { ReactElement, Ref                                } from "react";
+import      { useContext, useImperativeHandle, useMemo, useRef } from "react";
 
 // From this project
 import      { useElementSize                   } from "@/hooks/style/useElementSize";
 import type { AvatarHandle, AvatarZoom         } from "@/pages/common/avatar/avatarRegistry";
 import      { useFaceController                } from "@/pages/common/avatar/smiley/useFaceController";
-import      { ROBOT_HOLOGRAM_LOOK              } from "./props/hologramLook";
-import      { ROBOT_LAPTOP_LOOK                } from "./props/laptopLook";
-import      { createRobotProps, robotPropSpots } from "./props/robotProps";
+import      { RobotPropLooksContext            } from "./props/robotPropLooks";
+import      { createRobotProps, robotPropMoves } from "./props/robotProps";
+import      { robotPropSpots                   } from "./props/robotProps";
 import        RobotFace2D                        from "./render_2d/RobotFace2D";
 import        RobotHologram2D                    from "./render_2d/RobotHologram2D";
 import      { ROBOT_LIGHT_COLORS               } from "./render_2d/robotColors";
 import      { ROBOT_FACE_VARIANTS              } from "./robotExpressions";
-
-// Where the laptop and each hologram screen are, for looking at them
-const ROBOT_PROP_SPOTS = robotPropSpots(ROBOT_LAPTOP_LOOK);
 
 
 // ================================================================================
@@ -44,22 +46,27 @@ export default function RobotAvatar({ref}: {
     ref? : Ref<AvatarHandle>;   // Handle the page drives the avatar through
     zoom : AvatarZoom;          // Not used (the robot always fills its box)
 }): ReactElement {
-    const {face, handle} = useFaceController(false, ROBOT_FACE_VARIANTS, ROBOT_LIGHT_COLORS, ROBOT_PROP_SPOTS);
+    // How its props look, where the laptop and each hologram screen are for looking at them, and how each comes and goes
+    const looks = useContext(RobotPropLooksContext);
+    const spots = useMemo(() => robotPropSpots(looks), [looks]);
+    const moves = useMemo(() => robotPropMoves(looks), [looks]);
+
+    const {face, handle} = useFaceController(false, ROBOT_FACE_VARIANTS, ROBOT_LIGHT_COLORS, spots, moves);
     useImperativeHandle(ref, (): AvatarHandle => handle, [handle]);
 
     // What the laptop and the hologram screens do this frame (the layer steps once for each new face)
-    const props = useMemo(() => createRobotProps(ROBOT_LAPTOP_LOOK), []).step(face);
+    const props = useMemo(createRobotProps, []).step(face, looks.laptop);
 
     // The avatar's box, which the screens are placed in
     const boxRef  = useRef<HTMLDivElement | null>(null);
     const box     = useElementSize(boxRef);
-    const screens = ((box !== null) && (props.screens.length > 0)) ? <RobotHologram2D screens={props.screens} look={ROBOT_HOLOGRAM_LOOK} timeSec={face.timeSec} width={box.width} height={box.height} /> : null;
+    const screens = ((box !== null) && (props.screens.length > 0)) ? <RobotHologram2D screens={props.screens} look={looks.hologram} timeSec={face.timeSec} width={box.width} height={box.height} /> : null;
 
     return (
         <div ref={boxRef} className="relative flex h-full w-full items-center justify-center">
-            {ROBOT_HOLOGRAM_LOOK.behind ? screens : null}
-            <RobotFace2D face={face} laptop={props.laptop} laptopLook={ROBOT_LAPTOP_LOOK} />
-            {ROBOT_HOLOGRAM_LOOK.behind ? null : screens}
+            {looks.hologram.behind ? screens : null}
+            <RobotFace2D face={face} laptop={props.laptop} laptopLook={looks.laptop} />
+            {looks.hologram.behind ? null : screens}
         </div>
     );
 }

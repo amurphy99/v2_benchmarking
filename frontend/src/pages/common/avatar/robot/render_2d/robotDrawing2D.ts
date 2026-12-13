@@ -223,3 +223,14 @@ function cornerRise(x: number): number {
     const intoCorner = Math.max(0, Math.abs(x) - ((ROBOT_HEAD_W / 2) - ROBOT_HEAD_CORNER_R));
     return ROBOT_HEAD_CORNER_R - Math.sqrt((ROBOT_HEAD_CORNER_R * ROBOT_HEAD_CORNER_R) - (intoCorner * intoCorner));
 }
+
+
+// --------------------------------------------------------------------------------
+// Fitting a Box
+// --------------------------------------------------------------------------------
+// How the Robot's frame fits a box of this many pixels: pixels per face unit, and the room from its center line to
+// the box's side, in face units (the frame is fitted whole, so a wide box leaves room beside it)
+export function robotBoxFit(width: number, height: number): {scale: number; room: number} {
+    const scale = Math.min(width / (2 * ROBOT_VIEW_HALF_W), height / (ROBOT_VIEW_BOTTOM - ROBOT_VIEW_TOP));
+    return {scale, room: (width / scale) / 2};
+}

@@ -68,6 +68,7 @@ import type { PropSpots                                                         
 import      { createGaze                                                              } from "./behavior/gaze";
 import type { LightPalette                                                            } from "./behavior/lights";
 import      { createLights                                                            } from "./behavior/lights";
+import type { PropMovesTable                                                          } from "./behavior/mapTask";
 import      { createMapTask                                                           } from "./behavior/mapTask";
 import      { createPassiveScheduler                                                  } from "./behavior/passiveMotions";
 import      { applyObjectOffsets, fadeHands                                           } from "./objects/faceObjects";
@@ -127,7 +128,8 @@ export function useFaceController(
     browsAlways : boolean,               // Keep the eyebrows showing on every expression (the "Smiley + eyebrows" avatar)
     variants    : FaceVariants,          // What this avatar changes about the named expressions (one constant for its whole life)
     lightColors : LightPalette | null,   // Its shade of each light color (null for an avatar with no lights; one constant too)
-    propSpots   : PropSpots,             // Where its props with a place of their own are, for looking at them (one constant too)
+    propSpots   : PropSpots,             // Where its props with a place of their own are, for looking at them (it may move them)
+    propMoves   : PropMovesTable,        // How its props come out, go away, rise, and lower (it may change them)
 ): {face: FaceState; handle: AvatarHandle} {
     // Face every layer starts on: the default resting expression, as this avatar draws it
     const startFace = useMemo((): FaceState => defaultRestingFace(variants), [variants]);
@@ -168,7 +170,12 @@ export function useFaceController(
     // Breathing (its rhythm, deliberate breaths, the breath before speaking), the map, and where the eyes and head point
     const breathing = useMemo(createBreathing, []);
     const mapTask   = useMemo(createMapTask,   []);
-    const gaze      = useMemo(() => createGaze(performance.now(), propSpots), [propSpots]);
+    const gaze      = useMemo(() => createGaze(performance.now()), []);
+
+    // The gaze is told where the avatar's props are, and again whenever one moves (a look in progress follows it),
+    // and the prop layer how they move (the next change goes by it)
+    useEffect(() => gaze.setSpots(propSpots),    [gaze,    propSpots]);
+    useEffect(() => mapTask.setMoves(propMoves), [mapTask, propMoves]);
 
     // How far the antenna tips trail the head, and what the lights show (for avatars drawn with them)
     const antennaSway = useMemo(createAntennaSway, []);

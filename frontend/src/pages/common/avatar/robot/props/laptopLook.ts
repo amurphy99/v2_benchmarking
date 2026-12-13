@@ -33,6 +33,7 @@ export type RobotLaptopLook = {
     hands      : boolean;           // Draw the typing hands
     ticks      : boolean;           // Little marks above a hand as it taps
     screenGlow : boolean;           // The screen's light on the keys, around the lid, and on the avatar's chin
+    lidOpens   : boolean;           // Its lid opens as it arrives and shuts before it leaves (else it slides up open, and away open)
 };
 
 // One theme's colors: the lid's back (top, middle, bottom), its outline, its sides, the deck (far, near), the
@@ -55,6 +56,7 @@ export const ROBOT_LAPTOP_LOOK: RobotLaptopLook = {
     hands      : true,
     ticks      : true,
     screenGlow : true,
+    lidOpens   : true,
 };
 
 // The light its screen throws (on its keys, around its lid, and on the avatar's chin)

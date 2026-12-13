@@ -59,9 +59,9 @@ function move(name: string, blurb: string, id: string, step: Record<string, unkn
 
 // A moment of thought before a prop comes out, with the Pondering Face (one brow up, a small smile, eyes up and away
 // and drifting). The face is held past that moment, so the avatar is still pondering as it turns to the prop, and
-// then eases back to rest by itself
-const DEMO_THINK_FIRST_MS  = 900;
-const DEMO_THINK_PONDERING = {state: "thinking", face: {name: "Pondering Face", strength: 0.8, hold_ms: 1_400, out_ms: 600}, gaze: "release", ms: DEMO_THINK_FIRST_MS};
+// then eases back to rest by itself (the prop preview page's turns can start with the same moment)
+export const DEMO_THINK_FIRST_MS  = 900;
+export const DEMO_THINK_PONDERING = {state: "thinking", face: {name: "Pondering Face", strength: 0.8, hold_ms: 1_400, out_ms: 600}, gaze: "release", ms: DEMO_THINK_FIRST_MS};
 
 // Two other looks kept for comparison, a little longer: a look up and away with one eyebrow raised, and the Ponder
 // animation (the Pondering Face with a hand on the chin). The step after either sends the face back to rest
@@ -77,7 +77,7 @@ const DEMO_THINK_COMPARE_REPLY_AT_MS = DEMO_DESK_REPLY_AT_MS + DEMO_THINK_COMPAR
 const DEMO_QUICK_REPLY_AT_MS = 600;
 
 // How long the avatar stays on each screen as it goes from one to the other, in turn
-const DEMO_HOLOGRAM_STAYS_MS = [2_700, 2_500, 2_800, 2_600, 2_700, 2_500];
+export const DEMO_HOLOGRAM_STAYS_MS = [2_700, 2_500, 2_800, 2_600, 2_700, 2_500];
 
 
 // --------------------------------------------------------------------------------

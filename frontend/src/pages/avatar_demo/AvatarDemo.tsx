@@ -32,6 +32,11 @@ For tuning one face, the URL can pick the avatar and hold a face from the start
 (`/avatar-demo?avatar=smiley&face=Ponder`), so a reload after an edit
 lands right back on it.
 
+The Robot's laptop and hologram screens look however the prop preview page
+(`prop_preview/`, linked from the avatar's caption) last set them in this
+browser (`utils/useStoredPropLooks`); with nothing set, they are the Robot's
+own.
+
 NOTE: `AvatarActionsGroup`, `AdminPage`, and `SideTabs` stay in `pages/admin/`
       even though this page uses them too (an agreed exception to moving shared
       UI into `components/`).
@@ -39,7 +44,7 @@ NOTE: `AvatarActionsGroup`, `AdminPage`, and `SideTabs` stay in `pages/admin/`
 */
 import type { ReactElement                } from "react";
 import      { useEffect, useRef, useState } from "react";
-import      { useSearchParams             } from "react-router-dom";
+import      { Link, useSearchParams       } from "react-router-dom";
 import        toast                         from "react-hot-toast";
 
 // From this project
@@ -53,6 +58,7 @@ import        SideTabs                                                    from "
 import      { Avatar                                                    } from "@/pages/common/avatar/Avatar";
 import type { AvatarHandle, ConversationState, RobotAction, SpeechPhase } from "@/pages/common/avatar/avatarRegistry";
 import      { getAvatarEntry                                            } from "@/pages/common/avatar/avatarRegistry";
+import      { RobotPropLooksContext                                     } from "@/pages/common/avatar/robot/props/robotPropLooks";
 import      { useSpeakingAvatar                                         } from "@/pages/common/avatar/useSpeakingAvatar";
 import        ActionLog                                                   from "./components/ActionLog";
 import        DemoSetupGroup                                              from "./components/DemoSetupGroup";
@@ -74,6 +80,7 @@ import      { usePlanExamples                                           } from "
 import      { useSampleReply                                            } from "./utils/useSampleReply";
 import      { useSimulatedSpeech                                        } from "./utils/useSimulatedSpeech";
 import      { useSimulatedTurn                                          } from "./utils/useSimulatedTurn";
+import      { useStoredPropLooks                                        } from "./utils/useStoredPropLooks";
 
 // Avatar shown when the page opens
 const DEMO_DEFAULT_AVATAR_ID = "robot";
@@ -132,6 +139,9 @@ export function AvatarDemo(): ReactElement {
 
     // Whether the avatar sits on the dark backdrop (the page opens on it)
     const [darkBackdrop, setDarkBackdrop] = useState<boolean>(true);
+
+    // How the Robot's props look: as the prop preview page last set them in this browser
+    const propLooks = useStoredPropLooks();
 
     // What the selected avatar can do (the admin panel resolves the same profile)
     const entry        = getAvatarEntry(avatarId);
@@ -391,10 +401,13 @@ export function AvatarDemo(): ReactElement {
                     <div className="mb-1 flex flex-wrap items-baseline gap-x-2 px-1 text-xs text-admin-subtext">
                         <span className="font-semibold text-admin-text">Avatar Demo</span>
                         <span>Try each avatar's behaviors outside of a live chat.</span>
+                        <Link className="ml-auto" to="/avatar-demo/props">{propLooks.changed ? "Prop previews (the Robot's props have your settings)" : "Prop previews"}</Link>
                     </div>
 
                     <div className={DEMO_AVATAR_PANEL} style={darkBackdrop ? {background: DEMO_DARK_BACKDROP_CSS} : undefined}>
-                        <Avatar model={avatarId} zoom="body" ref={avatarRef} />
+                        <RobotPropLooksContext.Provider value={propLooks.looks}>
+                            <Avatar model={avatarId} zoom="body" ref={avatarRef} />
+                        </RobotPropLooksContext.Provider>
                         <button className={`${btnClass(false, "secondary")} absolute top-2 right-2`} onClick={() => setDarkBackdrop(!darkBackdrop)}>{darkBackdrop ? "Light background" : "Dark background"}</button>
                     </div>
                 </div>

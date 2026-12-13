@@ -10,7 +10,8 @@ screens and `render_2d/RobotHologramPanel2D` draws each one.
 The screens are taller than wide and sit close beside the head. How much room
 there is beside it depends on the shape of the avatar's box, so their size and
 distance come from the room (`hologramFit`): full size in a wide box, smaller
-and nearer in a narrow one, where they end up overlapping the head.
+and nearer in a narrow one, where they end up overlapping the head. A look can
+add to that fit (`adjust`), which keeps following the room.
 
 */
 // The glass, how the content moves while it is looked at, how a screen opens and closes, and the color of its light
@@ -28,6 +29,7 @@ export type RobotHologramLook = {
     color    : RobotHologramColor;
     open     : RobotHologramOpen;
     scroll   : {left: RobotHologramScroll; right: RobotHologramScroll};   // Each screen's content moves its own way
+    adjust   : RobotHologramFit;                                        // Added to the room's fit, in face units (zeros for the fit alone)
 };
 
 // One screen's size and distance: its width and height, and how far out its middle is, in face units
@@ -46,6 +48,7 @@ export const ROBOT_HOLOGRAM_LOOK: RobotHologramLook = {
     color    : "blue",
     open     : "scan",
     scroll   : {left: "slide", right: "up"},
+    adjust   : {w: 0, h: 0, gap: 0},
 };
 
 // Every color
@@ -67,9 +70,14 @@ const ROBOT_HOLOGRAM_FITS: (RobotHologramFit & {room: number})[] = [
 // --------------------------------------------------------------------------------
 // Fitting the Screens
 // --------------------------------------------------------------------------------
-// The screens' size and distance for the room beside the avatar: between the fits on either side of it, and the
-// narrowest or widest fit past the ends
-export function hologramFit(room: number): RobotHologramFit {
+// The screens' size and distance for the room beside the avatar, with a look's adjustment added
+export function hologramFit(room: number, adjust: RobotHologramFit): RobotHologramFit {
+    const fit = roomFit(room);
+    return {w: fit.w + adjust.w, h: fit.h + adjust.h, gap: fit.gap + adjust.gap};
+}
+
+// The fit for the room alone: between the fits on either side of it, and the narrowest or widest fit past the ends
+function roomFit(room: number): RobotHologramFit {
     const fits = ROBOT_HOLOGRAM_FITS;
     if (room <= fits[0].room) return fits[0];
     for (let i = 1; i < fits.length; i++) {

@@ -494,6 +494,33 @@ The groups of example plans, for avatars that can run plans:
   Pondering Face, or one raised eyebrow, or Ponder) before the prop comes out,
   show a quick reply that never brings it out, and wait for a reply of unknown
   length by going from one screen to the other in turn.
+* **Prop previews** (`/avatar-demo/props`, `pages/avatar_demo/prop_preview/`,
+  linked from the avatar's caption): a child page for one prop at a time (the
+  hologram screens, the laptop, the map, or the card). Like the demo page it
+  fills the screen: the Robot is top-left in a dark card shaped like the chat
+  page's, with a caption bar that says the state and what the avatar is doing.
+  * **The column on the right**, a group at a time with a thin line between
+    groups: the avatar's box (a conversation's, a planning chat's, or the Map
+    Task's), the prop, the turn controls, and how the avatar looks at the prop
+    (what its eyes do there, and its head's turn and lean).
+  * **Turn controls:** "Set turn state" (the state the avatar is in is filled
+    in, so the row follows a turn as it runs), "Run a turn" and "Longer turn"
+    (idle, listening, thinking with the prop, the sample reply), and what the
+    avatar does before it turns to the prop. What only the chosen prop has
+    sits in a box outlined in cyan: which screens open, when the prop goes
+    away once the reply starts, and the prop's own moves by hand.
+  * **The panel under the avatar:** lettered places to start from, and every
+    setting of the laptop's or the screens' own look, down to whether the
+    laptop's lid opens and shuts as it comes and goes
+    (`utils/robotPropLookSettings.ts`).
+
+  The looks are stored in the browser, so the demo page shows the props the
+  same way; a chat's Robot never takes them. "Copy the looks" gives them as
+  text, for writing into the Robot's own (`robot/props/`).
+  `?prop=laptop&box=medium` picks the prop and the box. The page has its own
+  look (`prop_preview/utils/previewStyles.ts`): white panels, white buttons
+  that fill dark when chosen, and the theme's `admin-cyan` for sliders, for
+  what runs a turn, and around what depends on the prop.
 * **State Lights** (avatars drawn with lights: the Robot): a table, with a
   row per conversation state for that state's light (its color or none, its
   zones, its strength, its onset, and whether it is steady or pulses; a pulse
@@ -721,10 +748,19 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │   ├── utils/sampleMap.ts            # The made-up map's landmarks and start
      │   ├── utils/sampleCard.ts           # The planning card's constraints and item lines
      │   ├── utils/robotPropExamples.ts    # The laptop's and the hologram screens' moves by hand and example turns
+     │   ├── utils/robotPropLookSettings.ts # Every setting of the Robot's prop looks: its control, its limits, and how it is stored
+     │   ├── utils/useStoredPropLooks.ts   # The looks set on the prop preview page, kept in the browser
      │   ├── utils/useSampleReply.ts       # Plays the sample reply through the chat's audio player, sentences numbered
      │   ├── utils/useSimulatedTurn.ts     # "Think, then reply" on the `robot_action` path
      │   ├── utils/useActionLog.ts         # The log of everything sent
-     │   └── components/                   # The groups (State Lights and its rows, Lights, Map Task, Planning Card, the Robot's props, Example Plans, the pictures, the log, …)
+     │   ├── components/                   # The groups (State Lights and its rows, Lights, Map Task, Planning Card, the Robot's props, Example Plans, the pictures, the log, …)
+     │   └── prop_preview/
+     │       ├── PropPreview.tsx           # The prop preview page (`/avatar-demo/props`)
+     │       ├── utils/propTurns.ts        # A whole turn with a prop from the page's options, and each prop's moves by hand, as plans
+     │       ├── utils/propPresets.ts      # The chat page's box shapes, and the places to start a look from
+     │       ├── utils/useTurnCaption.ts   # What the avatar is doing, a step of a turn at a time
+     │       ├── utils/previewStyles.ts    # The page's own buttons, panels, headings, and labels
+     │       └── components/               # The avatar's card, the turn controls, the gaze settings, the look settings, one setting's control, and a row of choice buttons
      │
      └── admin/
          ├── capabilities/profiles.ts      # Each avatar's admin and demo buttons

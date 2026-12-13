@@ -323,6 +323,7 @@ expressions** below).
  ├── robotExpressions.ts       # The expressions it reshapes: its changes to each, by name
  ├── props/
  │   ├── robotProps.ts         # What the laptop and the screens do each frame (typing, opening, moving content), and where each is for the gaze
+ │   ├── robotPropLooks.ts     # Every look together with how the avatar looks at a prop, and the context a page changes them through
  │   ├── laptopLook.ts         # The laptop's look: its view, size, place, and colors
  │   ├── laptopShape.ts        # The laptop flattened onto the screen, and its keys
  │   ├── hologramLook.ts       # The screens' look, and their size and distance for the room beside the avatar
@@ -405,6 +406,10 @@ expressions** below).
   both (`prop.screens`). The laptop is part of the Robot's
   drawing. The screens hang beside it, past its own frame, so they are a layer
   over the avatar's box, sized to the room the box leaves beside the head.
+  `RobotAvatar` takes both props' looks, and how it looks at them, from
+  `RobotPropLooksContext` (`robot/props/robotPropLooks.ts`): the Robot's own in
+  a chat, where nothing provides another, and the prop preview page's on the
+  avatar demo pages.
 * **To tune it:**
 
 | To tune… | Look in |
@@ -413,8 +418,11 @@ expressions** below).
 | How the laptop looks and where it sits (its turn, size, place, color, logo) | `ROBOT_LAPTOP_LOOK` in `robot/props/laptopLook.ts` |
 | How the screens look (their angle, glass, color, how they open, how each one's content moves), and their size in each box | `ROBOT_HOLOGRAM_LOOK` and `ROBOT_HOLOGRAM_FITS` in `robot/props/hologramLook.ts` |
 | How fast each prop comes out, goes away, rises, and lowers | `SMILEY_PROP_MOVES` in `behavior/mapTask.ts` |
-| The typing (bursts, pauses, taps), how fast a screen's content moves, and each prop's own look | `robot/props/robotProps.ts` |
-| How far the head turns to a prop beside it, and how the eyes read | `SMILEY_SPOT_*` and `SMILEY_READ_*` in `behavior/gaze.ts` |
+| Whether the laptop's lid opens as it arrives and shuts before it leaves, or it slides up and away open | `lidOpens` in `ROBOT_LAPTOP_LOOK` (`robotPropMoves` in `robot/props/robotProps.ts` hands it to the prop layer as the laptop's `comesRaised`) |
+| The typing (bursts, pauses, taps), and how fast a screen's content moves | `robot/props/robotProps.ts` |
+| How far the head turns and leans to a prop beside it, how far past it the eyes go, and what the eyes do on each prop | `ROBOT_PROP_GAZE` in `robot/props/robotPropLooks.ts` |
+| How long that turn takes, and how the eyes read | `SMILEY_SPOT_*` and `SMILEY_READ_*` in `behavior/gaze.ts` |
+| Any of the looks above, by eye | The prop preview page (`/avatar-demo/props`): sliders and choices for every one, tried on the avatar as it runs a turn; "Copy the looks" gives the values to write into the constants |
 | Its shade of each color a light can name | `ROBOT_LIGHT_COLORS` in `robot/render_2d/robotColors.ts` |
 | How long a light takes to fade in and back when the frame doesn't say | `behavior/lights.ts` |
 | Each conversation state's light in a chat | `STATE_LIGHTS` in `backend/chat_app/websocket/harnesses/features/state_lights/config.py` (try a table first on the demo page's State Lights group) |

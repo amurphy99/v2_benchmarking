@@ -16,6 +16,7 @@ export { Practice        } from "@/pages/practice/Practice";
 export { PracticePage    } from "@/pages/practice-page/PracticePage";
 export { Settings        } from "@/pages/settings/Settings";
 export { AvatarDemo      } from "@/pages/avatar_demo/AvatarDemo";
+export { PropPreview     } from "@/pages/avatar_demo/prop_preview/PropPreview";
 export { Profile         } from "@/pages/profile/Profile";
 
 // Study pages

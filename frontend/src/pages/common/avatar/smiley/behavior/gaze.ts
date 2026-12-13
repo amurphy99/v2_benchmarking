@@ -37,11 +37,12 @@ there, and its raised top edge sits just under the eyes' lowest map look).
 
 A prop with a place of its own (the Robot's laptop, each of its hologram
 screens) is looked at with a turn of the whole head, not a share of the eyes'
-shift: the avatar says where each one is (`PropSpots`), the head turns to face
-it and leans that way, eased like a pose, and the eyes go a little further the
-same way and land on the prop's points from there. The head comes back when the
-look ends or goes anywhere else. Such a prop also has a look of its own, which
-a plan's look at it takes when it names no other: the laptop is read line by
+shift: the avatar says where each one is and how far it turns to it
+(`PropSpots`, which it may change while it runs), the head turns to face it and
+leans that way, eased like a pose, and the eyes go a little further the same
+way and land on the prop's points from there. The head comes back when the look
+ends or goes anywhere else. Such a prop also has a look of its own, which a
+plan's look at it takes when it names no other: the laptop is read line by
 line, and a hologram screen is hopped around.
 
 */
@@ -104,12 +105,9 @@ const SMILEY_MAP_GAZE_LOWERED = [0.80, 1.00] as const;   // Gaze at its top and 
 const SMILEY_MAP_GAZE_RAISED  = [0.20, 0.62] as const;   // ...and raised (keeping the eyes above its top edge)
 
 // A look at a prop with a place of its own: the head turns to face it and leans that way, and the eyes rest a little
-// further the same way, landing on the prop's points from there
-const SMILEY_SPOT_HEAD_SHARE = 0.85;                       // Share of a full turn the head makes (a look's `head`, when a plan leaves it out)
-const SMILEY_SPOT_LEAN_DEG   = 4;                          // Lean toward its side at that share, for a prop a full turn to the side
-const SMILEY_SPOT_TURN_MS    = 450;                        // The head's move into the turn, and back out of it
-const SMILEY_SPOT_EYES_SHARE = 0.4;                        // How far past the head the eyes rest, as a share of the way it faces
-const SMILEY_SPOT_GAZE_SPAN  = {across: 0.6, down: 0.5};   // Gaze from one edge of the prop to the other
+// further the same way, landing on the prop's points from there (how far each goes is the prop's own: `PropSpot`)
+const SMILEY_SPOT_TURN_MS   = 450;                        // The head's move into the turn, and back out of it
+const SMILEY_SPOT_GAZE_SPAN = {across: 0.6, down: 0.5};   // Gaze from one edge of the prop to the other
 
 // Reading a frame line by line: what a plan leaves out, the share of a line's time the sweep takes (the eyes then
 // rest on its end), and where the lines run in the frame (as shares of its width and height)
@@ -150,10 +148,15 @@ export type Look = {eyes: GazePoint; turnX: number; turnY: number; tilt: number;
 // A look that says where it goes (every kind but the one left to the prop)
 export type OwnLook = Exclude<GazeLook, {kind: "own"}>;
 
-// Where a prop with a place of its own is, for looking at it: which way the head faces it (x to the viewer's right, y
-// down, each up to 1 for a full turn), whether its points flip on screen (the avatar reads it from the far side),
-// and the look a plan's gaze at it takes when it names no other
-export type PropSpot  = {facing: PlanPoint; mirrored: boolean; look: OwnLook};
+// Where a prop with a place of its own is, and how it is looked at
+export type PropSpot = {
+    facing   : PlanPoint;   // Which way the head faces it (x to the viewer's right, y down, each up to 1 for a full turn)
+    mirrored : boolean;     // Its points flip on screen (the avatar reads it from the far side)
+    look     : OwnLook;     // The look a plan's gaze at it takes when it names no other
+    head     : number;      // Share of a full turn the head makes (a look's `head`, when a plan leaves it out)
+    leanDeg  : number;      // Lean toward its side at that share, for a prop a full turn to the side
+    eyes     : number;      // How far past the head the eyes rest, as a share of the way it faces
+};
 export type PropSpots = Partial<Record<GazeFrame, PropSpot>>;
 
 // An avatar whose props are all held in front of it (the smiley's map and card)
@@ -161,6 +164,7 @@ export const SMILEY_NO_PROP_SPOTS: PropSpots = {};
 
 // What the face controller drives (a plan's look or pose returns how long it takes, ms)
 export type Gaze = {
+    setSpots : (spots: PropSpots) => void;                     // Where the avatar's props with a place of their own are now
     setPoint : (point: GazePoint | null) => void;
     command  : (action: GazeAction, nowMs: number) => number;
     pose     : (action: PoseAction, nowMs: number) => number;
@@ -172,11 +176,12 @@ export type Gaze = {
 type CommandedLook = {
     on        : GazeFrame;
     look      : OwnLook;
-    head      : number;       // Share of the eyes' shift the head turns too
+    head      : number;          // Share of the eyes' shift the head turns too
+    spotHead  : number | null;   // Its own share of a full turn to a prop with a place of its own (null: the prop's, as it is now)
     startMs   : number;
     endMs     : number | null;
-    fixation  : PlanPoint;    // A scan's current point
-    nextFixMs : number;       // When a scan moves on to its next point
+    fixation  : PlanPoint;       // A scan's current point
+    nextFixMs : number;          // When a scan moves on to its next point
 };
 
 // A held head pose: each amount's ease, when it starts easing back out, and how long moving takes
@@ -186,8 +191,11 @@ type HeldPose = {turnX: Ease; turnY: Ease; tilt: Ease; releaseAtMs: number | nul
 // ================================================================================
 // Gaze
 // ================================================================================
-// Start looking at the user, with no plan's look or pose (`spots`: where this avatar's props with a place of their own are)
-export function createGaze(startMs: number, spots: PropSpots): Gaze {
+// Start looking at the user, with no plan's look or pose, and no props with a place of their own
+export function createGaze(startMs: number): Gaze {
+    // Where the avatar's props with a place of their own are (the avatar says, and may move them)
+    let spots : PropSpots = SMILEY_NO_PROP_SPOTS;
+
     // The page's point, a plan's look, a plan's pose, and the head's turn toward a prop with a place of its own
     let pagePoint : GazePoint | null     = null;
     let commanded : CommandedLook | null = null;
@@ -263,10 +271,10 @@ export function createGaze(startMs: number, spots: PropSpots): Gaze {
                                                            {x: 0, y: 0};
         const followStep = easeStep(SMILEY_HEAD_FOLLOW_EASE_PER_SEC, dtSec);
         follow = {x: follow.x + ((followTarget.x - follow.x) * followStep), y: follow.y + ((followTarget.y - follow.y) * followStep)};
-        const share = ((spot === undefined) || (commanded === null)) ? 0 : commanded.head;
+        const share = ((spot === undefined) || (commanded === null)) ? 0 : (commanded.spotHead ?? spot.head);
         facing = (spot === undefined)
             ? poseToward(facing, [0, 0], 0, SMILEY_SPOT_TURN_MS, nowMs)
-            : poseToward(facing, [share * spot.facing[0], share * spot.facing[1]], SMILEY_SPOT_LEAN_DEG * spot.facing[0] * (share / SMILEY_SPOT_HEAD_SHARE), SMILEY_SPOT_TURN_MS, nowMs);
+            : poseToward(facing, [share * spot.facing[0], share * spot.facing[1]], spot.leanDeg * spot.facing[0] * (share / spot.head), SMILEY_SPOT_TURN_MS, nowMs);
 
         // 6) Wander: hop the eyes to a nearby point now and then, the head easing after them (scaled by the expression's
         //    `wander`, and fading out under a plan's look)
@@ -297,6 +305,9 @@ export function createGaze(startMs: number, spots: PropSpots): Gaze {
     return {
         step,
 
+        // The props' places (a look in progress follows them from its next frame)
+        setSpots: (next: PropSpots): void => { spots = next; },
+
         // The page's point, over everything else (null goes back to the plan's look or the automatic one)
         setPoint: (point: GazePoint | null): void => { pagePoint = point; },
 
@@ -312,7 +323,8 @@ export function createGaze(startMs: number, spots: PropSpots): Gaze {
             commanded = {
                 on        : action.on,
                 look,
-                head      : action.head ?? ((spot !== undefined) ? SMILEY_SPOT_HEAD_SHARE : (isPropFrame(action.on) ? SMILEY_HEAD_SHARE.map : SMILEY_HEAD_SHARE.other)),
+                head      : action.head ?? (isPropFrame(action.on) ? SMILEY_HEAD_SHARE.map : SMILEY_HEAD_SHARE.other),
+                spotHead  : action.head,
                 startMs   : nowMs,
                 endMs     : (action.hold_ms === null) ? null : (nowMs + lengthMs),
                 fixation  : (look.kind === "scan") ? look.around : [0, 0],
@@ -433,8 +445,8 @@ function frameToGaze(on: GazeFrame, [x, y]: PlanPoint, mapRaise: number, spots: 
     const spot = spots[on];
     if (spot !== undefined) {
         return {
-            x : (SMILEY_SPOT_EYES_SHARE * spot.facing[0]) + ((spot.mirrored ? (0.5 - x) : (x - 0.5)) * SMILEY_SPOT_GAZE_SPAN.across),
-            y : (SMILEY_SPOT_EYES_SHARE * spot.facing[1]) + ((y - 0.5) * SMILEY_SPOT_GAZE_SPAN.down),
+            x : (spot.eyes * spot.facing[0]) + ((spot.mirrored ? (0.5 - x) : (x - 0.5)) * SMILEY_SPOT_GAZE_SPAN.across),
+            y : (spot.eyes * spot.facing[1]) + ((y - 0.5) * SMILEY_SPOT_GAZE_SPAN.down),
         };
     }
     const across = SMILEY_MAP_MIRRORED ? (0.5 - x) : (x - 0.5);

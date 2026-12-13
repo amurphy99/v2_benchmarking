@@ -23,8 +23,8 @@ import type { RobotHologramFit, RobotHologramLook  } from "../props/hologramLook
 import      { hologramFit                          } from "../props/hologramLook";
 import type { RobotHologramScreen                  } from "../props/robotProps";
 import        RobotHologramPanel2D                   from "./RobotHologramPanel2D";
-import      { ROBOT_VIEW_BOTTOM, ROBOT_VIEW_HALF_W } from "./robotDrawing2D";
-import      { ROBOT_VIEW_TOP                       } from "./robotDrawing2D";
+import      { ROBOT_VIEW_BOTTOM, ROBOT_VIEW_TOP    } from "./robotDrawing2D";
+import      { robotBoxFit                          } from "./robotDrawing2D";
 
 // How strongly the screens' far edges shrink: the viewer's distance, as a multiple of the box's height
 const ROBOT_HOLOGRAM_PERSPECTIVE = 1.7;
@@ -53,11 +53,10 @@ export default function RobotHologram2D({screens, look, timeSec, width, height}:
     height  : number;
 }): ReactElement {
     // The avatar's own fit in its box: pixels per face unit, and the box's top-left corner in face units
-    const scale   = Math.min(width / (2 * ROBOT_VIEW_HALF_W), height / (ROBOT_VIEW_BOTTOM - ROBOT_VIEW_TOP));
-    const room    = (width / scale) / 2;
-    const originX = -room;
-    const originY = ((ROBOT_VIEW_TOP + ROBOT_VIEW_BOTTOM) / 2) - ((height / scale) / 2);
-    const fit     = hologramFit(room);
+    const {scale, room} = robotBoxFit(width, height);
+    const originX       = -room;
+    const originY       = ((ROBOT_VIEW_TOP + ROBOT_VIEW_BOTTOM) / 2) - ((height / scale) / 2);
+    const fit           = hologramFit(room, look.adjust);
 
     return (
         <div className="no-transition pointer-events-none absolute inset-0">
