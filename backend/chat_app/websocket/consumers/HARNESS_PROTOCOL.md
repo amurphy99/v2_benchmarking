@@ -515,7 +515,7 @@ it. Names match ignoring case.
 | Scared | Anguished Face, Fearful Face, Grimacing Face |
 | Sick | Face with Spiral Eyes, Sick Face with Spiral Eyes, Cold Face |
 | Surprised | Face with Open Mouth, Astonished Face, Face with Open Eyes and Hand Over Mouth, Wide-Eyed |
-| Thinking and focusing | Face with Raised Eyebrow, Furrowed Brow, Squinting Face |
+| Thinking and focusing | Pondering Face, Face with Raised Eyebrow, Furrowed Brow, Squinting Face |
 | Tired | Sleeping Face |
 | Angry | Angry Face, Red Angry Face |
 
@@ -539,7 +539,7 @@ and Hand Over Mouth) fade out.
 
 | Name | Kind | Length | What it does |
 |---|---|---|---|
-| Ponder | held | like a face | Hand on the chin, eyes up and aside, drifting while held |
+| Ponder | held | like a face | Hand on the chin, eyes up and aside, drifting while held (the Pondering Face expression, §9.1, is the same look without the hand) |
 | Yawn | timed | 4,400 ms | Eyes closed, mouth wide, hand over the mouth, with a deep breath |
 | Glance Up Right | timed | 2,400 ms | Leans left while the eyes and head turn up and to the viewer's right |
 | Glance Up Left | timed | 2,400 ms | The mirror image |
@@ -758,6 +758,32 @@ then the antenna tips alone green until the next `light`.
   {"face": {"name": "Smiling Face with Smiling Eyes", "strength": 0.8, "hold_ms": 2000},
    "move": {"name": "Nod", "strength": 0.5}, "light": {"color": "yellow", "hold_ms": 2000}},
   {"light": {"color": "green", "zones": ["antennas"]}}
+]}}
+```
+
+**Thinking with the hologram screens, for as long as it takes.** A moment of thought first,
+then the screens open as it turns to the right one, and it goes from one screen to the other
+in turn. The Pondering Face is held past the moment of thought, so the avatar is still
+pondering as it turns, and the face eases back to rest by itself. The reply's plan arrives with the reply's text, usually a second or so before its
+audio, and drops the steps still waiting (§5): a reply that comes during the moment of
+thought never opens the screens, and one that comes later stops the turns, so no new turn
+starts before the voice does and the one in progress has time to finish. It looks back at the
+user as the audio starts, and the screens close 1.6 s in. The laptop works the same way, with
+one look at it in place of the turns.
+
+```json
+{"type": "avatar_plan", "data": {"id": "t9-think", "turn": 9, "expire_ms": 60000, "steps": [
+  {"state": "thinking", "face": {"name": "Pondering Face", "strength": 0.8, "hold_ms": 1400, "out_ms": 600},
+   "gaze": "release", "ms": 900},
+  {"prop": {"hold": "hologram"}, "gaze": {"on": "hologram_right"}, "ms": 2700},
+  {"gaze": {"on": "hologram_left"},  "ms": 2500},
+  {"gaze": {"on": "hologram_right"}, "ms": 2800},
+  {"gaze": {"on": "hologram_left"},  "ms": 2600},
+  {"gaze": {"on": "hologram_right"}}
+]}}
+{"type": "avatar_plan", "data": {"id": "t9-reply", "turn": 9, "feedback": "end", "steps": [
+  {"start_on": "reply_audio", "state": "idle", "gaze": {"on": "user", "hold_ms": 1500}},
+  {"start_on": "reply_audio", "wait_ms": 1600, "prop": {"hold": null}}
 ]}}
 ```
 

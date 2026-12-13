@@ -485,12 +485,15 @@ The groups of example plans, for avatars that can run plans:
   the item-glance and back-to-listening cues.
 * **Props, Laptop and Hologram Screens:** each prop by hand (the laptop out,
   away, opened, and shut; both screens or one of them opened, and closed; a
-  look at the prop and back at the user) and three example turns
+  look at the prop and back at the user) and its example turns
   (`utils/robotPropExamples.ts`). No chat uses these two yet, so the examples
   are the turns they were designed around: the prop comes out as the avatar
   starts thinking, it turns to it and looks it over, and the prop goes away a
   moment into the reply. The screens' examples also open one screen alone,
-  and a second one partway through a longer think.
+  and a second one partway through a longer think. Others think first (the
+  Pondering Face, or one raised eyebrow, or Ponder) before the prop comes out,
+  show a quick reply that never brings it out, and wait for a reply of unknown
+  length by going from one screen to the other in turn.
 * **State Lights** (avatars drawn with lights: the Robot): a table, with a
   row per conversation state for that state's light (its color or none, its
   zones, its strength, its onset, and whether it is steady or pulses; a pulse

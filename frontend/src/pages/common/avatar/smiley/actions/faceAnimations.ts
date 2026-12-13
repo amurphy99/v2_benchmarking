@@ -21,6 +21,7 @@ mood would otherwise shadow a "Thinking" animation).
 */
 import type { BreathPlan          } from "../behavior/breathing";
 import type { FaceChanges         } from "../state/faceState";
+import      { SMILEY_PONDER_FACE  } from "./faceExpressions";
 import type { MotionOffsets       } from "./faceMotions";
 import      { keyframes, mirrored } from "./faceMotions";
 
@@ -73,8 +74,7 @@ const SMILEY_ANIMATIONS: Record<string, FaceAnimation> = {
     "Ponder": {
         kind  : "held",
         emoji : "🤔",
-        face  : {brows: 1, browRaise: 0.25, browAsym: 1, browAngle: -0.1, mouthCurve: 0.05, mouthWidth: 0.55, mouthSide: -6, mouthSlant: -0.4, gazeX: -0.6, gazeY: -0.6, turnX: -0.2, turnY: -0.15, tilt: 8, wander: 1, 
-            objects: [{kind: "hand", side: "left", shape: "pointing", at: "chin", dx: -20, dy: 10, angle: 60}]},
+        face  : {...SMILEY_PONDER_FACE, objects: [{kind: "hand", side: "left", shape: "pointing", at: "chin", dx: -20, dy: 10, angle: 60}]},
     },
     "Yawn": {
         kind     : "timed",
