@@ -322,7 +322,7 @@ export function AvatarDemo(): ReactElement {
     )});
     if (entry.plans?.props.includes("hologram") === true) propTabs.push({id: "hologram", label: "Hologram Screens", content: (
         <RobotPropGroup
-            controls     = {[DEMO_HOLOGRAM_CONTROLS.out, DEMO_HOLOGRAM_CONTROLS.raise, DEMO_HOLOGRAM_CONTROLS.lower, DEMO_HOLOGRAM_CONTROLS.lookRight, DEMO_HOLOGRAM_CONTROLS.lookLeft, DEMO_HOLOGRAM_CONTROLS.lookUp]}
+            controls     = {[DEMO_HOLOGRAM_CONTROLS.out, DEMO_HOLOGRAM_CONTROLS.right, DEMO_HOLOGRAM_CONTROLS.left, DEMO_HOLOGRAM_CONTROLS.lookRight, DEMO_HOLOGRAM_CONTROLS.lookLeft, DEMO_HOLOGRAM_CONTROLS.readRight, DEMO_HOLOGRAM_CONTROLS.lookUp]}
             examples     = {DEMO_HOLOGRAM_EXAMPLES}
             label        = "Hologram screens"
             onClearSetup = {clearSetup}

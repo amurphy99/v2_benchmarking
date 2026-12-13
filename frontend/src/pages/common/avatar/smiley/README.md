@@ -398,8 +398,11 @@ expressions** below).
   once a frame by `RobotAvatar`. The laptop is typed on while the avatar looks
   at it with its lid open, and a screen's content moves while the avatar looks
   at that screen, so a plan only brings one out and looks at it. Both have
-  places of their own, so a look at one turns the whole head to face it
-  (`PropSpots` in `behavior/gaze.ts`). The laptop is part of the Robot's
+  places of their own, so a look at one turns the whole head to face it, and
+  a look of their own for a plan that names none: the laptop is read line by
+  line, and a screen is hopped around (`PropSpots` in `behavior/gaze.ts`,
+  filled in by `robotPropSpots`). A plan says whether one screen opens or
+  both (`prop.screens`). The laptop is part of the Robot's
   drawing. The screens hang beside it, past its own frame, so they are a layer
   over the avatar's box, sized to the room the box leaves beside the head.
 * **To tune it:**
@@ -410,7 +413,7 @@ expressions** below).
 | How the laptop looks and where it sits (its turn, size, place, color, logo) | `ROBOT_LAPTOP_LOOK` in `robot/props/laptopLook.ts` |
 | How the screens look (their angle, glass, color, how they open, how each one's content moves), and their size in each box | `ROBOT_HOLOGRAM_LOOK` and `ROBOT_HOLOGRAM_FITS` in `robot/props/hologramLook.ts` |
 | How fast each prop comes out, goes away, rises, and lowers | `SMILEY_PROP_MOVES` in `behavior/mapTask.ts` |
-| The typing (bursts, pauses, taps) and how fast a screen's content moves | `robot/props/robotProps.ts` |
+| The typing (bursts, pauses, taps), how fast a screen's content moves, and each prop's own look | `robot/props/robotProps.ts` |
 | How far the head turns to a prop beside it, and how the eyes read | `SMILEY_SPOT_*` and `SMILEY_READ_*` in `behavior/gaze.ts` |
 | Its shade of each color a light can name | `ROBOT_LIGHT_COLORS` in `robot/render_2d/robotColors.ts` |
 | How long a light takes to fade in and back when the frame doesn't say | `behavior/lights.ts` |

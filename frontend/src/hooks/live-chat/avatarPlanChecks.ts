@@ -16,7 +16,7 @@ import type { FaceAction, GazeAction, GazeFrame, GazeLook, LightAction, LightCol
 import type { LightZone, MoveAction, PlanCatalog, PlanMoment, PlanPoint, PlanRgb, PlanState, PlanStep            } from "./avatarPlanFrames";
 import type { PoseAction, PropAction, SetupSound, SoundAction, StateLights, StepActions                          } from "./avatarPlanFrames";
 import      { AUTO_BEHAVIORS, GAZE_FRAMES, LIGHT_COLORS, LIGHT_STATES, LIGHT_ZONES, PLAN_FEEDBACK_MODES          } from "./avatarPlanFrames";
-import      { PLAN_MOMENT_NAMES, PLAN_STATES, PROP_NAMES, isPropFrame                                            } from "./avatarPlanFrames";
+import      { PLAN_MOMENT_NAMES, PLAN_STATES, PROP_NAMES, PROP_SCREENS, hasOwnLook, isPropFrame                  } from "./avatarPlanFrames";
 
 // Limits a plan stays within (`HARNESS_PROTOCOL.md` §7)
 const PLAN_MAX_STEPS         = 64;
@@ -306,6 +306,7 @@ function readGaze(value: unknown, path: string): GazeAction {
         look = readLines(gaze.read, `${path}.read`);
     }
     else if (on === "user")            { look = {kind: "point", at: [0, 0]}; }
+    else if (hasOwnLook(on))           { look = {kind: "own"}; }
     else                               { reject(path, `needs at, scan, trace, or read on the ${on}`); }
     if ((gaze.speed !== undefined) && (look.kind !== "trace")) reject(`${path}.speed`, "only works with trace");
 
@@ -340,12 +341,18 @@ function readPath(value: unknown, path: string, low: number, high: number): Plan
     return readList(value, path, 2, PLAN_MAX_PATH_POINTS).map((point: unknown, i: number): PlanPoint => readPoint(point, `${path}[${i}]`, low, high));
 }
 
-// The prop: brought out, put away, raised, or lowered (at least one of `hold` and `raise`)
+// The prop: brought out, put away, raised, or lowered (at least one of `hold` and `raise`), and which screens the
+// hologram opens (only beside `hold: "hologram"`, so the screens are never named for another prop)
 function readProp(value: unknown, path: string): PropAction {
-    const prop = readObject(value, path, ["hold", "raise", "move_ms"]);
+    const prop = readObject(value, path, ["hold", "raise", "move_ms", "screens"]);
     if ((prop.hold === undefined) && (prop.raise === undefined)) reject(path, "needs hold or raise");
-    const action: PropAction = {raise: readNumber(prop, "raise", path, 0, 1) ?? null, move_ms: readWhole(prop, "move_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null};
+    const action: PropAction = {
+        raise   : readNumber(prop, "raise", path, 0, 1) ?? null,
+        move_ms : readWhole(prop, "move_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+        screens : readChoice(prop, "screens", path, PROP_SCREENS) ?? null,
+    };
     if (prop.hold !== undefined) action.hold = (prop.hold === null) ? null : readRequiredChoice(prop, "hold", path, PROP_NAMES);
+    if ((action.screens !== null) && (action.hold !== "hologram")) reject(`${path}.screens`, "only works with hold: hologram");
     return action;
 }
 

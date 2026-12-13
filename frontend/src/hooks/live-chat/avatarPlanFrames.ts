@@ -20,6 +20,7 @@ export const PLAN_MOMENT_NAMES   = ["previous", "reply_text", "reply_audio", "re
 export const PLAN_STATES         = ["idle", "listening", "thinking"] as const;
 export const GAZE_FRAMES         = ["user", "screen", "map", "card", "laptop", "hologram_left", "hologram_right"] as const;
 export const PROP_NAMES          = ["map", "card", "laptop", "hologram"] as const;
+export const PROP_SCREENS        = ["left", "right", "both"] as const;
 export const AUTO_BEHAVIORS      = ["idle_glances", "thinking_look", "speech_gaze", "listening_motions", "state_eyes"] as const;
 export const LIGHT_COLORS        = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "lilac", "pink", "white"] as const;
 export const LIGHT_ZONES         = ["antennas", "face", "glow"] as const;
@@ -34,6 +35,7 @@ export type PlanFeedbackMode = typeof PLAN_FEEDBACK_MODES[number];
 export type PlanState        = typeof PLAN_STATES[number];
 export type GazeFrame        = typeof GAZE_FRAMES[number];
 export type PropName         = typeof PROP_NAMES[number];
+export type PropScreens      = typeof PROP_SCREENS[number];
 export type LightColor       = typeof LIGHT_COLORS[number];
 export type LightZone        = typeof LIGHT_ZONES[number];
 export type LightState       = typeof LIGHT_STATES[number];
@@ -49,6 +51,11 @@ export function isPropFrame(on: GazeFrame): boolean {
     return (on !== "user") && (on !== "screen");
 }
 
+// A gaze frame on a prop with a look of its own, which a gaze there takes when it names no other (§3.3.1)
+export function hasOwnLook(on: GazeFrame): boolean {
+    return (on === "laptop") || (on === "hologram_left") || (on === "hologram_right");
+}
+
 // The moment a step is measured from
 export type PlanMoment = typeof PLAN_MOMENT_NAMES[number] | {sentence: number};
 
@@ -57,7 +64,7 @@ export type FaceAction      = "rest" | {name: string; strength: number; hold_ms:
 export type MoveAction      = {name: string; strength: number; speed: number};
 export type AnimationAction = {name: string; strength: number; hold_ms: number | null; tuned: boolean};   // `tuned`: strength or hold_ms was given (held Animations only)
 export type PoseAction      = "rest" | {turn: PlanPoint; tilt: number; move_ms: number | null; hold_ms: number | null};
-export type PropAction      = {hold?: PropName | null; raise: number | null; move_ms: number | null};      // `hold` left out keeps the prop out; null `raise` keeps it as raised as it is
+export type PropAction      = {hold?: PropName | null; raise: number | null; move_ms: number | null; screens: PropScreens | null};   // `hold` left out keeps the prop out; null `raise` keeps it as raised as it is; `screens` are the hologram's
 export type BreathAction    = {in_ms: number; depth: number | null; hold_ms: number | null; out_ms: number | null};
 export type BlinkAction     = {ms: number | null};
 export type SoundAction     = {name: string; volume: number};                                              // One of the setup's sounds, played once beside any reply's audio
@@ -78,12 +85,13 @@ export type LightAction = "rest" | (LightLook & {hold_ms: number | null; out_ms:
 export type StateLights = Partial<Record<LightState, LightLook>> & {own?: LightColor | PlanRgb};
 
 // Where a gaze goes in its frame: one point (`at`, or a user `offset`), a scan around a point, a trace along a path,
-// or a read down it line by line
+// a read down it line by line, or the look that belongs to the prop it is on
 export type GazeLook =
     | {kind: "point"; at: PlanPoint}
     | {kind: "scan";  around: PlanPoint; radius: number; fix_ms: [number, number] | null}
     | {kind: "trace"; path: PlanPoint[]; speed: number | null}
-    | {kind: "read";  lines: number | null; line_ms: number | null};
+    | {kind: "read";  lines: number | null; line_ms: number | null}
+    | {kind: "own"};
 export type GazeAction = "release" | {on: GazeFrame; look: GazeLook; head: number | null; hold_ms: number | null};
 
 // Everything one step does at once (`reset` runs first)

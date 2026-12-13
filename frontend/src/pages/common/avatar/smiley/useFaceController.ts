@@ -482,6 +482,7 @@ export function useFaceController(
                 map           : map.held,
                 mapRaise      : map.raise,
                 mapOut        : map.out,
+                mapScreens    : map.screens,
                 lookOn        : look.on,
                 timeSec       : nowMs / 1_000,
                 expressionSec : clampRange(nowMs - emotionStartRef.current, 0, Infinity) / 1_000,

@@ -21,7 +21,6 @@ export type RobotHologramColor  = "blue" | "cyan" | "lilac";
 
 // How the screens look
 export type RobotHologramLook = {
-    screens  : "both" | "left" | "right";                               // Which screens there are (sides as the viewer sees them)
     angleDeg : number;                                                  // Turn in depth (positive: the outer edges go back, as if they wrapped around the avatar)
     y        : number;                                                  // Height of their middles, in face units
     behind   : boolean;                                                 // Drawn behind the head where they overlap it (else in front)
@@ -37,10 +36,9 @@ export type RobotHologramFit = {w: number; h: number; gap: number};
 // One color: the bright line (border and content), the glow around it, and the tint of the glass
 export type RobotHologramColors = {line: string; glow: string; tint: [number, number, number]};
 
-// The screens as the Robot uses them: a dark console on each side, angled back, opened and closed by a scan line.
-// The right one's content moves upward and the left one's sideways
+// The screens as the Robot uses them: dark consoles beside it, angled back, opened and closed by a scan line. The
+// right one's content moves upward and the left one's sideways (a plan says whether one opens or both)
 export const ROBOT_HOLOGRAM_LOOK: RobotHologramLook = {
-    screens  : "both",
     angleDeg : 35,
     y        : -10,
     behind   : false,

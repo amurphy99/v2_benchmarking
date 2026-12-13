@@ -186,8 +186,8 @@ Each step has a moment, a length, and its actions.
 | `move` | Plays a movement (Nod, Shake No, …), scaled by `strength`, faster or slower by `speed` |
 | `animation` | Plays an animation: a held one (Ponder) acts like a face, a timed one (Yawn, the Glances) runs its length |
 | `pose` | Holds the head turned and leaning, on top of the face's own pose, for a hold. `"rest"` eases out |
-| `gaze` | Looks at a point, scans around one, traces a path, or reads line by line, in the `user`, `screen`, `map`, or `card` frame, for a hold. `head` turns the head along by a share. `"release"` goes back to the automatic look. The Robot can also look at its `laptop` and at each hologram screen (`hologram_left`, `hologram_right`), which turns its whole head to face them |
-| `prop` | Brings out or puts away the map or the card (`hold`), and raises it from 0 to 1 (`raise`). On the Robot, also the `laptop` (raising opens its lid) and the `hologram` screens (raising grows them from chips to full size) |
+| `gaze` | Looks at a point, scans around one, traces a path, or reads line by line, in the `user`, `screen`, `map`, or `card` frame, for a hold. `head` turns the head along by a share. `"release"` goes back to the automatic look. The Robot can also look at its `laptop` and at each hologram screen (`hologram_left`, `hologram_right`), which turns its whole head to face them. A look there that names no form is the prop's own: the laptop is read line by line, and a screen is hopped around |
+| `prop` | Brings out or puts away the map or the card (`hold`), and raises it from 0 to 1 (`raise`). On the Robot, also the `laptop` (raising opens its lid) and the `hologram` screens (one of them or both, by `screens`; they have no lowered form, so a lower closes them) |
 | `breath` | One deliberate breath: in, held (a null hold lasts until "speaking" starts, at most 2.5 s), and out |
 | `blink` | One blink now |
 | `sound` | Plays one of the setup's short sounds ("mm-hm") beside any reply's audio. The plans hook plays it (`plans/planSounds.ts`), not the face |
@@ -483,12 +483,14 @@ The groups of example plans, for avatars that can run plans:
   worked out, then one reply behavior each (checking its constraints, glancing at
   an item, writing a choice in, pondering, apologizing, the approved plan), plus
   the item-glance and back-to-listening cues.
-* **Props, Laptop and Hologram Screens:** each prop by hand (out, away, raised,
-  lowered, a look at it and back at the user) and three example turns
+* **Props, Laptop and Hologram Screens:** each prop by hand (the laptop out,
+  away, opened, and shut; both screens or one of them opened, and closed; a
+  look at the prop and back at the user) and three example turns
   (`utils/robotPropExamples.ts`). No chat uses these two yet, so the examples
   are the turns they were designed around: the prop comes out as the avatar
-  starts thinking, it turns to it and reads, and the prop goes away a moment
-  into the reply (or stays, shut or shrunk, until the reply ends).
+  starts thinking, it turns to it and looks it over, and the prop goes away a
+  moment into the reply. The screens' examples also open one screen alone,
+  and a second one partway through a longer think.
 * **State Lights** (avatars drawn with lights: the Robot): a table, with a
   row per conversation state for that state's light (its color or none, its
   zones, its strength, its onset, and whether it is steady or pulses; a pulse

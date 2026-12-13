@@ -194,7 +194,7 @@ same parts of the face).
 | `animation` | `{"name", "strength"?, "hold_ms"?}` | Plays an Animation (§9.3) |
 | `pose` | `{"turn"?, "tilt"?, "move_ms"?, "hold_ms"?}` or `"rest"` | Holds the head in a pose, on top of the face's own |
 | `gaze` | a look, a scan, a trace, a read, or `"release"` | Where the eyes go (§3.3.1) |
-| `prop` | `{"hold"?, "raise"?, "move_ms"?}` | Brings a prop out, raises it, lowers it, or puts it away |
+| `prop` | `{"hold"?, "raise"?, "move_ms"?, "screens"?}` | Brings a prop out, raises it, lowers it, or puts it away |
 | `breath` | `{"in_ms", "depth"?, "hold_ms"?, "out_ms"?}` | One deliberate breath |
 | `blink` | `true` or `{"ms"}` | One blink now |
 | `sound` | `{"name", "volume"?}` | Plays one of the setup's `sounds` (§2) once, beside any reply's audio |
@@ -217,6 +217,7 @@ same parts of the face).
 | `prop.hold` | `"map"`, `"card"`, `"laptop"`, `"hologram"`, or `null` | unchanged | Brings that prop out (in place of the one that is out) or puts it away. Each comes and goes its own way (below) |
 | `prop.raise` | number, 0-1 | unchanged | How far the prop is raised, which each prop shows its own way (below). Without a prop out it does nothing |
 | `prop.move_ms` | integer, 0-5000 | each prop's own (below) | Time to get there |
+| `prop.screens` | `"left"`, `"right"`, or `"both"` | `"both"` as the screens come out, else unchanged | Which of the hologram's screens are open (the viewer's left and right). Only beside `"hold": "hologram"`. Named while the screens are out, it opens the ones it adds and closes the ones it leaves out |
 | `breath.in_ms` | integer, 100-5000 | required | Time to the top of the breath |
 | `breath.depth` | number, 0.005-0.06 | `0.022` | Size change at the top, as a fraction (a resting breath is 0.012) |
 | `breath.hold_ms` | integer or `null` | `null` | Held at the top (`null`: until the reply's audio starts, at most 2.5 s) |
@@ -240,11 +241,12 @@ same parts of the face).
 |---|---|---|---|---|
 | `map`, `card` | Slides into view from below the frame, held in both hands. Put away, it slides back down, lowering as it goes | Lowered: its top edge at the chin | Raised: the eyes peek over it | `600` out or away, `450` raising, `550` lowering |
 | `laptop` | Slides up shut, off to one side, and stays where it is. Put away, its lid shuts first and then it slides down | Lid shut | Lid open | `650` out or away, `480` opening or shutting |
-| `hologram` | Two see-through screens open where they hang, one on each side of the avatar (the right one first, the left one 380 ms later), and close there | Shrunk to small chips, set aside | Full size | `620` opening, `420` closing, `520` shrinking or growing |
+| `hologram` | See-through screens open where they hang, one on each side of the avatar or only one of them (`screens`), and close there. Two that open together start 380 ms apart, the right one first | Closed: the same as putting them away | Open: brings them back | `620` opening, `420` closing |
 
-A prop comes out lowered unless the same action raises it. Brought out and raised in one
-action, the laptop's lid opens as it arrives, and the screens open already at full size. A
-prop that is put away comes back lowered.
+A prop comes out lowered unless the same action raises it, and one that is put away comes back
+lowered. Brought out and raised in one action, the laptop's lid opens as it arrives. The
+screens have no lowered form: they come out open, a lower closes them, and a raise opens them
+again.
 
 The laptop and the screens react to being looked at (§3.3.1), so a plan only brings one out
 and looks at it. While the avatar looks at its open laptop it types: bursts of taps with pauses
@@ -287,6 +289,7 @@ the pulse does.
 | `{"on": "card", "at": [x, y]}` | A spot on the held card, in the same coordinates (§8.2) |
 | `{"on": "laptop", "at": [x, y]}` | A spot on the laptop's screen (§8.3) |
 | `{"on": "hologram_left", "at": [x, y]}`, `{"on": "hologram_right", "at": [x, y]}` | A spot on that hologram screen (§8.3). Left and right are the viewer's |
+| `{"on": "laptop"}`, `{"on": "hologram_left"}`, `{"on": "hologram_right"}` | With no other form, the prop's own look: the laptop's screen is read line by line (the `read` below, with its defaults), and a hologram screen is hopped around (a `scan` around its middle with radius 0.3 and `fix_ms` of `[260, 680]`) |
 | `{"on": ..., "scan": {"around": [x, y], "radius": r, "fix_ms"?: [min, max]}}` | Short fixations at random points in that circle, in the frame's units, until `hold_ms` runs out or something replaces it. `fix_ms` defaults to `[250, 450]` |
 | `{"on": ..., "trace": [[x, y], ...], "speed"?: s}` | Follows the path (2-64 points) at `s` frame units per second (default 0.5 on the map, 1 elsewhere), ending on its last point, then holds there for `hold_ms` |
 | `{"on": ..., "read": {"lines"?: n, "line_ms"?: ms}}` | Reads down the frame: the eyes sweep across one line, rest on its end, and drop to the next, starting over after the last, until `hold_ms` runs out or something replaces it. `lines` (1-12) defaults to 4 and `line_ms` (200-5000) to 1000. Any frame but the user |
@@ -300,7 +303,9 @@ The laptop and the hologram screens have places of their own beside the avatar, 
 one turns the whole head to face it and leans it that way, over 450 ms, and the eyes go a
 little further the same way. There `head` is the share of a full turn the head makes (0.85 by
 default; 0 moves the eyes alone). The head turns back once the look ends, is released, or goes
-anywhere else.
+anywhere else. The plan picks the screen by naming its frame, and nothing checks that the
+screen is open: a look at a closed screen still turns the head that way. A look in the same
+step that brings the screens out turns the head as they open.
 
 ### 3.4 Natural lengths (when `ms` is left out)
 
@@ -435,6 +440,7 @@ of it, and rejects it (always sending `rejected` with the reason) for:
 * `animation` with `face` or `move` in one step, or `strength`/`hold_ms` on a timed Animation
 * more than one of `at`, `offset`, `scan`, `trace`, `read` in one gaze, or a `read` on the user
 * a prop or a gaze frame the avatar doesn't have (§9.4)
+* `screens` without `"hold": "hologram"` beside it
 * an avatar that can't run plans (the QT and Buddy models)
 
 | Limit | Value |
@@ -485,8 +491,8 @@ its left is the viewer's right, and a `read` runs right to left on our screen. T
 screens are see-through and read as we see them: `[0, 0]` is each screen's top-left corner
 for the viewer too. `"hologram_left"` is the screen on the viewer's left.
 
-Neither follows `raise`: the laptop and the screens stay where they are, and a look at one
-lands in the same place with the lid shut or the screens shrunk.
+Neither follows `raise`: the laptop and the screens stay where they are, and a look at the
+laptop lands in the same place with its lid shut.
 
 <!-- -------------------------------------------------------------------------------- -->
 <!-- Catalog                                                                          -->

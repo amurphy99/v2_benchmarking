@@ -9,23 +9,24 @@ props do with that, stepped once a frame by `RobotAvatar`:
   - the laptop is typed on while the avatar looks at it with its lid open, in
     bursts of taps with pauses to read. Each tap dips one hand onto a key,
     lights that key for a moment, and brightens the screen's light
-  - each hologram screen opens and closes on its own ease (with both, the
-    right one opens first and the left one a beat later), and its content
-    moves only while the avatar is looking at it
+  - each hologram screen a plan asks for opens and closes on its own ease
+    (when both open together, the right one starts and the left one follows a
+    beat later), and its content moves only while the avatar is looking at it
 
 Neither needs anything from a plan beyond the prop being out and a look at it,
 so a chat brings the laptop out, looks at it, and the typing follows.
 
 `robotPropSpots` says where each one is for the gaze layer, so a look at one
-turns the head to face it (`smiley/behavior/gaze.ts`).
+turns the head to face it, and how each is looked at when a plan doesn't say:
+the laptop is read line by line, and a screen is hopped around
+(`smiley/behavior/gaze.ts`).
 
 */
 import type { Ease                                         } from "@/pages/common/avatar/smiley/actions/faceMotions";
 import      { clampRange, easeAt, easeStep, randomBetween  } from "@/pages/common/avatar/smiley/actions/faceMotions";
-import type { PropSpots                                    } from "@/pages/common/avatar/smiley/behavior/gaze";
+import type { OwnLook, PropSpots                           } from "@/pages/common/avatar/smiley/behavior/gaze";
 import      { SMILEY_PROP_MOVES                            } from "@/pages/common/avatar/smiley/behavior/mapTask";
 import type { FaceState                                    } from "@/pages/common/avatar/smiley/state/faceState";
-import type { RobotHologramLook                            } from "./hologramLook";
 import type { RobotLaptopLook                              } from "./laptopLook";
 import      { ROBOT_LAPTOP_HAND_OUT, ROBOT_LAPTOP_KEY_COLS } from "./laptopShape";
 import      { ROBOT_LAPTOP_KEY_ROWS, ROBOT_LAPTOP_WELL     } from "./laptopShape";
@@ -40,6 +41,11 @@ const ROBOT_LAPTOP_TURN_DOWN  = 0.62;
 
 // Looking at a screen: a full turn to its side, and a little up
 const ROBOT_HOLOGRAM_TURN_UP = -0.05;
+
+// How each prop is looked at when a plan doesn't say: the laptop's screen is read line by line (the gaze layer's own
+// lines and pace), and a hologram screen is hopped around (short stays at spots all over its middle)
+const ROBOT_LAPTOP_OWN_LOOK   = {kind: "read", lines: null, line_ms: null} as const;
+const ROBOT_HOLOGRAM_OWN_LOOK = {kind: "scan", around: [0.5, 0.5], radius: 0.3, fix_ms: [260, 680]} satisfies OwnLook;
 
 // --------------------------------------------------------------------------------
 // Typing
@@ -67,10 +73,9 @@ const ROBOT_LAPTOP_LIGHT_TAP_MS = 240;
 // --------------------------------------------------------------------------------
 // Hologram Screens
 // --------------------------------------------------------------------------------
-const ROBOT_HOLOGRAM_SECOND_MS   = 380;    // With both screens, the left one starts opening this long after the right
+const ROBOT_HOLOGRAM_SECOND_MS   = 380;    // Opening together, the left screen starts this long after the right
 const ROBOT_HOLOGRAM_FACING      = 0.63;   // The head and eyes have come this far round to a screen before it counts as looked at
 const ROBOT_HOLOGRAM_OPEN_ENOUGH = 0.9;    // ...and it is this far open
-const ROBOT_HOLOGRAM_FULL_ENOUGH = 0.8;    // ...and this far raised (not shrunk to a chip)
 const ROBOT_HOLOGRAM_FOCUS_EASE  = 7;      // How quickly a screen brightens under a look, and dims after it (per second)
 const ROBOT_HOLOGRAM_TRAVEL      = 14;     // Face units of content that pass in a second of looking
 const ROBOT_HOLOGRAM_HEAD_START  = 40;     // Where the right screen's content starts, so the two never show the same thing
@@ -96,7 +101,6 @@ export type RobotLaptopFrame = {
 export type RobotHologramScreen = {
     side   : -1 | 1;   // Left of the avatar (as the viewer sees it), or right
     open   : number;   // 0 (closed) to 1
-    mini   : number;   // 0 (full size) to 1 (shrunk to a chip)
     focus  : number;   // 0 (not looked at) to 1
     travel : number;   // How far its content has moved, in face units
 };
@@ -112,15 +116,15 @@ export type RobotProps = {
 // One hand between frames: when it last tapped, and where it is along the keys and where it is heading
 type HandState = {tapMs: number; drift: number; driftTo: number};
 
-// One screen between frames
-type ScreenState = {side: -1 | 1; open: Ease; focus: number; travel: number};
+// One screen between frames (`wanted`: it is meant to be open)
+type ScreenState = {side: -1 | 1; wanted: boolean; open: Ease; focus: number; travel: number};
 
 
 // ================================================================================
 // Robot Props
 // ================================================================================
 // Start with nothing out
-export function createRobotProps(laptopLook: RobotLaptopLook, hologramLook: RobotHologramLook): RobotProps {
+export function createRobotProps(laptopLook: RobotLaptopLook): RobotProps {
     // The frame last stepped, and its answer
     let lastSec : number | null   = null;
     let last    : RobotPropsFrame = {laptop: null, screens: []};
@@ -133,13 +137,11 @@ export function createRobotProps(laptopLook: RobotLaptopLook, hologramLook: Robo
     let flashes   : {col: number; row: number; startMs: number}[] = [];
     const hands   : [HandState, HandState] = [{tapMs: -Infinity, drift: 0, driftTo: 0}, {tapMs: -Infinity, drift: 0, driftTo: 0}];
 
-    // The screens (left, then right), whether they are meant to be open, and how far they are shrunk
+    // The screens (left, then right)
     const screens : ScreenState[] = [
-        {side: -1, open: {from: 0, to: 0, startMs: 0, lengthMs: 0}, focus: 0, travel: 0                         },
-        {side:  1, open: {from: 0, to: 0, startMs: 0, lengthMs: 0}, focus: 0, travel: ROBOT_HOLOGRAM_HEAD_START},
+        {side: -1, wanted: false, open: {from: 0, to: 0, startMs: 0, lengthMs: 0}, focus: 0, travel: 0                         },
+        {side:  1, wanted: false, open: {from: 0, to: 0, startMs: 0, lengthMs: 0}, focus: 0, travel: ROBOT_HOLOGRAM_HEAD_START},
     ];
-    let screensOut : boolean = false;
-    let mini       : number  = 0;
 
     // --------------------------------------------------------------------------------
     // The Laptop
@@ -200,16 +202,18 @@ export function createRobotProps(laptopLook: RobotLaptopLook, hologramLook: Robo
     // The Screens
     // --------------------------------------------------------------------------------
     const stepScreens = (face: FaceState, nowMs: number, dtSec: number): RobotHologramScreen[] => {
-        // 1) Told to open or close: each screen eases from wherever it is (the left one a beat after the right)
-        const out = (face.mapKind === "hologram") && face.mapOut;
-        if (out !== screensOut) {
-            screensOut = out;
-            for (const screen of screens) {
-                const waitMs = (out && (screen.side < 0) && (hologramLook.screens === "both")) ? ROBOT_HOLOGRAM_SECOND_MS : 0;
-                screen.open  = {from: easeAt(screen.open, nowMs), to: out ? 1 : 0, startMs: nowMs + waitMs, lengthMs: out ? SMILEY_PROP_MOVES.hologram.outMs : SMILEY_PROP_MOVES.hologram.awayMs};
-            }
+        // 1) Each screen the plan asked for is meant to be open while the screens are out. One told to open or close
+        //    eases from wherever it is (two that open in the same frame: the left one a beat after the right)
+        const out    = (face.mapKind === "hologram") && face.mapOut;
+        const wants  = (screen: ScreenState): boolean => out && ((face.mapScreens === "both") || (face.mapScreens === ((screen.side < 0) ? "left" : "right")));
+        const opened = screens.filter((screen: ScreenState): boolean => wants(screen) && !screen.wanted);
+        for (const screen of screens) {
+            const wanted = wants(screen);
+            if (wanted === screen.wanted) continue;
+            const waitMs  = (wanted && (screen.side < 0) && (opened.length > 1)) ? ROBOT_HOLOGRAM_SECOND_MS : 0;
+            screen.wanted = wanted;
+            screen.open   = {from: easeAt(screen.open, nowMs), to: wanted ? 1 : 0, startMs: nowMs + waitMs, lengthMs: wanted ? SMILEY_PROP_MOVES.hologram.outMs : SMILEY_PROP_MOVES.hologram.awayMs};
         }
-        if (face.mapKind === "hologram") mini = 1 - face.mapRaise;
 
         // 2) A screen is looked at once the head and eyes have come most of the way round to it, and its content
         //    moves only then
@@ -217,12 +221,10 @@ export function createRobotProps(laptopLook: RobotLaptopLook, hologramLook: Robo
         for (const screen of screens) {
             const open     = easeAt(screen.open, nowMs);
             const turned   = screen.side * (face.turnX + (0.5 * face.gazeX));
-            const lookedAt = (face.lookOn === ((screen.side < 0) ? "hologram_left" : "hologram_right")) && (turned > ROBOT_HOLOGRAM_FACING) && (open > ROBOT_HOLOGRAM_OPEN_ENOUGH) && ((1 - mini) > ROBOT_HOLOGRAM_FULL_ENOUGH);
+            const lookedAt = (face.lookOn === ((screen.side < 0) ? "hologram_left" : "hologram_right")) && (turned > ROBOT_HOLOGRAM_FACING) && (open > ROBOT_HOLOGRAM_OPEN_ENOUGH);
             screen.focus  += ((lookedAt ? 1 : 0) - screen.focus) * easeStep(ROBOT_HOLOGRAM_FOCUS_EASE, dtSec);
             screen.travel += screen.focus * ROBOT_HOLOGRAM_TRAVEL * dtSec;
-
-            const exists = (hologramLook.screens === "both") || (hologramLook.screens === ((screen.side < 0) ? "left" : "right"));
-            if (exists && (open > 0)) shown.push({side: screen.side, open, mini, focus: screen.focus, travel: screen.travel});
+            if (open > 0) shown.push({side: screen.side, open, focus: screen.focus, travel: screen.travel});
         }
         return shown;
     };
@@ -243,13 +245,14 @@ export function createRobotProps(laptopLook: RobotLaptopLook, hologramLook: Robo
 // --------------------------------------------------------------------------------
 // Where the Props Are
 // --------------------------------------------------------------------------------
-// Which way the head faces to look at the laptop's screen and at each hologram screen. The avatar reads its laptop
-// from the far side, so its points flip on screen; the hologram screens are see-through and read as we see them
+// Which way the head faces to look at the laptop's screen and at each hologram screen, and each one's own look. The
+// avatar reads its laptop from the far side, so its points flip on screen; the hologram screens are see-through
+// and read as we see them
 export function robotPropSpots(laptopLook: RobotLaptopLook): PropSpots {
     const lidX = lidCenter(laptopLook, laptopShape(laptopLook, 1, 1))[0];
     return {
-        laptop         : {facing: [clampRange(lidX / ROBOT_LAPTOP_TURN_REACH, -1, 1), ROBOT_LAPTOP_TURN_DOWN], mirrored: true },
-        hologram_left  : {facing: [-1, ROBOT_HOLOGRAM_TURN_UP],                                                mirrored: false},
-        hologram_right : {facing: [ 1, ROBOT_HOLOGRAM_TURN_UP],                                                mirrored: false},
+        laptop         : {facing: [clampRange(lidX / ROBOT_LAPTOP_TURN_REACH, -1, 1), ROBOT_LAPTOP_TURN_DOWN], mirrored: true,  look: ROBOT_LAPTOP_OWN_LOOK  },
+        hologram_left  : {facing: [-1, ROBOT_HOLOGRAM_TURN_UP],                                                mirrored: false, look: ROBOT_HOLOGRAM_OWN_LOOK},
+        hologram_right : {facing: [ 1, ROBOT_HOLOGRAM_TURN_UP],                                                mirrored: false, look: ROBOT_HOLOGRAM_OWN_LOOK},
     };
 }

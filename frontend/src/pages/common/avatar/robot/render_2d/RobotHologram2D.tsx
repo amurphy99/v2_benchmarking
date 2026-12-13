@@ -11,9 +11,8 @@ in depth (`rotateY` with perspective), which nothing inside an SVG can.
 
 How big the screens are and how far out they sit follows the room beside the
 avatar (`props/hologramLook`). Each screen opens and closes its look's way (a
-scan line down it, an unfold from its inner edge, or a pop), hovers a little,
-and shrinks toward its outer top corner while the prop is lowered.
-`RobotHologramPanel2D` draws what is on it.
+scan line down it, an unfold from its inner edge, or a pop) and hovers a
+little. `RobotHologramPanel2D` draws what is on it.
 
 */
 import type { CSSProperties, ReactElement } from "react";
@@ -33,10 +32,6 @@ const ROBOT_HOLOGRAM_PERSPECTIVE = 1.7;
 // Hovering: how far a screen bobs up and down (face units), and how fast (radians per second)
 const ROBOT_HOLOGRAM_BOB      = 1.6;
 const ROBOT_HOLOGRAM_BOB_RATE = 1.1;
-
-// Lowered to a chip: how much smaller it gets, and how much it dims
-const ROBOT_HOLOGRAM_CHIP_SHRINK = 0.56;
-const ROBOT_HOLOGRAM_CHIP_DIM    = 0.35;
 
 // Each screen's content (the left one's and the right one's never match)
 const ROBOT_HOLOGRAM_SEEDS = {left: 11, right: 34};
@@ -117,24 +112,21 @@ function screenStyle(
     opening : Opening,               // How it is drawn this far open
     box     : {scale: number; originX: number; originY: number; perspective: number; bob: number},   // The box's fit, and this screen's hover
 ): CSSProperties {
-    const {side, mini}   = screen;
-    const {w, h, gap}    = fit;
-    const {scale}        = box;
+    const {side}           = screen;
+    const {w, h, gap}      = fit;
+    const {scale}          = box;
     const {scaleX, scaleY} = opening;
 
-    // Shrunk to a chip: smaller, pulled toward its outer top corner (an unfold grows from its inner edge instead)
-    const chip   = 1 - (ROBOT_HOLOGRAM_CHIP_SHRINK * smoothstep(mini));
-    const pivotX = side * (w / 2) * scale;
-    const pivotY = -(h / 2) * scale;
-    const growX  = (look.open === "unfold") ? (-side * (w / 2) * scale * (1 - scaleX)) : 0;
+    // An unfold grows from its inner edge (the other openings from the middle)
+    const growX = (look.open === "unfold") ? (-side * (w / 2) * scale * (1 - scaleX)) : 0;
     return {
         position        : "absolute",
         left            : ((side * gap) - (w / 2) - box.originX) * scale,
         top             : (look.y - (h / 2) - box.originY) * scale,
         width           : w * scale,
         height          : h * scale,
-        opacity         : opening.alpha * (1 - (ROBOT_HOLOGRAM_CHIP_DIM * mini)),
-        transform       : `perspective(${box.perspective}px) translate(${growX + (pivotX * (1 - chip))}px, ${(box.bob * scale) + (pivotY * (1 - chip))}px) rotateY(${look.angleDeg * side}deg) scale(${scaleX * chip}, ${scaleY * chip})`,
+        opacity         : opening.alpha,
+        transform       : `perspective(${box.perspective}px) translate(${growX}px, ${box.bob * scale}px) rotateY(${look.angleDeg * side}deg) scale(${scaleX}, ${scaleY})`,
         transformOrigin : "50% 50%",
     };
 }

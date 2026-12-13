@@ -48,7 +48,7 @@ export default function RobotAvatar({ref}: {
     useImperativeHandle(ref, (): AvatarHandle => handle, [handle]);
 
     // What the laptop and the hologram screens do this frame (the layer steps once for each new face)
-    const props = useMemo(() => createRobotProps(ROBOT_LAPTOP_LOOK, ROBOT_HOLOGRAM_LOOK), []).step(face);
+    const props = useMemo(() => createRobotProps(ROBOT_LAPTOP_LOOK), []).step(face);
 
     // The avatar's box, which the screens are placed in
     const boxRef  = useRef<HTMLDivElement | null>(null);

@@ -40,7 +40,9 @@ screens) is looked at with a turn of the whole head, not a share of the eyes'
 shift: the avatar says where each one is (`PropSpots`), the head turns to face
 it and leans that way, eased like a pose, and the eyes go a little further the
 same way and land on the prop's points from there. The head comes back when the
-look ends or goes anywhere else.
+look ends or goes anywhere else. Such a prop also has a look of its own, which
+a plan's look at it takes when it names no other: the laptop is read line by
+line, and a hologram screen is hopped around.
 
 */
 import type { AutoBehaviors, GazeAction, GazeFrame, GazeLook, PlanPoint, PoseAction } from "@/hooks/live-chat/avatarPlanFrames";
@@ -145,9 +147,13 @@ export type GazeInput = {
 // a plan's look is in (null for none)
 export type Look = {eyes: GazePoint; turnX: number; turnY: number; tilt: number; on: GazeFrame | null};
 
+// A look that says where it goes (every kind but the one left to the prop)
+export type OwnLook = Exclude<GazeLook, {kind: "own"}>;
+
 // Where a prop with a place of its own is, for looking at it: which way the head faces it (x to the viewer's right, y
-// down, each up to 1 for a full turn), and whether its points flip on screen (the avatar reads it from the far side)
-export type PropSpot  = {facing: PlanPoint; mirrored: boolean};
+// down, each up to 1 for a full turn), whether its points flip on screen (the avatar reads it from the far side),
+// and the look a plan's gaze at it takes when it names no other
+export type PropSpot  = {facing: PlanPoint; mirrored: boolean; look: OwnLook};
 export type PropSpots = Partial<Record<GazeFrame, PropSpot>>;
 
 // An avatar whose props are all held in front of it (the smiley's map and card)
@@ -165,7 +171,7 @@ export type Gaze = {
 // A plan's look in progress (a null `endMs` holds until something replaces it)
 type CommandedLook = {
     on        : GazeFrame;
-    look      : GazeLook;
+    look      : OwnLook;
     head      : number;       // Share of the eyes' shift the head turns too
     startMs   : number;
     endMs     : number | null;
@@ -300,14 +306,16 @@ export function createGaze(startMs: number, spots: PropSpots): Gaze {
                 commanded = null;
                 return 0;
             }
-            const lengthMs = lookLengthMs(action.on, action.look, action.hold_ms);
+            const spot     = spots[action.on];
+            const look     = ownLook(action.on, action.look, spot);
+            const lengthMs = lookLengthMs(action.on, look, action.hold_ms);
             commanded = {
                 on        : action.on,
-                look      : action.look,
-                head      : action.head ?? ((spots[action.on] !== undefined) ? SMILEY_SPOT_HEAD_SHARE : (isPropFrame(action.on) ? SMILEY_HEAD_SHARE.map : SMILEY_HEAD_SHARE.other)),
+                look,
+                head      : action.head ?? ((spot !== undefined) ? SMILEY_SPOT_HEAD_SHARE : (isPropFrame(action.on) ? SMILEY_HEAD_SHARE.map : SMILEY_HEAD_SHARE.other)),
                 startMs   : nowMs,
                 endMs     : (action.hold_ms === null) ? null : (nowMs + lengthMs),
-                fixation  : (action.look.kind === "scan") ? action.look.around : [0, 0],
+                fixation  : (look.kind === "scan") ? look.around : [0, 0],
                 nextFixMs : nowMs,
             };
             return lengthMs;
@@ -386,8 +394,16 @@ function commandedPoint(commanded: CommandedLook, nowMs: number, mapRaise: numbe
     return frameToGaze(on, pointAlong(look.path, ((nowMs - commanded.startMs) / 1_000) * traceSpeed(on, look.speed)), mapRaise, spots);
 }
 
+// The look a plan's gaze means: its own, or the prop's when it left the look to the prop. A plan's frames are
+// checked against the avatar's catalog before it runs, so a look left to a prop with no spot is a bug, and fails loudly
+function ownLook(on: GazeFrame, look: GazeLook, spot: PropSpot | undefined): OwnLook {
+    if (look.kind !== "own") return look;
+    if (spot === undefined) throw new Error(`A look at the ${on} passed the plan's checks but the avatar has no look of its own there`);
+    return spot.look;
+}
+
 // How long a plan's look takes: the eyes getting there (a point), or along its path (a trace), plus its hold
-function lookLengthMs(on: GazeFrame, look: GazeLook, holdMs: number | null): number {
+function lookLengthMs(on: GazeFrame, look: OwnLook, holdMs: number | null): number {
     const held = holdMs ?? 0;
     if (look.kind === "point")                           return SMILEY_GAZE_SETTLE_MS + held;
     if ((look.kind === "scan") || (look.kind === "read")) return held;
