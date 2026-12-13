@@ -1,0 +1,8 @@
+{
+    "description" : "Instructions for Round 1 of 2 for the German pre-test.",
+    "kind"        : "instructions",
+    "title"       : "Runde 1 von 2",
+    "blocks"      : [
+        {"type": "text", "text": "Diese Sitzung besteht aus zwei Runden. In jeder Runde führen Sie drei Gespräche mit dem Avatar und beantworten anschließend einige Fragen zu dieser Runde."}
+    ]
+}

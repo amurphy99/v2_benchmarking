@@ -1,0 +1,8 @@
+{
+    "description" : "Instructions for Round 2 of 2 for the German pre-test.",
+    "kind"        : "instructions",
+    "title"       : "Runde 2 von 2",
+    "blocks"      : [
+        {"type": "text", "text": "Dies ist die zweite und letzte Runde. Sie führen drei weitere Gespräche mit dem Avatar und beantworten anschließend einige Fragen zu dieser Runde."}
+    ]
+}
