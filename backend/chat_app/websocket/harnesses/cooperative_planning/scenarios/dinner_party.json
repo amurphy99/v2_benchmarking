@@ -14,7 +14,7 @@
     "participant": {
         "brief": "You two are hosting a dinner party. Plan the menu together.",
         "constraints": [
-            {"id": "no_fish",    "text": "You can't cook fish."},
+            {"id": "no_garlic",    "text": "You don't like garlic."},
             {"id": "vegetarian", "text": "One of the guests is vegetarian."},
             {"id": "budget",     "text": "Your budget is limited."}
         ]

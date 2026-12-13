@@ -2,10 +2,10 @@
     "description"    : "German translation of camping_trip.json: each side's favorite campsite is ruled out by the other, and the one left changes what dinner can be. The campsite names are German ones.",
     "title"          : "Einen Campingausflug planen",
     "event"          : "einen Campingausflug mit einer Übernachtung",
-    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir zusammen campen gehen. Wir müssen einen Campingplatz aussuchen, wo wir schlafen und wie wir das mit dem Abendessen machen. Welcher Campingplatz gefällt Ihnen?",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir zusammen campen gehen. Wir müssen einen Campingplatz aussuchen, wo wir schlafen und wie wir das mit dem Abendessen machen. Welcher Campingplatz gefällt Dir?",
     "intro"          : "Heute planen wir zusammen einen Campingausflug.",
-    "start_line"     : "Wir müssen einen Campingplatz aussuchen, wo wir schlafen und wie wir das mit dem Abendessen machen. Welcher Campingplatz gefällt Ihnen?",
-    "closing_line"   : "Damit ist unser ganzer Ausflug geplant. Danke, dass Sie das mit mir geplant haben, das wird eine tolle Nacht im Freien!",
+    "start_line"     : "Wir müssen einen Campingplatz aussuchen, wo wir schlafen und wie wir das mit dem Abendessen machen. Welcher Campingplatz gefällt Dir?",
+    "closing_line"   : "Damit ist unser ganzer Ausflug geplant. Danke, dass Du das mit mir geplant hast, das wird eine tolle Nacht im Freien!",
     "items": [
         {"id": "campsite", "label": "Campingplatz", "also_called": ["zeltplatz", "wo wir campen", "campingplatzes", "platz"]},
         {"id": "sleeping", "label": "Schlafplatz",  "also_called": ["wo wir schlafen", "übernachtung", "schlafen"]},
@@ -20,11 +20,11 @@
         ]
     },
     "avatar": {
-        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, einen Campingausflug mit einer Übernachtung. Drei Campingplätze stehen zur Wahl: Seeufer (direkt am Wasser), Bergblick (mit der schönsten Aussicht) und Kiefernhain (im Wald, mit Hütten zum Mieten). Sie haben sich den Bergblick in den Kopf gesetzt: Schlagen Sie ihn früh vor, und geben Sie ihn erst auf, wenn Ihr Gegenüber Ihnen einen Grund nennt.",
+        "brief": "Du planst gemeinsam mit deinem Gegenüber, mit dem du befreundet bist, einen Campingausflug mit einer Übernachtung. Drei Campingplätze stehen zur Wahl: Seeufer (direkt am Wasser), Bergblick (mit der schönsten Aussicht) und Kiefernhain (im Wald, mit Hütten zum Mieten). Du hast dich den Bergblick in den Kopf gesetzt: Schlage ihn früh vor, und gebe ihn erst auf, wenn dein Gegenüber dir einen Grund nennt.",
         "constraints": [
             {"id": "lakeside_closed", "text": "Der Campingplatz Seeufer ist diesen Monat wegen Hochwasser geschlossen."},
             {"id": "no_campfires",    "text": "Im Kiefernhain sind Lagerfeuer verboten."},
-            {"id": "stove_no_tent",   "text": "Sie besitzen kein Zelt, aber Sie haben einen Campingkocher."}
+            {"id": "stove_no_tent",   "text": "Du besitzt kein Zelt, aber du hast einen Campingkocher."}
         ]
     }
 }

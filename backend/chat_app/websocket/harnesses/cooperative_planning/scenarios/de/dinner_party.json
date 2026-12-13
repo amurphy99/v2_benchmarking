@@ -2,10 +2,10 @@
     "description"    : "German translation of dinner_party.json: planning a dinner party menu with three courses. The participant's card (title, brief, and constraints) is a co-researcher's translation.",
     "title"          : "Plant ein Dinner",
     "event"          : "ein Abendessen mit Gästen",
-    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir dieses Abendessen zusammen planen. Wir müssen eine Vorspeise, ein Hauptgericht und einen Nachtisch aussuchen. Haben Sie schon Ideen?",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir dieses Abendessen zusammen planen. Wir müssen eine Vorspeise, ein Hauptgericht und einen Nachtisch aussuchen. Hast Du schon Ideen?",
     "intro"          : "Heute planen wir zusammen ein Abendessen mit Gästen.",
-    "start_line"     : "Wir müssen eine Vorspeise, ein Hauptgericht und einen Nachtisch aussuchen. Haben Sie schon Ideen?",
-    "closing_line"   : "Damit steht unser ganzes Menü. Danke, dass Sie das mit mir geplant haben, das wird ein schöner Abend!",
+    "start_line"     : "Wir müssen eine Vorspeise, ein Hauptgericht und einen Nachtisch aussuchen. Hast Du schon Ideen?",
+    "closing_line"   : "Damit steht unser ganzes Menü. Danke, dass wir das zusammen geplant haben, das wird ein schöner Abend!",
     "items": [
         {"id": "starter", "label": "Vorspeise",    "also_called": ["vorspeisen", "erster gang", "ersten gang"]},
         {"id": "main",    "label": "Hauptgericht", "also_called": ["hauptgang", "hauptspeise", "hauptgerichts"]},
@@ -14,17 +14,17 @@
     "participant": {
         "brief": "Ihr beide seid Gastgeber eines Dinners. Plant gemeinsam das Menü.",
         "constraints": [
-            {"id": "no_fish",    "text": "Du kannst keinen Fisch zubereiten."},
+            {"id": "no_garlic",    "text": "Sie mögen keinen Knoblauch."},
             {"id": "vegetarian", "text": "Einer der Gäste ist Vegetarier."},
-            {"id": "budget",     "text": "Dein Budget ist begrenzt."}
+            {"id": "budget",     "text": "Ihr Budget ist begrenzt."}
         ]
     },
     "avatar": {
-        "brief": "Sie planen gemeinsam mit Ihrem Gegenüber, mit dem Sie befreundet sind, ein Abendessen für Gäste. Sie beide sind die Gastgeber.",
+        "brief": "Du planst gemeinsam mit deinem Gegenüber, mit dem du befreundet bist, ein Abendessen für Gäste. Sie beide sind die Gastgeber.",
         "constraints": [
-            {"id": "broken_oven", "text": "Ihr Backofen ist kaputt."},
+            {"id": "broken_oven", "text": "Dein Backofen ist kaputt."},
             {"id": "no_spicy",    "text": "Einer der Gäste mag kein scharfes Essen."},
-            {"id": "make_ahead",  "text": "Sie möchten einen Nachtisch, den Sie schon am Vortag zubereiten können."}
+            {"id": "make_ahead",  "text": "Du möchtest einen Nachtisch, den Du schon am Vortag zubereiten kannst."}
         ]
     }
 }

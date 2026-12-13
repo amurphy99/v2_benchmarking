@@ -1,28 +1,28 @@
 {
     "description"    : "German translation of birthday_party.json: planning a surprise party for a friend both sides know different things about. The participant's brief and constraints are a co-researcher's translation.",
     "title"          : "Annas Geburtstagsfeier planen",
-    "event"          : "eine Überraschungsfeier zum Geburtstag von Anna, mit der Sie beide befreundet sind",
-    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir Annas Überraschungsfeier zusammen planen. Wir müssen einen Ort, eine Aktivität und ein Geschenk aussuchen. Haben Sie schon Ideen?",
+    "event"          : "eine Überraschungsfeier zum Geburtstag von Anna, mit der ihr beide befreundet seid",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir Annas Überraschungsfeier zusammen planen. Wir müssen einen Ort, eine Aktivität und ein Geschenk aussuchen. Hast Du schon Ideen?",
     "intro"          : "Heute planen wir zusammen eine Überraschungsfeier zum Geburtstag von Anna, mit der wir beide befreundet sind.",
-    "start_line"     : "Wir müssen einen Ort, eine Aktivität und ein Geschenk aussuchen. Haben Sie schon Ideen?",
-    "closing_line"   : "Damit ist die ganze Feier geplant. Danke, dass Sie das mit mir geplant haben, Anna wird begeistert sein!",
+    "start_line"     : "Wir müssen einen Ort, eine Aktivität und ein Geschenk aussuchen. Hast Du schon Ideen?",
+    "closing_line"   : "Damit ist die ganze Feier geplant. Danke, dass wir das zusammen geplant haben, Anna wird begeistert sein!",
     "items": [
         {"id": "place",    "label": "Ort",       "also_called": ["veranstaltungsort", "wo wir feiern", "raum", "lokal"]},
         {"id": "activity", "label": "Aktivität", "also_called": ["aktivitäten", "unterhaltung", "programm"]},
         {"id": "gift",     "label": "Geschenk",  "also_called": ["geschenke", "geschenks", "präsent"]}
     ],
     "participant": {
-        "brief": "Ihr beiden schmeißt eine Überraschungsparty zum Geburtstag von Anna, eurer gemeinsamen Freundin. Plant die Party gemeinsam.",
+        "brief": "Sie beide schmeißen eine Überraschungsparty zum Geburtstag von Anna, Ihrer gemeinsamen Freundin. Plant die Party gemeinsam.",
         "constraints": [
-            {"id": "small_home",  "text": "Deine Wohnung ist zu klein für eine Party."},
+            {"id": "small_home",  "text": "Ihre Wohnung ist zu klein für eine Party."},
             {"id": "quiet_place", "text": "Anna mag keine lauten, überfüllten Orte."},
-            {"id": "gift_budget", "text": "Du kannst für das Geschenk nicht viel Geld ausgeben."}
+            {"id": "gift_budget", "text": "Sie können für das Geschenk nicht viel Geld ausgeben."}
         ]
     },
     "avatar": {
         "brief": "Du planst gemeinsam mit deinem Gegenüber eine Überraschungsfeier zum Geburtstag von Anna. Du bist mit deinem Gegenüber befreundet, und ihr seid beide mit Anna befreundet.",
         "constraints": [
-            {"id": "home_painted", "text": "Ihre Wohnung wird diese Woche gestrichen."},
+            {"id": "home_painted", "text": "Deine Wohnung wird diese Woche gestrichen."},
             {"id": "sore_knee",    "text": "Anna hat ein schmerzendes Knie, also nichts allzu Anstrengendes."},
             {"id": "no_books",     "text": "Anna hat schon mehr Bücher als Platz im Regal."}
         ]

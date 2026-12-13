@@ -2,10 +2,10 @@
     "description"    : "German translation of weekend_activity.json: two friends fitting one activity into a weekend, around money, weather, and their other plans.",
     "title"          : "Eine Unternehmung fürs Wochenende planen",
     "event"          : "eine gemeinsame Unternehmung an diesem Wochenende",
-    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir an diesem Wochenende etwas Zeit zusammen verbringen. Wir müssen eine Unternehmung aussuchen und wann und wo wir uns treffen. Haben Sie schon Ideen?",
+    "opening_line"   : "Hallo! Ich freue mich sehr, dass wir an diesem Wochenende etwas Zeit zusammen verbringen. Wir müssen eine Unternehmung aussuchen und wann und wo wir uns treffen. Hast Du schon Ideen?",
     "intro"          : "Heute planen wir, was wir an diesem Wochenende zusammen unternehmen.",
-    "start_line"     : "Wir müssen eine Unternehmung aussuchen und wann und wo wir uns treffen. Haben Sie schon Ideen?",
-    "closing_line"   : "Damit steht unser Wochenende. Danke, dass Sie das mit mir geplant haben, ich freue mich schon sehr!",
+    "start_line"     : "Wir müssen eine Unternehmung aussuchen und wann und wo wir uns treffen. Hast Du schon Ideen?",
+    "closing_line"   : "Damit steht unser Wochenende. Danke, dass wir das gemeinsam geplant haben, ich freue mich schon sehr!",
     "items": [
         {"id": "activity",      "label": "Unternehmung", "also_called": ["aktivität", "was wir machen", "was wir unternehmen"]},
         {"id": "meeting_time",  "label": "Treffzeit",    "also_called": ["uhrzeit", "wann wir uns treffen", "zeitpunkt"]},
