@@ -1,0 +1,107 @@
+{
+    "description" : "The study's mid-session questionnaire, asked after each round about the part just finished: how the conversation went, how it felt, and the avatar. A draft, translated to German.",
+    "kind"        : "mid_session",
+    "version"     : 1,
+    "title"       : "Fragebogen während der Sitzung",
+    "intro"       : "Bitte beantworten Sie diese Fragen zu dem Teil der Sitzung, den Sie gerade beendet haben. „Das Gespräch“ meint alles, was Sie in diesem Teil mit dem Avatar gemacht haben.",
+    "sections"    : [
+        {
+            "title" : "Das Gespräch",
+            "text"  : "Wie sehr stimmen Sie den folgenden Aussagen zu?",
+            "scale" : {"labels": ["Stimme überhaupt nicht zu", "Stimme nicht zu", "Neutral", "Stimme zu", "Stimme voll und ganz zu"]},
+            "items" : [
+                {"id": "flowed_smoothly",      "type": "rating", "text": "Das Gespräch verlief flüssig."},
+                {"id": "felt_rushed",          "type": "rating", "text": "Ich fühlte mich im Gespräch mit dem Avatar gehetzt."},
+                {"id": "right_moments",        "type": "rating", "text": "Der Avatar hat zu den richtigen Zeitpunkten geantwortet."},
+                {"id": "unsure_when_to_speak", "type": "rating", "text": "Ich war mir nicht sicher, wann ich sprechen sollte."},
+                {"id": "knew_my_turn",         "type": "rating", "text": "Ich wusste immer, wann ich an der Reihe war zu sprechen."},
+                {"id": "interrupted_me",       "type": "rating", "text": "Der Avatar hat mich manchmal unterbrochen."},
+                {"id": "sassi_speed_fast",     "type": "rating", "text": "Die Interaktion mit dem Avatar ist schnell."},
+                {"id": "sassi_speed_slow",     "type": "rating", "text": "Der Avatar antwortet zu langsam."},
+                {"id": "felt_natural",         "type": "rating", "text": "Das Gespräch mit dem Avatar fühlte sich natürlich an."},
+                {"id": "tell_listening",       "type": "rating", "text": "Ich konnte erkennen, wann der Avatar mir zugehört hat."},
+                {"id": "tell_about_to_speak",  "type": "rating", "text": "Ich konnte erkennen, wann der Avatar gleich sprechen würde."},
+                {"id": "tell_thinking",        "type": "rating", "text": "Ich konnte erkennen, wann der Avatar nachgedacht hat."},
+                {"id": "paid_attention",       "type": "rating", "text": "Der Avatar schien mir aufmerksam zuzuhören."},
+                {"id": "understood_me",        "type": "rating", "text": "Der Avatar hat verstanden, was ich gesagt habe."},
+                {"id": "understood_avatar",    "type": "rating", "text": "Ich habe verstanden, was der Avatar gesagt hat."},
+                {"id": "responses_made_sense", "type": "rating", "text": "Die Antworten des Avatars waren sinnvoll."}
+            ]
+        },
+        {
+            "title" : "Wie Sie sich gefühlt haben",
+            "text"  : "Wie sehr stimmen Sie den folgenden Aussagen zu?",
+            "scale" : {"labels": ["Stimme überhaupt nicht zu", "Stimme nicht zu", "Neutral", "Stimme zu", "Stimme voll und ganz zu"]},
+            "items" : [
+                {"id": "sassi_cd_confident",     "type": "rating", "text": "Ich fühlte mich im Gespräch mit dem Avatar selbstsicher."},
+                {"id": "sassi_cd_tense",         "type": "rating", "text": "Ich fühlte mich im Gespräch mit dem Avatar angespannt."},
+                {"id": "sassi_cd_calm",          "type": "rating", "text": "Ich fühlte mich im Gespräch mit dem Avatar ruhig."},
+                {"id": "sassi_cd_concentration", "type": "rating", "text": "Im Gespräch mit dem Avatar ist ein hohes Maß an Konzentration erforderlich."},
+                {"id": "sassi_cd_easy",          "type": "rating", "text": "Mit dem Avatar lässt es sich leicht sprechen."}
+            ]
+        },
+        {
+            "title" : "Ihr Erleben",
+            "text"  : "Diese Aussagen beziehen sich auf Ihr Erleben des Gesprächs mit dem Avatar. Wählen Sie bei jeder Aussage die Antwort, die für Sie am ehesten zutrifft.",
+            "scale" : {"labels": ["Stimme überhaupt nicht zu", "Stimme nicht zu", "Weder noch", "Stimme zu", "Stimme voll und ganz zu"]},
+            "items" : [
+                {"id": "ues_fa_lost_myself",  "type": "rating", "text": "Ich habe mich in diesem Erlebnis verloren."},
+                {"id": "ues_fa_time_slipped", "type": "rating", "text": "Die Zeit, die ich im Gespräch mit dem Avatar verbracht habe, verging wie im Flug."},
+                {"id": "ues_fa_absorbed",     "type": "rating", "text": "Ich war in dieses Erlebnis vertieft."},
+                {"id": "ues_pu_frustrated",   "type": "rating", "text": "Ich fühlte mich während des Gesprächs mit dem Avatar frustriert."},
+                {"id": "ues_pu_confusing",    "type": "rating", "text": "Ich empfand es als verwirrend, mich auf das Gespräch mit dem Avatar einzulassen."},
+                {"id": "ues_pu_taxing",       "type": "rating", "text": "Die Teilnahme am Gespräch mit dem Avatar war anstrengend."},
+                {"id": "ues_ae_attractive",   "type": "rating", "text": "Das Gespräch mit dem Avatar war ansprechend."},
+                {"id": "ues_ae_aesthetic",    "type": "rating", "text": "Das Gespräch mit dem Avatar war ästhetisch ansprechend."},
+                {"id": "ues_ae_senses",       "type": "rating", "text": "Das Gespräch mit dem Avatar hat meine Sinne angesprochen."},
+                {"id": "ues_rw_worthwhile",   "type": "rating", "text": "Das Gespräch mit dem Avatar hat sich gelohnt."},
+                {"id": "ues_rw_rewarding",    "type": "rating", "text": "Mein Erlebnis war lohnend."},
+                {"id": "ues_rw_interested",   "type": "rating", "text": "Ich war an diesem Erlebnis interessiert."}
+            ]
+        },
+        {
+            "title" : "Die Präsenz des Avatars",
+            "text"  : "Wie sehr stimmen Sie den folgenden Aussagen zu?",
+            "scale" : {"labels": ["Stimme überhaupt nicht zu", "Stimme nicht zu", "Neutral", "Stimme zu", "Stimme voll und ganz zu"]},
+            "items" : [
+                {"id": "sp_real_person",     "type": "rating", "text": "Im Gespräch mit dem Avatar hatte ich das Gefühl, mit einer echten Person zu sprechen."},
+                {"id": "sp_looking_at_me",   "type": "rating", "text": "Manchmal fühlte es sich so an, als würde der Avatar mich wirklich ansehen."},
+                {"id": "sp_living_creature", "type": "rating", "text": "Ich kann mir den Avatar als ein lebendes Wesen vorstellen."},
+                {"id": "sp_not_real_person", "type": "rating", "text": "Ich denke oft, dass der Avatar keine echte Person ist."},
+                {"id": "sp_real_feelings",   "type": "rating", "text": "Manchmal scheint der Avatar echte Gefühle zu haben."}
+            ]
+        },
+        {
+            "title" : "Ihr Eindruck vom Avatar",
+            "text"  : "Bitte bewerten Sie Ihren Eindruck vom Avatar anhand dieser Skalen.",
+            "items" : [
+                {"id": "gs_anthro_fake_natural",             "type": "rating", "scale": {"points": 5, "low": "Unecht", "high": "Natürlich"}},
+                {"id": "gs_anthro_machinelike_humanlike",    "type": "rating", "scale": {"points": 5, "low": "Wie eine Maschine", "high": "Wie ein Mensch"}},
+                {"id": "gs_anthro_unconscious_conscious",    "type": "rating", "scale": {"points": 5, "low": "Hat kein Bewusstsein", "high": "Hat ein Bewusstsein"}},
+                {"id": "gs_anthro_artificial_lifelike",      "type": "rating", "scale": {"points": 5, "low": "Künstlich", "high": "Realistisch"}},
+                {"id": "gs_anthro_rigid_elegant",            "type": "rating", "scale": {"points": 5, "low": "Bewegt sich steif", "high": "Bewegt sich flüssig"}},
+                {"id": "gs_like_dislike_like",               "type": "rating", "scale": {"points": 5, "low": "Nicht mögen", "high": "Mögen"}},
+                {"id": "gs_like_unfriendly_friendly",        "type": "rating", "scale": {"points": 5, "low": "Unfreundlich", "high": "Freundlich"}},
+                {"id": "gs_like_unkind_kind",                "type": "rating", "scale": {"points": 5, "low": "Unhöflich", "high": "Höflich"}},
+                {"id": "gs_like_unpleasant_pleasant",        "type": "rating", "scale": {"points": 5, "low": "Unangenehm", "high": "Angenehm"}},
+                {"id": "gs_like_awful_nice",                 "type": "rating", "scale": {"points": 5, "low": "Furchtbar", "high": "Nett"}},
+                {"id": "gs_anim_dead_alive",                 "type": "rating", "scale": {"points": 5, "low": "Tot", "high": "Lebendig"}},
+                {"id": "gs_anim_stagnant_lively",            "type": "rating", "scale": {"points": 5, "low": "Unbewegt", "high": "Lebendig"}},
+                {"id": "gs_anim_mechanical_organic",         "type": "rating", "scale": {"points": 5, "low": "Mechanisch", "high": "Organisch"}},
+                {"id": "gs_anim_inert_interactive",          "type": "rating", "scale": {"points": 5, "low": "Träge", "high": "Interaktiv"}},
+                {"id": "gs_anim_apathetic_responsive",       "type": "rating", "scale": {"points": 5, "low": "Apathisch", "high": "Reagierend"}},
+                {"id": "gs_intel_incompetent_competent",     "type": "rating", "scale": {"points": 5, "low": "Inkompetent", "high": "Kompetent"}},
+                {"id": "gs_intel_ignorant_knowledgeable",    "type": "rating", "scale": {"points": 5, "low": "Ungebildet", "high": "Unterrichtet"}},
+                {"id": "gs_intel_irresponsible_responsible", "type": "rating", "scale": {"points": 5, "low": "Verantwortungslos", "high": "Verantwortungsbewusst"}},
+                {"id": "gs_intel_unintelligent_intelligent", "type": "rating", "scale": {"points": 5, "low": "Unintelligent", "high": "Intelligent"}},
+                {"id": "gs_intel_foolish_sensible",          "type": "rating", "scale": {"points": 5, "low": "Unvernünftig", "high": "Vernünftig"}}
+            ]
+        },
+        {
+            "title" : "Sonstiges",
+            "items" : [
+                {"id": "anything_else", "type": "text", "text": "Gibt es noch etwas zum gerade geführten Gespräch mit dem Avatar, das Sie anmerken möchten?", "long": true, "required": false}
+            ]
+        }
+    ]
+}
