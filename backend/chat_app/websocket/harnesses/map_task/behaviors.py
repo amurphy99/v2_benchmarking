@@ -3,11 +3,14 @@ The Map Task avatar's plans: its setup, its map, and how each reply plays out.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.map_task.behaviors`
 
-Sent whole only with the `cues` condition, where the avatar holds its own map.
-Without cues, a plan that sets the conversation state goes out cut down to that
-state (`avatar.condition_plan`). While a reply is worked out, the avatar raises
-its map and reads it: all over for a landmark it was asked about or doesn't
-have, or around its own spot otherwise.
+Each plan here is built whole, and the harness sends the parts its chat shows
+(`avatar.prop_plan`): what the chat's prop setting leaves of the avatar's own
+map (`features/props/`: all of it in use, only the map held when it is shown,
+and nothing with none), and the avatar's other cues, with the `cues` condition.
+A plan with nothing left to show goes out cut down to the conversation state it
+sets. While a reply is worked out, the avatar raises its map and reads it: all
+over for a landmark it was asked about or doesn't have, or around its own spot
+otherwise.
 The reply's plan then shows what the reply did as soon as its text arrives:
 tracing the move from the old spot to the new one, locking onto a landmark it
 found, or one last sweep and a head shake for one it doesn't have. The map comes
@@ -30,6 +33,7 @@ from __future__ import annotations
 from typing     import TYPE_CHECKING
 
 # From this project
+from ..avatar                    import THINKING_LOOK
 from ..features.backchannels.cue import BACKCHANNEL_NOD, BACKCHANNEL_TILT, listening_sound
 from ..reactions                 import reaction_steps
 from  .geometry                  import step
@@ -86,6 +90,9 @@ MAP_TASK_GOT_IT       = {"name": "Nod",                      "strength": 0.5}
 MAP_TASK_END_REACTION   = "delighted"
 MAP_TASK_CHECK_REACTION = "curious"
 
+# The prop the avatar holds through the chat (a `prop.hold` name, `HARNESS_PROTOCOL.md` §9.4)
+MAP_TASK_PROP = "map"
+
 # How the avatar reacts while saying each intro line (`features/intro/`)
 MAP_TASK_INTRO_REACTIONS = {
     "opening"   : "smile",
@@ -121,15 +128,19 @@ def setup_for(with_cues: bool, sounds: AvatarSounds, lights: dict[str, object]) 
     setup = MAP_TASK_SETUP_CUES if with_cues else MAP_TASK_SETUP_NO_CUES
     return {**setup, "sounds": sounds, "lights": lights}
 
-# Pick the map up as the chat starts, idle
+# Pick the map up as the chat starts, idle (a chat with no prop is sent only the state)
 def start_plan() -> AvatarPlan:
-    return {"id": "start", "steps": [{"prop": {"hold": "map"}, "state": "idle"}]}
+    return {"id": "start", "steps": [{"prop": {"hold": MAP_TASK_PROP}, "state": "idle"}]}
 
 # Raise the map and read it while a reply is worked out: all over for a landmark asked about or missing, else around its spot
-def thinking_plan(turn: int, reading: TurnReading) -> AvatarPlan:
-    if reading.route in ("simple_question", "mismatch"): look = {"face": MAP_TASK_SEARCH_FACE, "gaze": {"on": "map", "scan": {"around": MAP_TASK_MAP_CENTER,    "radius": MAP_TASK_SEARCH_RADIUS}}}
-    else:                                                look = {                              "gaze": {"on": "map", "scan": {"around": list(reading.position), "radius": MAP_TASK_READ_RADIUS  }}}
-    return {"id": f"t{turn}-think", "turn": turn, "steps": [{"state": "thinking", "prop": {"raise": 1}, **look}]}
+# (with the map out of use, it looks up and aside instead, with the same furrow for a landmark)
+def thinking_plan(turn: int, reading: TurnReading, prop_use: bool) -> AvatarPlan:
+    searching = (reading.route in ("simple_question", "mismatch"))
+    face      = {"face": MAP_TASK_SEARCH_FACE} if searching else {}
+    if   not prop_use: look = {"gaze": THINKING_LOOK}
+    elif searching:    look = {"prop": {"raise": 1}, "gaze": {"on": "map", "scan": {"around": MAP_TASK_MAP_CENTER,    "radius": MAP_TASK_SEARCH_RADIUS}}}
+    else:              look = {"prop": {"raise": 1}, "gaze": {"on": "map", "scan": {"around": list(reading.position), "radius": MAP_TASK_READ_RADIUS  }}}
+    return {"id": f"t{turn}-think", "turn": turn, "steps": [{"state": "thinking", **face, **look}]}
 
 
 # ================================================================================

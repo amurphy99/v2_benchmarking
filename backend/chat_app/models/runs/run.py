@@ -48,6 +48,10 @@ class ChatRun(models.Model):
     # not recorded: an older run). A study step can switch each one, so the condition alone doesn't say
     features = models.JSONField(null=True, blank=True, default=None)
 
+    # The level its avatar's prop started at: "none", "shown", or "used" (its harness's `PROP_LEVELS`)
+    # ("" without the setting, and on an older run; a study step names it, like the features)
+    prop = models.CharField(max_length=16, blank=True, default="")
+
     # The study session step it ran as: one of that step's attempts (None for a chat outside a session)
     study_step = models.ForeignKey(StudyStep, on_delete=models.SET_NULL, related_name="chat_runs", null=True, blank=True)
 

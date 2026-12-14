@@ -275,12 +275,14 @@ moments, and passes the scheduler's audio hold to the player.
 On the chat page, the backend's setups and plans reach the hook through
 `plans/useCueHiding.ts`, which debug mode's cues switch uses to hide the cues in
 this browser only. While they are hidden, a setup applies with every automatic
-behavior off, and each plan runs cut down to the conversation state it sets
-(the session's first one is kept whole). That is what a chat without cues is
-sent, so the Robot's state lights keep following the chat. Hiding also drops the
-running plan, puts the held prop away, and rests the avatar. Showing them again
-applies the latest setup as sent and runs the session's first plan again, which
-picks the prop back up.
+behavior off, and each plan runs cut down to what isn't a cue: the conversation
+state it sets, so the Robot's state lights keep following the chat, and what the
+avatar's prop does. Its map or card stays in its hands, as a chat without cues
+holds it, and goes on being raised, read, and looked at while the backend has
+the prop in use (the prop's own setting, which the debug panel's Prop pill sets;
+the backend cuts a plan the same way for a chat without cues: `prop_plan` in
+`websocket/harnesses/avatar.py`). Hiding also drops the running plan and rests
+the avatar. Showing them again applies the latest setup as sent.
 
 ### 4.3 The scheduler (`plans/planScheduler.ts`)
 
@@ -512,9 +514,9 @@ page's, with a caption bar that says the state and what the avatar is doing.
   is: the avatar looks up at once, reads a limit off its screen first, or
   enters a choice just agreed on the left screen. Others show a slow reply, a
   reply cancelled by more speech, a held reply, the intro's "how it works"
-  line, and what a chat without the prop's cues could show (the screens held
-  open and still, or none). Each runs with its own captions, like the turns
-  the page builds.
+  line, and the prop's two other levels in a chat without cues: None (no screen
+  comes out) and Shown (one still opens while the avatar thinks, and it never
+  turns to it). Each runs with its own captions, like the turns the page builds.
 * **Each prop's example plans** are whole exchanges written by hand, sent with
   the state lights on:
   * **Map** (on the made-up map, `utils/sampleMap.ts`): finding the bridge,
@@ -633,7 +635,14 @@ has the details.
    (`TurnState` in `websocket/harnesses/cues.py`): `listening` as the user's
    first new words arrive, `thinking` as a reply attempt starts, `idle` after
    2 s with nothing new, and each reply's plan sets `idle` as its audio starts.
-   A chat without cues is sent the same states with nothing else in its plans.
+   A chat without cues is sent the same states with nothing else in its plans,
+   apart from its first one, which picks up the map or the card: such a chat
+   starts with its prop shown, held and never used. The prop has a setting of
+   its own with three levels (`websocket/harnesses/features/props/`): the
+   backend sends all of the prop's part of each plan (its `prop` actions and the
+   looks at it) while the prop is in use, only its coming and going while it is
+   shown, and none of it for no prop. The other cues' part goes out with the
+   `cues` condition.
 8. **State lights** are a shared feature (`websocket/harnesses/features/state_lights/`):
    while it is on, the setup carries its table, and each sign of listening
    carries a `light` flash.
@@ -759,6 +768,7 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │   ├── useChatAvatar.ts              # Sleep, the conversation look, and the mouth on the chat page
  │   ├── useChatStats.ts               # The end bar's numbers: the chat's length, its saved messages, and the participant's words
      │   ├── useFeatureSwitches.ts         # Debug mode: the shared feature switches, before and during the chat
+     │   ├── usePropLevel.ts               # Debug mode: the level of the avatar's prop (none, shown, or used), before and during the chat
      │   └── components/                   # The stage (the avatar, the reply caption, the task panel, and the controls), the configure-chat modal, the end bar, the task panel's views (the planning card and the avatar's, the Map Task map, a speech elicitation chat's threads), and debug mode's panel, help, and timing pills
      │
      ├── study/                            # A study account's page: its session one step at a time, with a speech task on the chat page's stage

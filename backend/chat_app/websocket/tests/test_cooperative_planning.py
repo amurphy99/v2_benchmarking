@@ -27,17 +27,18 @@ import asyncio, json, tempfile, unittest
 from pydantic import ValidationError
 
 # From this project
+from chat_app.websocket.harnesses.avatar                              import THINKING_LOOK
 from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
 from chat_app.websocket.harnesses.cooperative_planning.harness        import COOPERATIVE_SCENARIOS, COOPERATIVE_SCENARIOS_DIR
 from chat_app.websocket.harnesses.cooperative_planning.prompts        import COOPERATIVE_REACTION_WHEN, COOPERATIVE_REACTIONS, COOPERATIVE_STYLE, MSG_SAY_AGAIN
-from chat_app.websocket.harnesses.cues                                import TurnState
+from chat_app.websocket.harnesses.cues                                import BackToListening, TurnState
 from chat_app.websocket.harnesses.features.intro.flow                 import IntroState
 from chat_app.websocket.harnesses.features.intro.intro_api            import IntroReading
 from chat_app.websocket.harnesses.features.intro.prompts              import INTRO_HELLO, INTRO_QUESTION
 from chat_app.websocket.harnesses.features.overlap.cue                import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Reply, check_model
 from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES
-from chat_app.websocket.harnesses.planning.behaviors                  import PLANNING_SOUNDS, reply_plan
+from chat_app.websocket.harnesses.planning.behaviors                  import PLANNING_CARD_THINK_RAISE, PLANNING_SOUNDS, reply_plan
 from chat_app.websocket.harnesses.planning.cues                       import ItemGlance, PlanningBackchannels, QuietNudge
 from chat_app.websocket.harnesses.planning.harness                    import PlanningOutcome
 from chat_app.websocket.harnesses.planning.pipelines                  import PlanningTurn, reply_then_track, single_call, track_then_reply
@@ -134,6 +135,11 @@ def every_item_settled(stage: str = "planning") -> PlanningState:
 def make_attempt(text: str, trigger: str = "automatic") -> TurnAttempt:
     context = [("assistant", SCENARIO.opening_line, 0.0), ("user", text, 0.0)] if text else [("assistant", SCENARIO.opening_line, 0.0)]
     return TurnAttempt(context=context, user_text=text, trigger=trigger, publish_mood=AsyncMock(), publish_plan=AsyncMock())
+
+# Whether a plan step raises, lowers, or looks at the avatar's card
+def uses_card(step: dict[str, object]) -> bool:
+    gaze = step.get("gaze")
+    return ("prop" in step) or (isinstance(gaze, dict) and (gaze["on"] == "card"))
 
 # A connection with the parts the harness and its cues use
 def make_consumer() -> SimpleNamespace:
@@ -620,16 +626,97 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
         cued.state = starter_settled()
         self.assertIn("starter: breadsticks (agreed)", cued.reply_gate.checks[1].notes)
 
-    # Without cues: the avatar holds no card and is only told its state (idle to start), and the participant still gets their card
-    # (the setup still carries the sound but no state's light, and every shared feature is there, switched off, for a command to switch on)
-    async def test_without_cues_only_the_setup_the_state_and_the_card_go_out(self) -> None:
-        harness, consumer, _ = self.make(condition="no_cues")
+    # Without cues: the card starts shown and never used. The avatar still picks it up, and is otherwise only told its
+    # state (idle to start), and the participant still gets their card (the setup still carries the sound but no state's
+    # light, the nudge is the one cue left out, and every shared feature is there, switched off, for a command to switch on)
+    async def test_without_cues_the_avatar_holds_its_card_and_is_only_told_its_state(self) -> None:
+        harness, consumer, _ = self.make(condition="no_cues", track=plan_update({"op": "suggest", "item": "starter", "choice": "soup"}),
+                                         reply=spoken_turn("Soup it is!", {"op": "agree", "item": "starter", "choice": "soup"}, behavior="delighted"))
         await harness.start()
         self.assertEqual(sent_types(consumer), ["avatar_setup", "avatar_plan", "task_card"])
         setup, start = (call.args[0]["data"] for call in consumer.send_json.await_args_list[:2])
-        self.assertEqual((setup["sounds"], setup["lights"], setup["auto"]["state_eyes"], start["steps"]), (SOUNDS, {}, False, [{"state": "idle"}]))
-        self.assertEqual([type(cue) for cue in harness.cues], [TurnState, PlanningBackchannels, Overlap])
+        self.assertEqual((setup["sounds"], setup["lights"], setup["auto"]["state_eyes"], start["steps"]), (SOUNDS, {}, False, [{"prop": {"hold": "card"}, "state": "idle"}]))
+        self.assertEqual([type(cue) for cue in harness.cues], [TurnState, PlanningBackchannels, Overlap, BackToListening, ItemGlance])
         self.assertEqual({name: feature.on for name, feature in harness.features.items()}, dict.fromkeys(("backchannels", "turn_end", "misheard", "overlap", "state_lights"), False))
+        self.assertEqual((harness.prop_level, type(harness).PROP_LEVELS), ("shown", ("none", "shown", "used")))
+
+        # A reply's plans are cut down to the states they set, so nothing raises the card or looks at it
+        attempt = make_attempt("How about soup?")
+        outcome = await harness.generate(attempt)
+        self.assertEqual(outcome.avatar_plan["steps"], [{"start_on": "reply_audio", "state": "idle"}])
+        self.assertEqual(attempt.publish_plan.await_args.args[0]["steps"], [{"state": "thinking"}])
+
+    # With no prop, the avatar never picks a card up: with cues it starts idle and nothing else, and no plan after
+    # that names the card; without cues, each plan is cut down to its state
+    async def test_with_no_prop_the_avatar_has_no_card(self) -> None:
+        for condition in ("cues", "no_cues"):
+            with self.subTest(condition):
+                harness, consumer, _ = self.make(condition=condition, track=plan_update({"op": "suggest", "item": "starter", "choice": "soup"}),
+                                                 reply=spoken_turn("Soup it is!", {"op": "agree", "item": "starter", "choice": "soup"}, behavior="glance_at_card"))
+                harness.props.level = "none"
+                await harness.start()
+                self.assertEqual(consumer.send_json.await_args_list[1].args[0]["data"]["steps"], [{"state": "idle"}])
+
+                attempt = make_attempt("How about soup?")
+                outcome = await harness.generate(attempt)
+                plans   = [attempt.publish_plan.await_args.args[0], outcome.avatar_plan]
+                self.assertFalse(any(uses_card(step) for plan in plans for step in plan["steps"]))
+                self.assertEqual(any("gaze" in step for plan in plans for step in plan["steps"]), condition == "cues")
+
+    # With cues and the card only shown: no plan raises, lowers, or looks at the card. The avatar looks up and aside while
+    # it thinks, the reply keeps its reaction and its look at the user, and the settled choice is not written in
+    async def test_with_the_card_only_shown_the_cues_run_without_the_card(self) -> None:
+        harness, consumer, _ = self.make(track=plan_update({"op": "suggest", "item": "starter", "choice": "soup"}),
+                                         reply=spoken_turn("Soup it is!", {"op": "agree", "item": "starter", "choice": "soup"}, behavior="delighted"))
+        harness.props.level = "shown"
+        await harness.start()
+        self.assertEqual(consumer.send_json.await_args_list[1].args[0]["data"]["steps"], [{"prop": {"hold": "card"}, "state": "idle"}])
+
+        attempt = make_attempt("How about soup?")
+        outcome = await harness.generate(attempt)
+        self.assertEqual(attempt.publish_plan.await_args.args[0]["steps"], [{"state": "thinking", "gaze": THINKING_LOOK}])
+
+        steps = outcome.avatar_plan["steps"]
+        self.assertEqual((steps[0]["start_on"], steps[0]["state"], steps[0]["gaze"]["on"], steps[0]["face"]), ("reply_audio", "idle", "user", REACTIONS["delighted"].actions["face"]))
+        self.assertFalse(any(uses_card(step) or (step.get("start_on") == "reply_end") for step in steps))
+
+    # Without cues and the card in use: the card alone acts. It is raised and read while the avatar thinks, comes down as
+    # the reply starts, and the settled choice is looked at on its line, with no reaction, nod, or look at the user
+    async def test_with_only_the_card_in_use_the_card_acts_alone(self) -> None:
+        harness, _, _ = self.make(condition="no_cues", track=plan_update({"op": "suggest", "item": "starter", "choice": "soup"}),
+                                  reply=spoken_turn("Soup it is!", {"op": "agree", "item": "starter", "choice": "soup"}, behavior="delighted"))
+        harness.props.level = "used"
+        attempt = make_attempt("How about soup?")
+        outcome = await harness.generate(attempt)
+        thinking, = attempt.publish_plan.await_args.args[0]["steps"]
+        self.assertEqual((thinking["state"], thinking["prop"], thinking["gaze"]["on"]), ("thinking", {"raise": PLANNING_CARD_THINK_RAISE}, "card"))
+
+        steps = outcome.avatar_plan["steps"]
+        self.assertEqual(steps[0], {"start_on": "reply_audio", "state": "idle", "prop": {"raise": 0}, "gaze": "release"})
+        self.assertEqual((steps[1]["start_on"], steps[1]["gaze"]["on"], steps[-1]), ("reply_end", "card", {"gaze": "release"}))
+        self.assertFalse(any(key in step for step in steps for key in ("face", "move", "animation")))
+
+    # Setting the card's level partway through a chat takes the card there at once: lowered with the eyes off it once it
+    # is out of use, put away for none, and brought back out from none. A level set before the chat starts (a study
+    # step's) sends nothing, and neither does the level it is at already, or going from shown into use
+    async def test_setting_the_cards_level_partway_through_moves_the_card_at_once(self) -> None:
+        harness, consumer, _ = self.make()
+        harness.props.level = "none"
+        harness.props.level = "used"
+        await asyncio.sleep(0)
+        consumer.send_json.assert_not_awaited()
+
+        await harness.start()
+        sent = consumer.send_json.await_count
+        for level in ("used", "shown", "shown", "used", "none", "shown", "none", "used"): harness.props.level = level
+        await asyncio.sleep(0)
+        self.assertEqual([call.args[0]["data"] for call in consumer.send_json.await_args_list[sent:]], [
+            {"id": "t0-prop-shown", "turn": 0, "steps": [{"prop": {"raise": 0},      "gaze": "release"}]},
+            {"id": "t0-prop-none",  "turn": 0, "steps": [{"prop": {"hold": None},    "gaze": "release"}]},
+            {"id": "t0-prop-shown", "turn": 0, "steps": [{"prop": {"hold": "card"}}]},
+            {"id": "t0-prop-none",  "turn": 0, "steps": [{"prop": {"hold": None}}]},
+            {"id": "t0-prop-used",  "turn": 0, "steps": [{"prop": {"hold": "card"}}]},
+        ])
 
     # With the intro: what the scenario is first, then its first line once they're ready
     async def test_the_intro_opens_the_chat_then_the_scenarios_first_line(self) -> None:
@@ -892,6 +979,28 @@ class CueTests(unittest.IsolatedAsyncioTestCase):
         glance.on_interim(InterimSpeech(text="and dessert", new_speech=True, stability=0.9, ended_at=datetime.now(timezone.utc)))
         await asyncio.sleep(0)
         self.assertEqual(self.consumer.send_json.await_count, 1)
+
+    # With the card out of use (only shown, or not there at all), naming an item gets no glance
+    async def test_naming_an_item_gets_no_glance_while_the_card_is_out_of_use(self) -> None:
+        self.harness.props.level = "shown"
+        glance = next(cue for cue in self.harness.cues if isinstance(cue, ItemGlance))
+        glance.on_interim(InterimSpeech(text="maybe for the entree", new_speech=True, stability=0.9, ended_at=datetime.now(timezone.utc)))
+        await asyncio.sleep(0)
+        self.consumer.send_json.assert_not_awaited()
+
+    # A cancelled reply puts the card down and frees the eyes while the cues are on or the card is in use; with neither,
+    # only the state goes out
+    async def test_a_cancelled_reply_puts_the_card_down_unless_nothing_uses_it(self) -> None:
+        sent = {}
+        for label, condition, level in (("neither", "no_cues", "shown"), ("no card", "no_cues", "none"), ("the card alone", "no_cues", "used"), ("the cues alone", "cues", "shown")):
+            consumer = make_consumer()
+            harness  = build_harness(consumer, "cooperative_planning", condition, None, "en-US")
+            self.addCleanup(harness.stop)
+            harness.props.level = level
+            harness.on_reply_cancelled(make_attempt("Soup?"), saved=False)
+            await asyncio.sleep(0)
+            sent[label] = [call.args[0]["data"]["id"] for call in consumer.send_json.await_args_list]
+        self.assertEqual(sent, {"neither": ["t0-idle"], "no card": ["t0-idle"], "the card alone": ["t0-idle", "t0-listen"], "the cues alone": ["t0-idle", "t0-listen"]})
 
     # A long silence asks for a nudge turn, a few times in a row, and the user speaking starts the count over
     async def test_silence_nudges_a_few_times_then_waits(self) -> None:

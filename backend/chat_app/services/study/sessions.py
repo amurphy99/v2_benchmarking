@@ -104,6 +104,7 @@ class StepChat:
     condition   : str              # Its cue set
     variant     : str              # Its task content
     features    : dict[str, bool]  # Each of the chat type's shared features, on or off
+    prop        : str              # The level its avatar's prop is set to ("" for a chat type without the setting)
     language    : str              # The session's language, which the chat runs in
     avatar      : str              # The avatar the step fixes ("" leaves it to the client)
     subtitles   : bool             # Whether the participant's page shows the caption
@@ -402,6 +403,7 @@ class StudyService:
             condition   = config["condition"],
             variant     = config["variant"],
             features    = config["features"],
+            prop        = config["prop"],
             language    = session.language,
             avatar      = config["avatar"],
             subtitles   = config["subtitles"],

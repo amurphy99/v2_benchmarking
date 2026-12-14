@@ -16,8 +16,8 @@ import type { ReactElement, ReactNode } from "react";
 export type SettingLayout = "end" | "beside" | "below";
 
 // Dropdowns and boxes on the designer, as wide as their layout gives them
-// (`!`: Bootstrap's own rule for their font size outranks Tailwind's class)
-export const STEP_FIELD_CLASS = "w-full rounded-md border border-admin-border bg-admin-panel px-3 py-2 text-sm! text-admin-text disabled:opacity-60";
+// (`!`: Bootstrap's own font size, and a disabled dropdown's opacity, outrank Tailwind's classes)
+export const STEP_FIELD_CLASS = "w-full rounded-md border border-admin-border bg-admin-panel px-3 py-2 text-sm! text-admin-text disabled:opacity-60!";
 
 // Each layout's classes: the row, and what holds the control
 const SETTING_LAYOUTS: Record<SettingLayout, {row: string; control: string}> = {

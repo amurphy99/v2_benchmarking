@@ -11,17 +11,17 @@ page's debug mode and the admin live chat page both use it.
 
 The helpers read one reply's record (`ReplyTiming`, live or saved with its
 message), so the admin history page uses them too: a reply's own model calls,
-its stages for a breakdown, the features switched off for it, and the times in
-words.
+its stages for a breakdown, what was switched off for it (its features, and its
+avatar's prop when that wasn't in use), and the times in words.
 
 */
 import { useCallback, useMemo, useState } from "react";
 
 // From this project
-import type { ReplyTiming      } from "@/api";
-import type { ReplyTimingFrame } from "@/hooks/live-chat/debugFrames";
-import type { TimingName       } from "./debugLabels";
-import      { featureLabel     } from "./debugLabels";
+import type { ReplyTiming                                 } from "@/api";
+import type { ReplyTimingFrame                            } from "@/hooks/live-chat/debugFrames";
+import type { TimingName                                  } from "./debugLabels";
+import      { PROP_LABEL, PROP_LEVEL_LABELS, featureLabel } from "./debugLabels";
 
 // The reply check's label among a reply's model calls (`ReplyCheckAPI.check` in `harnesses/features/reply_gate/reply_check_api.py`)
 const REPLY_CHECK_LABEL = "check";
@@ -87,9 +87,13 @@ export function replyStages(timing: ReplyTiming, delayMs: number | null): ReplyS
     ];
 }
 
-// The shared features switched off for a reply, by name
-export function featuresOff(timing: ReplyTiming): string[] {
-    return Object.entries(timing.features).filter(([, on]: [string, boolean]) => !on).map(([name]: [string, boolean]) => featureLabel(name));
+// What was off for a reply: each shared feature that was off, and its prop when that wasn't in use
+// (`withProp`: the task's avatar has a prop; a reply from before the prop had levels says nothing)
+export function featuresOff(timing: ReplyTiming, withProp: boolean): string[] {
+    const off  = Object.entries(timing.features).filter(([, on]: [string, boolean]) => !on).map(([name]: [string, boolean]) => featureLabel(name));
+    const prop = timing.prop;
+    if (withProp && ((prop === "none") || (prop === "shown"))) off.push(`${PROP_LABEL.label} ${PROP_LEVEL_LABELS[prop].label.toLowerCase()}`);
+    return off;
 }
 
 // A time in words: whole milliseconds under a second either way, else seconds to one decimal ("—" when there is none)

@@ -7,8 +7,8 @@ The monitor page lays its control groups out as a row of cards
 (`AdminControlsPanel`). Here the same groups, unchanged, are stacked as the
 sections of one panel, since the tab column is narrow: listening and automatic
 responses, manual responses, the recording toggle, and the chat type's shared
-features when it has any. Each group's own card border is turned off from the
-outside, so the groups themselves stay untouched.
+features and its prop's level when it has any. Each group's own card border is
+turned off from the outside, so the groups themselves stay untouched.
 
 */
 import type { ReactElement } from "react";
@@ -20,6 +20,7 @@ import        ChatControlsGroup       from "@/pages/admin/components/controlGrou
 import        FeatureControlGroup     from "@/pages/admin/components/controlGroups/FeatureControlGroup";
 import        RecordingControlGroup   from "@/pages/admin/components/controlGroups/RecordingControlGroup";
 import        ResponseControlGroup    from "@/pages/admin/components/controlGroups/ResponseControlGroup";
+import      { propLevelsOf          } from "@/pages/chat/chatModes";
 
 // Pending flags and button actions from the page's command hook
 type CommandAcks = ReturnType<typeof useCommandAcks>;
@@ -32,12 +33,13 @@ const SECTION_CLASS = "[&>div]:rounded-none [&>div]:border-0 [&>div]:shadow-none
 // Chat Controls Tab
 // ================================================================================
 // Chat, manual response, recording, and feature controls, stacked in one panel
-export default function ChatControlsTab({connected, controlState, pending, actions, featuresLocked}: {
+export default function ChatControlsTab({connected, chatType, controlState, pending, actions, featuresLocked}: {
     connected      : boolean;                  // Connection with the backend
-    controlState   : ControlState;             // Listening, response mode, recording, and features, as the backend last confirmed
+    chatType       : string;                   // The chat's type ("" until the page is told), for the levels its prop can be set to
+    controlState   : ControlState;             // Listening, response mode, recording, features, and the prop's level, as the backend last confirmed
     pending        : CommandAcks["pending"];   // Buttons waiting on a backend acknowledgement
     actions        : CommandAcks["actions"];   // Commands the buttons send
-    featuresLocked : boolean;                  // The chat runs as a study step, whose feature switches can't be changed
+    featuresLocked : boolean;                  // The chat runs as a study step, whose feature switches and prop level can't be changed
 }): ReactElement {
     return (
         <div className="rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden divide-y divide-admin-border">
@@ -84,8 +86,11 @@ export default function ChatControlsTab({connected, controlState, pending, actio
                         connected    = {connected}
                         features     = {controlState.features}
                         locked       = {featuresLocked}
-                        pending      = {pending.set_feature}
+                        pending      = {pending.set_feature || pending.set_prop}
+                        prop         = {controlState.prop}
+                        propLevels   = {propLevelsOf(chatType)}
                         onSetFeature = {actions.setFeature}
+                        onSetProp    = {actions.setProp}
                     />
                 </div>
             ) : null}

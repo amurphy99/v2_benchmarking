@@ -187,6 +187,14 @@ export interface ChatWord {
   confidence?: number | null;
 }
 
+// The levels an avatar's prop can be set to: no prop, shown and never used, or in use
+// (copied from `PROP_LEVELS_WITH_PROP` in the backend's `harnesses/features/props/setting.py`)
+export const PROP_LEVELS = ["none", "shown", "used"] as const;
+export type PropLevel = (typeof PROP_LEVELS)[number];
+
+// A chat's prop setting as the backend sends it: a level, or "" for a chat type without the setting
+export type PropSetting = PropLevel | "";
+
 // How long one assistant reply took, stage by stage (`ChatMessage.timing`, and the body of the live `reply_timing` frame)
 // Mirrors `ReplyTiming.record()` in backend/chat_app/websocket/services/reply_timing.py
 export interface ReplyTiming {
@@ -197,6 +205,7 @@ export interface ReplyTiming {
   tts_ms      : number | null;                                 // The first sentence's speech synthesized (null until then, and when the backend doesn't speak)
   delay_ms    : number | null;                                 // The user's last word ended -> the client reported the reply's audio started (null until then)
   features    : Record<string, boolean>;                       // The chat type's shared features, as switched for this reply
+  prop?       : PropSetting;                                   // The level the avatar's prop was set to for this reply (missing on a reply saved before the setting existed)
 }
 
 // `ChatMessage.source` of words said over the avatar's voice only to show the user was listening
@@ -585,6 +594,7 @@ export type ChatStep = {
     condition   : string;                    // Its cue set ("" only for a chat type without conditions)
     variant     : string;                    // Its task content ("" only for a chat type without variants)
     features    : Record<string, boolean>;   // Each of the chat type's shared features, on or off as the chat starts
+    prop        : PropSetting;               // The level its avatar's prop starts at ("" only for a chat type without the setting)
     subtitles   : boolean;                   // The participant's page shows the caption
     avatar      : string;                    // The avatar shown (an `AVATARS` id; "" for the account's own)
     show_reveal : boolean;                   // After the chat, the participant is shown what the task kept from them

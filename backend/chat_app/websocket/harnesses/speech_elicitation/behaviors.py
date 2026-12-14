@@ -29,6 +29,7 @@ from __future__ import annotations
 from typing     import TYPE_CHECKING
 
 # From this project
+from ..avatar                    import THINKING_LOOK
 from ..features.backchannels.cue import BACKCHANNEL_NOD, BACKCHANNEL_SMILE, BACKCHANNEL_TILT, listening_sound
 from ..reactions                 import reaction_steps
 
@@ -43,9 +44,6 @@ ELICITATION_SETUP_NO_CUES = {"rest": "Slightly Smiling Face", "auto": {"idle_gla
 
 # Holding the user's gaze as a reply starts
 ELICITATION_LOOK_BACK_MS = 1_500
-
-# Where the eyes go while a reply is worked out: up and to the side of the user (gaze units, §8.1)
-ELICITATION_THINKING_LOOK = {"on": "user", "offset": [0.55, -0.55]}
 
 # The avatar's listening sounds by content language: the name a sign plays -> the words it says
 # (the last three fit only some of what a user says, so only the reply check picks them)
@@ -99,9 +97,9 @@ def setup_for(with_cues: bool, sounds: AvatarSounds, lights: dict[str, object]) 
 def start_plan() -> AvatarPlan:
     return {"id": "start", "steps": [{"state": "idle"}]}
 
-# Think while a reply is worked out, the eyes up and to the side
+# Think while a reply is worked out, the eyes up and to the side (the shared `avatar.THINKING_LOOK`)
 def thinking_plan(turn: int) -> AvatarPlan:
-    return {"id": f"t{turn}-think", "turn": turn, "steps": [{"state": "thinking", "gaze": ELICITATION_THINKING_LOOK}]}
+    return {"id": f"t{turn}-think", "turn": turn, "steps": [{"state": "thinking", "gaze": THINKING_LOOK}]}
 
 # A reply's plan: eyes on the user and its reaction as its audio starts, then idle once it has played
 def reply_plan(turn: int, behavior: Behavior) -> AvatarPlan:

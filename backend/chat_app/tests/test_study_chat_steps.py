@@ -184,6 +184,7 @@ class ChatForTests(StudySessionTestCase):
             condition   = "no_cues",
             variant     = "pet_person",
             features    = {**ALL_OFF, "overlap": True},
+            prop        = "none",
             language    = "de-DE",
             avatar      = "robot",
             subtitles   = True,

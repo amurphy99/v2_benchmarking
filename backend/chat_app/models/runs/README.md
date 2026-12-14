@@ -2,8 +2,8 @@
 
 A **task chat** (the Map Task, cooperative planning, or speech elicitation) records how it
 was run in a `ChatRun` beside its `ChatSession`: the condition and task version it ran
-with, the shared features it started with, and the setup it started with (the avatar,
-whether subtitles were on, and the language). Its `TaskSnapshot` holds the task's own
+with, the shared features and the prop level it started with, and the setup it started with
+(the avatar, whether subtitles were on, and the language). Its `TaskSnapshot` holds the task's own
 record: its private materials and its last committed state. Other chats have neither,
 except a chat that ran as a study session's step: it always has a run, which names the
 step. This folder is also where models about a run go, such as per-task records.
@@ -41,6 +41,7 @@ backend/chat_app/models/runs/
 | `condition` | `CharField(32)`, default `""` | The cue set it ran (`cues` or `no_cues`); `""` for a chat type with none |
 | `variant` | `CharField(32)`, default `""` | Its task content: a map (`demo`, `hcrc_1`, ...), a planning scenario, or an elicitation topic |
 | `features` | `JSONField(null=True)`, default `None` | The chat type's shared features as the chat started, each `true` or `false` (`{"backchannels": true, "turn_end": true, "misheard": true, "overlap": false}`); `{}` for a chat type without any, and `None` on runs from before it was saved. They follow from the condition unless a study step set them one by one (`websocket/harnesses/README.md`, "Shared features"). A switch flipped partway through a chat isn't counted here: each reply's timing records what was on |
+| `prop` | `CharField(16)`, default `""` | The level its avatar's prop started at: `none` (no prop), `shown` (held or out, and never used), or `used` (`PROP_LEVELS` on its harness; `websocket/harnesses/README.md`, "The prop setting"). It follows from the condition unless a study step named another. `""` for a chat type without the setting, and on runs from before it was saved |
 | `study_step` | Foreign key to `StudyStep` (`related_name="chat_runs"`), `SET_NULL`, nullable | The study session step the chat ran as: the chat is one of that step's attempts. `None` for a chat outside a study session |
 | `avatar` | `CharField(32)`, choices `AVATAR_CHOICES`, default `""` | The avatar the client showed (`smiley`, `smiley-brows`, `robot`, `qt`, or `buddy`); `""` when not recorded |
 | `subtitles` | `BooleanField(null=True)`, default `None` | Whether subtitles were on when the chat started (a debug-mode switch later on isn't counted); `None` when not recorded |
@@ -74,8 +75,8 @@ the connection's condition or variant is non-empty, or when the chat runs as a s
 session's step. The first is exactly the three task chat types, whose harnesses define
 `CONDITIONS` and `VARIANTS` (`websocket/harnesses/README.md` lists them). The second is
 every chat a study account opens, whatever its chat type: an open conversation run as a
-step has a run with `""` for its condition and variant, `{}` for its features, and its
-step.
+step has a run with `""` for its condition, variant, and prop, `{}` for its features, and
+its step.
 
 Outside a study session, open conversation (`unguided`), `active_listening`, the memory
 `activity`, robot chats, and sessions from before chat types were recorded have no run. For
@@ -92,16 +93,17 @@ error.
 1. **The chat connects.** `ChatConsumer.connect` checks the `avatar` and `subtitles` query
    parameters (refusing a value off their lists with `4005`), then calls
    `get_or_create_active_session(user, source=..., chat_type=harness.NAME,
-   condition=harness.condition, variant=harness.variant, features=..., avatar=...,
-   subtitles=..., language=self.language.code, study_step_id=...)`, which creates the
-   session and its run in one transaction. The run's `features` are each of the harness's
-   switches as it was built, and its `language` is the one the chat runs in, which its
-   harness was built with. An active session is reused only when it ran the same thing: the
+   condition=harness.condition, variant=harness.variant, features=...,
+   prop=harness.prop_level, avatar=..., subtitles=..., language=self.language.code,
+   study_step_id=...)`, which creates the session and its run in one transaction. The run's
+   `features` are each of the harness's switches as it was built, its `prop` is the level
+   the harness's prop setting was built at, and its `language` is the one the chat runs in,
+   which its harness was built with. An active session is reused only when it ran the same thing: the
    lookup goes through the run, locking only the session row
    (`select_for_update(of=("self",))`). A reused session keeps the setup it started with.
 
-   A study step's chat (`study_step`) takes its condition, variant, and switches from the
-   step instead of the client (`StudyService.chat_for`). Its run saves the step's
+   A study step's chat (`study_step`) takes its condition, variant, switches, and prop
+   level from the step instead of the client (`StudyService.chat_for`). Its run saves the step's
    `subtitles`, and the step's avatar when it fixes one (otherwise the avatar the client
    reports).
 2. **Before the harness starts**, the consumer saves `harness.history_view()` through
@@ -112,8 +114,8 @@ error.
    saved, so the snapshot never records a decision or a move the participant didn't hear.
 4. **Planning's `reply_then_track` pipeline** saves the snapshot once more when its tracking
    finishes, after the reply was saved (`_track_after_reply`).
-5. **Nothing else writes a run.** Its condition, variant, features, setup, and step never
-   change after the chat connects, and the snapshot changes only through
+5. **Nothing else writes a run.** Its condition, variant, features, prop level, setup, and
+   step never change after the chat connects, and the snapshot changes only through
    `save_task_snapshot`. (Deleting a study session sets its chats' `study_step` to `None`;
    the chats themselves stay.)
 

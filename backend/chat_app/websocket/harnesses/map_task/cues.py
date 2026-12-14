@@ -3,10 +3,11 @@ The Map Task's cues: the avatar's eyes follow the directions as they are heard.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.map_task.cues`
 
-Switched on by the `cues` condition, with the shared `BackToListening`
-(`harnesses/cues.py`), which lowers the map when newer speech cancels a reply.
-Both glances react to the user's words the moment they are recognized, and only
-while the avatar is listening (their plans would cut a reply's plan short):
+They run beside the shared `BackToListening` (`harnesses/cues.py`), which lowers
+the map when newer speech cancels a reply. Both glances are part of using the
+map, so they run while the map is in use (`features/props/`). They react to
+the user's words the moment they are recognized, and only while the avatar is
+listening (their plans would cut a reply's plan short):
 
 * `LandmarkGlance` glances at a landmark on the avatar's map as the user names
   it, or searches the map with a slight frown for one the avatar doesn't have.
@@ -59,15 +60,16 @@ MAP_TASK_SPOKEN_DIRECTIONS = {
 }
 
 
-# Send a plan to the harness's client without holding up the turn event
+# Send a plan to the harness's client, as its chat shows it, without holding up the turn event
 def _send_plan(harness: MapTaskHarness, plan: AvatarPlan, name: str) -> None:
-    fire_and_log(send_avatar_plan(harness.consumer, plan), name=f"map_task::{name}")
+    fire_and_log(send_avatar_plan(harness.consumer, harness.shown(plan)), name=f"map_task::{name}")
 
 
 # --------------------------------------------------------------------------------
 # Landmark Glance
 # --------------------------------------------------------------------------------
 # Glance at a landmark on the avatar's map as the user names it, or search for one it doesn't have
+# (only while the map is in use)
 class LandmarkGlance(KeywordCue):
     harness              : MapTaskHarness
     QUIET_WHILE_REPLYING = True
@@ -81,6 +83,7 @@ class LandmarkGlance(KeywordCue):
 
     # Glance at the named landmark, or search for it when the avatar's map doesn't have it
     def on_match(self, name: str, match: re.Match[str]) -> None:
+        if not self.harness.props.used: return
         self._looks += 1
         landmark = self._landmarks.get(match.group(1))
         plan     = search_plan(self._looks) if (landmark is None) else landmark_glance_plan(landmark, self._looks)
@@ -90,7 +93,7 @@ class LandmarkGlance(KeywordCue):
 # --------------------------------------------------------------------------------
 # Direction Glance
 # --------------------------------------------------------------------------------
-# Look from the avatar's spot toward a direction as the user says it
+# Look from the avatar's spot toward a direction as the user says it (only while the map is in use)
 class DirectionGlance(KeywordCue):
     harness              : MapTaskHarness
     QUIET_WHILE_REPLYING = True
@@ -103,6 +106,7 @@ class DirectionGlance(KeywordCue):
 
     # Look toward the direction just said, from where the avatar is now
     def on_match(self, name: str, match: re.Match[str]) -> None:
+        if not self.harness.props.used: return
         self._looks += 1
         _send_plan(self.harness, direction_plan(self.harness.state.position, name, self._looks, self.harness.task_map.scale), "direction_glance")
 

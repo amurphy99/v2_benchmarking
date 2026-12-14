@@ -166,10 +166,10 @@ class StepTimingTests(unittest.IsolatedAsyncioTestCase):
 # The Record
 # ================================================================================
 class ReplyTimingRecordTests(unittest.TestCase):
-    # Every stage counts from the attempt's start, the holds add up, and the features stay as they were
+    # Every stage counts from the attempt's start, the holds add up, and the features and the prop's level stay as they were
     def test_the_record_counts_from_the_attempts_start(self) -> None:
         started_at = datetime(2026, 11, 19, 12, 0, 0, tzinfo=timezone.utc)
-        timing     = ReplyTiming(started=100.0, started_at=started_at, speech_end=started_at - timedelta(seconds=0.6), features={"turn_end": True})
+        timing     = ReplyTiming(started=100.0, started_at=started_at, speech_end=started_at - timedelta(seconds=0.6), features={"turn_end": True}, prop="shown")
         timing.steps       = (TimedStep("check", "call", 100.01, 100.61), TimedStep("reply", "call", 100.01, 101.41), TimedStep("hold", "hold", 100.62, 103.12))
         timing.generate_ms = 3_150
         timing.note_tts(0.42)
@@ -182,11 +182,12 @@ class ReplyTimingRecordTests(unittest.TestCase):
             "tts_ms"      : 420,
             "delay_ms"    : None,
             "features"    : {"turn_end": True},
+            "prop"        : "shown",
         })
 
     # A turn without word timings (a text client, or a harness turn with nothing staged) has no transcript time
     def test_a_turn_without_word_timings_has_no_transcript_time(self) -> None:
-        timing = ReplyTiming(started=0.0, started_at=datetime.now(timezone.utc), speech_end=None, features={})
+        timing = ReplyTiming(started=0.0, started_at=datetime.now(timezone.utc), speech_end=None, features={}, prop="")
         self.assertEqual((timing.record()["stt_ms"], timing.record()["hold_ms"], timing.record()["calls"]), (None, None, []))
 
 
@@ -264,7 +265,7 @@ class ReplyTimingPipelineTests(unittest.IsolatedAsyncioTestCase):
         consumer = make_consumer(debug_mode=False)
         with patch(f"{TIMING}.fire_and_log", new=lambda coroutine, name: coroutine.close()):
             for response_id in range(REPLY_TIMING_KEEP + 1):
-                track_reply_timing(consumer, response_id, ReplyTiming(started=0.0, started_at=datetime.now(timezone.utc), speech_end=None, features={}))
+                track_reply_timing(consumer, response_id, ReplyTiming(started=0.0, started_at=datetime.now(timezone.utc), speech_end=None, features={}, prop=""))
 
         self.assertEqual(list(consumer._reply_timings), list(range(1, REPLY_TIMING_KEEP + 1)))
         await finish_reply_timing(consumer, 0, datetime.now(timezone.utc))

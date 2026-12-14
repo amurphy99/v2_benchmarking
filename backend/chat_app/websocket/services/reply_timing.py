@@ -52,6 +52,7 @@ class ReplyTiming:
     started_at  : datetime                       # ...and on the wall clock (the word timestamps' time base)
     speech_end  : datetime | None                # When the user's last word ended (None without word timings)
     features    : dict[str, bool]                # The chat type's shared features, as switched when the attempt started
+    prop        : str                            # The level its avatar's prop was set to then ("" for a chat type without the setting)
     steps       : tuple[TimedStep, ...] = ()     # Model calls and holds while the reply was worked out
     generate_ms : int | None            = None   # The reply worked out (the chat type's whole `generate`)
     tts_ms      : int | None            = None   # The first sentence's speech synthesized
@@ -77,16 +78,18 @@ class ReplyTiming:
             "tts_ms"      : self.tts_ms,
             "delay_ms"    : self.delay_ms,
             "features"    : self.features,
+            "prop"        : self.prop,
         }
 
 
-# Start timing a reply attempt now, from the user's words (the last one's end) and the features switched on
+# Start timing a reply attempt now: the user's last word, the features switched on, the prop's level
 def start_reply_timing(consumer: ChatConsumer, words: list[dict[str, object]]) -> ReplyTiming:
     return ReplyTiming(
         started    = time.monotonic(),
         started_at = datetime.now(timezone.utc),
         speech_end = max((word["end"] for word in words), default=None),
         features   = {name: feature.on for name, feature in consumer.harness.features.items()},
+        prop       = consumer.harness.prop_level,
     )
 
 

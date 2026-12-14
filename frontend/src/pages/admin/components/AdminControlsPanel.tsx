@@ -5,9 +5,9 @@
 Every button sends a command through the page's `useCommandAcks` hook, which
 tracks which buttons are waiting on a backend acknowledgement. The avatar's
 action buttons live in the page's side column instead (`LiveSidePanel`). A chat
-type with shared features gets their switches under the recording toggle, so the
-row keeps its height. The switches only show what is on for a chat that runs as
-a study step.
+type with shared features gets their switches, and its prop's level, under the
+recording toggle, so the row keeps its height. They only show what is set for a
+chat that runs as a study step.
 
 */
 import type { ReactElement } from "react";
@@ -15,6 +15,7 @@ import type { ReactElement } from "react";
 // From this project
 import type { ControlState   } from "@/hooks/chat-listener/chat-controls/types";
 import type { useCommandAcks } from "@/hooks/chat-listener/chat-controls/useCommandAcks";
+import      { propLevelsOf   } from "@/pages/chat/chatModes";
 
 // Button Groups
 import    DevSamplesGroup       from "./controlGroups/DevSamplesGroup";
@@ -30,13 +31,14 @@ type CommandAcks = ReturnType<typeof useCommandAcks>;
 // ================================================================================
 // Control panel with commands the admin can send to the backend
 // ================================================================================
-export function AdminControlsPanel({connected, controlState, pending, actions, featuresLocked, onAddSampleMessage, onAddSampleBiomarker}: {
+export function AdminControlsPanel({connected, chatType, controlState, pending, actions, featuresLocked, onAddSampleMessage, onAddSampleBiomarker}: {
     // Command state
     connected      : boolean;                  // Connection with the backend
-    controlState   : ControlState;             // Listening, response mode, recording, and features, as the backend last confirmed
+    chatType       : string;                   // The chat's type ("" until the page is told), for the levels its prop can be set to
+    controlState   : ControlState;             // Listening, response mode, recording, features, and the prop's level, as the backend last confirmed
     pending        : CommandAcks["pending"];   // Buttons waiting on a backend acknowledgement
     actions        : CommandAcks["actions"];   // Commands the buttons send
-    featuresLocked : boolean;                  // The chat runs as a study step, whose feature switches can't be changed
+    featuresLocked : boolean;                  // The chat runs as a study step, whose feature switches and prop level can't be changed
 
     // Development-only helpers (keeping these for now)
     onAddSampleMessage   : () => void;   // Add sample messages to the page
@@ -92,8 +94,11 @@ export function AdminControlsPanel({connected, controlState, pending, actions, f
                         connected    = {connected}
                         features     = {controlState.features}
                         locked       = {featuresLocked}
-                        pending      = {pending.set_feature}
+                        pending      = {pending.set_feature || pending.set_prop}
+                        prop         = {controlState.prop}
+                        propLevels   = {propLevelsOf(chatType)}
                         onSetFeature = {actions.setFeature}
+                        onSetProp    = {actions.setProp}
                     />
                 ) : null}
             </div>

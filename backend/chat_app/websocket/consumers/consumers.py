@@ -95,23 +95,24 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return
 
         # Outside a study session: the client's own choices, the profile's language, and the task's reveal
-        features         = None
+        features, prop   = None, None
         subtitles_on     = CHAT_RUN_SUBTITLES[subtitles]
         self.show_reveal = True
         if step_chat is None: profile_language = await db_s2a(ChatService.get_profile_language)(self.user)
 
-        # A step supplies the whole chat instead: what runs, each feature switch, its session's
-        # language, and how it is shown, so the participant's browser never learns the condition
+        # A step supplies the whole chat instead: what runs, each feature switch, its prop's level, its
+        # session's language, and how it is shown, so the participant's browser never learns the condition
         # (a step's "" is a chat type without that option, which a client leaves out)
         else:
             chat_type, condition, variant = step_chat.chat_type, (step_chat.condition or None), (step_chat.variant or None)
-            features, profile_language    = step_chat.features,  step_chat.language
+            features, prop                = step_chat.features,  step_chat.prop
             avatar, subtitles_on          = (step_chat.avatar or avatar), step_chat.subtitles
+            profile_language              = step_chat.language
             self.show_reveal              = step_chat.show_reveal
             self.study_step_id            = step_chat.step_id
 
         # Build the chat type's harness
-        try: self.harness = build_harness(self, chat_type, condition, variant, profile_language, features)
+        try: self.harness = build_harness(self, chat_type, condition, variant, profile_language, features, prop)
         except ChatTypeRejected as exc:
             logger.warning(f"{lu.CC_MAIN} Refused a chat connection: {exc}.{lu.RESET}")
             await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return
@@ -153,6 +154,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             condition     = self.harness.condition,
             variant       = self.harness.variant,
             features      = {name: feature.on for name, feature in self.harness.features.items()},
+            prop          = self.harness.prop_level,
             avatar        = avatar,
             subtitles     = subtitles_on,
             language      = self.language.code,

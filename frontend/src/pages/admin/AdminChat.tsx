@@ -57,6 +57,7 @@ import      { SessionInfo              } from "@/hooks/chat-listener/data_utils/
 import      { useLocalChatSession      } from "@/hooks/live-chat";
 import      { useLocalBiomarkers       } from "@/hooks/chat-listener/data_utils/useLocalBiomarkers";
 import type { TaskMonitor              } from "@/hooks/chat-listener/data_utils/taskMonitor";
+import      { hasProp                  } from "@/pages/chat/chatModes";
 import      { formatMs, useChatTimings } from "@/pages/common/debug/useChatTimings";
 
 // Components
@@ -120,6 +121,7 @@ export function AdminChat() {
                 response_mode     : st?.response_mode     ?? s.response_mode,
                 recording_enabled : st?.recording_enabled ?? s.recording_enabled,
                 features          : st?.features          ?? s.features,
+                prop              : st?.prop              ?? s.prop,
             }));
         },
         onRecordingStatus : (st)   => {
@@ -147,6 +149,7 @@ export function AdminChat() {
         response_mode     : "automatic",
         recording_enabled : false,
         features          : {},
+        prop              : "",
     });
 
     // Ack routing (useCommandAcks registers a handler; useChatListener calls it)
@@ -175,8 +178,11 @@ export function AdminChat() {
     const endChat       = (): void => { if (window.confirm(END_CHAT_QUESTION)) actions.endChat(); };
     const endChatButton = <AdminButton disabled={!connected || pending.end_chat || (streamStatus === "ended")} iconLeft={<LuSquare aria-hidden="true" size={14} />} onClick={endChat} size="sm" variant="outline">{pending.end_chat ? "Ending..." : "End chat"}</AdminButton>;
 
-    // A study step's chat keeps the feature switches its step set (the frame names the step it runs as)
+    // A study step's chat keeps its step's feature switches and prop level (the frame names the step)
     const featuresLocked = (sessionInfo !== null) && (typeof sessionInfo.study_step === "number");
+
+    // The chat's type, for what its avatar's prop can be set to ("" until the page is told)
+    const chatType = sessionInfo?.chat_type ?? "";
 
     // ================================================================================
     // UI Components
@@ -213,6 +219,7 @@ export function AdminChat() {
                     <div className="shrink-0">
                         <AdminControlsPanel
                             connected            = {connected}
+                            chatType             = {chatType}
                             controlState         = {controlState}
                             pending              = {pending}
                             actions              = {actions}
@@ -232,7 +239,7 @@ export function AdminChat() {
                     onEmotion        = {actions.robotEmotion}
                     onAnimation      = {actions.robotAnimation}
                     taskTab          = {taskTab}
-                    timingPanel      = {<LiveTimingPanel replies={replies} timings={timings} />}
+                    timingPanel      = {<LiveTimingPanel replies={replies} timings={timings} withProp={hasProp(chatType)} />}
                     showBiomarkers   = {showBiomarkers}
                     series           = {series}
                 />

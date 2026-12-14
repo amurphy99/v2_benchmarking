@@ -80,7 +80,7 @@ export function AdminRobotView(): ReactElement {
     // Chat control state, and the input mode the robot's chat socket reports
     const [streamStatus, setStreamStatus] = useState<StreamStatus>("active");
     const [inputMode,    setInputMode   ] = useState<InputModeState | null>(null);
-    const [controlState, setControlState] = useState<ControlState>({listening: "active", response_mode: "automatic", recording_enabled: false, features: {}});
+    const [controlState, setControlState] = useState<ControlState>({listening: "active", response_mode: "automatic", recording_enabled: false, features: {}, prop: ""});
 
     // Ack routing (useCommandAcks registers a handler; useChatListener calls it)
     const ackHandlerRef      = useRef<(ack: CommandAck) => void>((): void => {});
@@ -104,7 +104,7 @@ export function AdminRobotView(): ReactElement {
         onStreamStatus    : (st ) => { setStreamStatus(st.status); },
         onRecordingStatus : (st ) => { setControlState((s: ControlState): ControlState => ({...s, recording_enabled: st.enabled})); },
         onControlState    : (st ) => {
-            setControlState({listening: st.listening, response_mode: st.response_mode, recording_enabled: st.recording_enabled, features: st.features});
+            setControlState({listening: st.listening, response_mode: st.response_mode, recording_enabled: st.recording_enabled, features: st.features, prop: st.prop});
 
             // Only the robot's own commands carry the input mode (after its capability probe)
             if ((typeof st.input_mode === "string") && (typeof st.input_mode_revision === "number")) setInputMode({mode: st.input_mode, revision: st.input_mode_revision});
@@ -132,7 +132,7 @@ export function AdminRobotView(): ReactElement {
         {
             id      : "chat",
             label   : "Chat",
-            content : <ChatControlsTab connected={connected} controlState={controlState} pending={pending} actions={actions} featuresLocked={(sessionInfo !== null) && (typeof sessionInfo.study_step === "number")} />,
+            content : <ChatControlsTab connected={connected} chatType={sessionInfo?.chat_type ?? ""} controlState={controlState} pending={pending} actions={actions} featuresLocked={(sessionInfo !== null) && (typeof sessionInfo.study_step === "number")} />,
         },
         {
             id      : "avatar",

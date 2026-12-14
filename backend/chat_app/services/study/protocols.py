@@ -6,15 +6,16 @@ A study protocol's steps: each kind's shape, and the checks before one is saved.
 A protocol's steps are one JSON list (`StudyProtocol.steps`). Each step has a
 `kind`: a questionnaire or a text page from the library (`library.py`), or a
 chat with everything it runs with: its chat type, task content, cue set, the
-shared features switched on, and how the participant's page shows it. This
-folder's README has every key.
+shared features switched on, the level of its avatar's prop, and how the
+participant's page shows it. This folder's README has every key.
 
 `check_steps` is the one way steps get in. It refuses a key it doesn't know, a
-value of the wrong type, a chat type, condition, variant, feature, or avatar
-that doesn't exist, and a questionnaire or text page the library doesn't have. A
-chat step names its condition, its variant, and every one of its chat type's
-features outright, so a saved step never depends on a default that could change
-under it. What it returns is each step whole, as it is saved.
+value of the wrong type, a chat type, condition, variant, feature, prop level,
+or avatar that doesn't exist, and a questionnaire or text page the library
+doesn't have. A chat step names its condition, its variant, every one of its
+chat type's features, and its prop's level outright, so a saved step never
+depends on a default that could change under it. What it returns is each step
+whole, as it is saved.
 
 """
 from __future__ import annotations
@@ -79,6 +80,7 @@ class ChatStep(_Step):
     condition : str             = ""   # Its cue set ("" only for a chat type without conditions)
     variant   : str             = ""   # Its task content ("" only for a chat type without variants)
     features  : dict[str, bool] = {}   # Each of the chat type's shared features, on or off as the chat starts
+    prop      : str             = ""   # The level its avatar's prop starts at ("" only for a chat type without the setting)
 
     # How the participant's page shows it
     subtitles   : bool = False  # The caption with their last words and the reply
@@ -95,6 +97,7 @@ class ChatStep(_Step):
         if self.condition not in (harness.CONDITIONS or ("",)): raise ValueError(f"`condition` must be one of: {_listed(harness.CONDITIONS)}")
         if self.variant   not in (harness.VARIANTS   or ("",)): raise ValueError(f"`variant` must be one of: {_listed(harness.VARIANTS)}")
         if set(self.features) != set(harness.FEATURES):         raise ValueError(f"`features` must switch each of: {_listed(harness.FEATURES)}")
+        if self.prop not in (harness.PROP_LEVELS or ("",)):     raise ValueError(f"`prop` must be one of: {_listed(harness.PROP_LEVELS)}")
         if self.avatar not in STUDY_STEP_AVATARS:               raise ValueError(f"`avatar` must be one of: {_listed(tuple(sorted(STUDY_STEP_AVATARS - {''})))}, or left empty")
         return self
 

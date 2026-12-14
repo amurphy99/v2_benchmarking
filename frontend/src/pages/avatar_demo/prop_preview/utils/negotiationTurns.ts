@@ -18,12 +18,15 @@ reply's own plan arrives with its text and drops whatever that look still had
 waiting. So the prop has about two seconds before the voice. Every turn spends
 them the same way, at the right screen, and the start of the reply shows what
 kind of reply it is: the avatar looks up at once, reads a limit out first, or
-enters a choice just agreed on the left screen. One turn enters the choice
-sooner instead, as the reply's text arrives, to compare.
+enters a choice just agreed on the left screen.
 
 Each turn comes with its captions (`useTurnCaption`), like the turns the page
-builds. The last two are what a chat without the prop's cues could show, for
-comparison: the screens held open and still, and no screens at all.
+builds. The turns above the last two are the prop in use, the third of its three
+levels (the backend's prop setting, `harnesses/features/props/`). The last two
+are the other levels, in a chat without cues. With none, no screen comes out.
+Shown, a screen still opens while the avatar thinks and closes into its reply,
+and the avatar never turns to it. The screens are never held the way the map and
+the card are, so that coming and going is all a shown screen does.
 
 */
 import type { ExampleFrame               } from "@/pages/avatar_demo/utils/planExamples";
@@ -69,9 +72,6 @@ const NEGOTIATION_ENTER_NOD      = {name: "Nod", strength: 0.3};
 const NEGOTIATION_ENTER_NOD_MS   = 500;
 const NEGOTIATION_ENTER_BACK_MS  = 1_300;
 const NEGOTIATION_ENTER_CLOSE_MS = 2_000;
-
-// Entering it sooner, as the reply's text arrives: how long the turn to the booking gets before the nod
-const NEGOTIATION_ENTER_TURN_MS = 500;
 
 // The intro's "how it works" line: when both screens open, how long it looks at one, when it is back on the user,
 // and how long before the line ends the screens close
@@ -124,14 +124,6 @@ const NEGOTIATION_ENTER_STEPS = [
     {start_on: "reply_audio", wait_ms: NEGOTIATION_ENTER_CLOSE_MS, prop: {hold: null}},
 ];
 
-// ...or the same sooner, as the reply's text arrives (when the participant's own card fills in), before its voice
-const NEGOTIATION_ENTER_SOONER_STEPS = [
-    {prop: {hold: "hologram", screens: "both"}, gaze: {on: "hologram_left"}, ms: NEGOTIATION_ENTER_TURN_MS},
-    {move: NEGOTIATION_ENTER_NOD, ms: 0},
-    lookBackStep(NEGOTIATION_SMILE),
-    NEGOTIATION_CLOSE_STEP,
-];
-
 // ...when it brings up one of its limits: it reads the limit off its screen as it starts to speak, then looks up
 const NEGOTIATION_LIMIT_STEPS = [
     {start_on: "reply_audio", state: "idle", ms: 0},
@@ -151,12 +143,12 @@ const NEGOTIATION_SHOW_STEPS = [
 // --------------------------------------------------------------------------------
 // Frames and Captions
 // --------------------------------------------------------------------------------
-// How every turn opens: the setup, the avatar idle (with the screens away, or held open), the user talking, and
-// their utterance final. The state is "thinking" from then, with the eyes still on the user while the reply is checked
-function openingFrames(setup: ExampleFrame, screens: "both" | null): ExampleFrame[] {
+// How every turn opens: the setup, the avatar idle with the screens away, the user talking, and their utterance
+// final. The state is "thinking" from then, with the eyes still on the user while the reply is checked
+function openingFrames(setup: ExampleFrame): ExampleFrame[] {
     return [
         setup,
-        plan(0,                        "negotiation-start",     [{state: "idle", gaze: "release", prop: {hold: (screens === null) ? null : "hologram"}}]),
+        plan(0,                        "negotiation-start",     [{state: "idle", gaze: "release", prop: {hold: null}}]),
         plan(NEGOTIATION_LISTEN_AT_MS, "negotiation-listening", [{state: "listening"}]),
         plan(NEGOTIATION_FINAL_AT_MS,  "negotiation-thinking",  [{state: "thinking"}]),
     ];
@@ -164,7 +156,7 @@ function openingFrames(setup: ExampleFrame, screens: "both" | null): ExampleFram
 
 // A turn with cues up to the avatar's thinking look, which goes out as the reply check answers
 function thinkingFrames(): ExampleFrame[] {
-    return [...openingFrames(NEGOTIATION_SETUP_CUES, null), plan(NEGOTIATION_CHECK_AT_MS, "negotiation-think", NEGOTIATION_THINK_STEPS)];
+    return [...openingFrames(NEGOTIATION_SETUP_CUES), plan(NEGOTIATION_CHECK_AT_MS, "negotiation-think", NEGOTIATION_THINK_STEPS)];
 }
 
 // The captions every turn opens with (`checked`: what the caption says while the reply is checked)
@@ -217,13 +209,6 @@ export const NEGOTIATION_TURNS: PreviewTurn[] = [
         [...thinkingCaptions(), {atMs: NEGOTIATION_TEXT_AT_MS, state: "thinking", doing: "an item was agreed: it enters it as it speaks"}],
     ),
     turn(
-        "Enter It Sooner",
-        "The same reply, with the choice entered 1.7 s sooner: the left screen opens as the reply's text arrives, when the participant's own card fills in. The head has had only 0.3 s toward the right screen by then, so it starts one way and swings the other.",
-        [...thinkingFrames(), plan(NEGOTIATION_TEXT_AT_MS, "negotiation-reply", NEGOTIATION_ENTER_SOONER_STEPS)],
-        NEGOTIATION_TEXT_AT_MS,
-        [...thinkingCaptions(), {atMs: NEGOTIATION_TEXT_AT_MS, state: "thinking", doing: "an item was agreed: it enters it on the left"}],
-    ),
-    turn(
         "Read Out a Limit",
         "The reply brings up one of the avatar's limits. It keeps reading the right screen for the first 0.9 s of the reply, then looks up with a sorry look. The screen closes 1.6 s in, as before.",
         [...thinkingFrames(), plan(NEGOTIATION_TEXT_AT_MS, "negotiation-reply", NEGOTIATION_LIMIT_STEPS)],
@@ -261,7 +246,7 @@ export const NEGOTIATION_TURNS: PreviewTurn[] = [
         "A Held Reply",
         "The reply check finds the user mid-thought, so the reply is held: back to listening with a nod and two soft pulses, and no screen opens. The user stays quiet, so after 2 s the reply goes out, and the screen opens for the wait that is left.",
         [
-            ...openingFrames(NEGOTIATION_SETUP_CUES, null),
+            ...openingFrames(NEGOTIATION_SETUP_CUES),
             plan(NEGOTIATION_CHECK_AT_MS,                       "negotiation-hold",  [{state: "listening"}]),
             plan(NEGOTIATION_CHECK_AT_MS,                       "negotiation-sign",  [NEGOTIATION_GO_ON]),
             plan(NEGOTIATION_CHECK_AT_MS + NEGOTIATION_HOLD_MS, "negotiation-think", NEGOTIATION_THINK_STEPS),
@@ -277,22 +262,26 @@ export const NEGOTIATION_TURNS: PreviewTurn[] = [
     turn(
         "Explain the Task",
         "The intro's \"how it works\" line: both screens open 0.7 s in, as it says it has things of its own that the user can't see, with one look at them, and they close as the line ends. (A real line is longer, and would time this to the sentence that says it.)",
-        [...openingFrames(NEGOTIATION_SETUP_CUES, null), plan(NEGOTIATION_FINAL_AT_MS + NEGOTIATION_INTRO_TEXT_MS, "negotiation-reply", NEGOTIATION_SHOW_STEPS)],
+        [...openingFrames(NEGOTIATION_SETUP_CUES), plan(NEGOTIATION_FINAL_AT_MS + NEGOTIATION_INTRO_TEXT_MS, "negotiation-reply", NEGOTIATION_SHOW_STEPS)],
         NEGOTIATION_FINAL_AT_MS + NEGOTIATION_INTRO_TEXT_MS,
         openingCaptions("the intro reads their answer"),
     ),
     turn(
-        "Held, Not Used",
-        "What a chat without the prop's cues could show: both screens stay open and still for the whole turn, and the avatar never looks at them. Only its conversation state changes, with no lights and no looks.",
-        [...openingFrames(NEGOTIATION_SETUP_NO_CUES, "both"), plan(NEGOTIATION_TEXT_AT_MS, "negotiation-reply", [{start_on: "reply_audio", state: "idle"}])],
+        "Prop: None",
+        "The prop set to None, in a chat without cues: no screen comes out, and only the avatar's conversation state changes.",
+        [...openingFrames(NEGOTIATION_SETUP_NO_CUES), plan(NEGOTIATION_TEXT_AT_MS, "negotiation-reply", [{start_on: "reply_audio", state: "idle"}])],
         NEGOTIATION_TEXT_AT_MS,
-        openingCaptions("the screens stay open and still"),
+        openingCaptions("no screen comes out"),
     ),
     turn(
-        "No Screens at All",
-        "The same turn with nothing beside the avatar: what a chat without cues shows today.",
-        [...openingFrames(NEGOTIATION_SETUP_NO_CUES, null), plan(NEGOTIATION_TEXT_AT_MS, "negotiation-reply", [{start_on: "reply_audio", state: "idle"}])],
+        "Prop: Shown, Not Used",
+        "The prop set to Shown, in a chat without cues: the right screen still opens while the avatar thinks and closes 1.6 s into its reply, as in every other turn, but the avatar never turns to it.",
+        [
+            ...openingFrames(NEGOTIATION_SETUP_NO_CUES),
+            plan(NEGOTIATION_CHECK_AT_MS, "negotiation-think", [{state: "thinking", prop: {hold: "hologram", screens: "right"}}]),
+            plan(NEGOTIATION_TEXT_AT_MS,  "negotiation-reply", [{start_on: "reply_audio", state: "idle"}, NEGOTIATION_CLOSE_STEP]),
+        ],
         NEGOTIATION_TEXT_AT_MS,
-        openingCaptions("nothing shows but the state"),
+        [...openingCaptions("eyes on the user while the reply is checked"), {atMs: NEGOTIATION_CHECK_AT_MS, state: "thinking", doing: "the screen opens, and it doesn't turn to it"}],
     ),
 ];

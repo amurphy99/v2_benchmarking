@@ -38,9 +38,9 @@ PAGE          = {"kind": "text_page", "text_page": "sample_instructions", "gate"
 GATED_BREAK   = {"kind": "text_page", "text_page": "sample_break", "gate": True}
 
 
-# A chat step (a speech elicitation chat with every cue), with some of its keys replaced
+# A chat step (a speech elicitation chat with every cue, whose avatar has no prop), with some of its keys replaced
 def chat_step(**changes: object) -> dict[str, object]:
-    return {"kind": "chat", "chat_type": "speech_elicitation", "condition": "cues", "variant": "pet_person", "features": ALL_ON, "subtitles": False, "avatar": "", "show_reveal": False, "gate": False, **changes}
+    return {"kind": "chat", "chat_type": "speech_elicitation", "condition": "cues", "variant": "pet_person", "features": ALL_ON, "prop": "none", "subtitles": False, "avatar": "", "show_reveal": False, "gate": False, **changes}
 
 # A study account: a participant login whose profile is marked as one
 def make_study_account(username: str, **settings: object) -> Profile:
@@ -64,7 +64,7 @@ def make_protocol(steps: list[dict[str, object]], name: str = "Order A", **setti
 def add_attempt(step: StudyStep, *, end_reason: str = "client", active: bool = False, spoke: bool = True) -> ChatSession:
     config = step.config
     chat   = ChatSession.objects.create(profile=step.session.profile, source="webapp", chat_type=config["chat_type"], is_active=active, end_reason=end_reason)
-    ChatRun.objects.create(session=chat, condition=config["condition"], variant=config["variant"], features=config["features"], study_step=step)
+    ChatRun.objects.create(session=chat, condition=config["condition"], variant=config["variant"], features=config["features"], prop=config["prop"], study_step=step)
     if spoke: ChatMessage.objects.create(session=chat, role="user", content="I think I am a dog person.")
     return chat
 

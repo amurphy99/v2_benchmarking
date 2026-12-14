@@ -12,13 +12,14 @@ Two more are whole cues every plan-driven chat type uses as they are.
 `TurnState` tells the avatar which conversation state the turn is in (listening
 while the user's words arrive, thinking once a reply is on its way, idle
 otherwise), and `BackToListening` lowers the held prop when newer speech cancels
-a reply.
+a reply. A chat type whose avatar has a prop builds that one in every chat, and
+tells it when to run: while its cues are on or its prop is in use.
 
 """
 from __future__  import annotations
 from abc         import abstractmethod
 from collections import Counter
-from typing      import Literal
+from typing      import Callable, Literal
 
 import asyncio, logging, re, time
 logger = logging.getLogger(__name__)
@@ -294,6 +295,12 @@ class TurnState(SilenceWatcher):
 # --------------------------------------------------------------------------------
 # Lower the held prop and free the eyes when newer speech cancels a reply (for chat types that send plans)
 class BackToListening(Cue):
+    # Keep what says whether it runs now (None: always, for a chat type that builds it only with cues)
+    def __init__(self, harness: ChatHarness, runs: Callable[[], bool] | None = None) -> None:
+        super().__init__(harness)
+        self._runs = runs
+
     # Newer speech cancelled the reply: the prop comes down and the eyes are free at once (`TurnState` sets the state)
     def on_reply_cancelled(self, attempt: TurnAttempt, saved: bool) -> None:
+        if (self._runs is not None) and (not self._runs()): return
         fire_and_log(send_avatar_plan(self.harness.consumer, listening_plan(self.harness.turn_number)), name=f"{self.harness.NAME}::back_to_listening")

@@ -22,7 +22,7 @@ import asyncio, unittest
 from pydantic import ValidationError
 
 # From this project
-from chat_app.websocket.harnesses.avatar                              import synthesize_sounds
+from chat_app.websocket.harnesses.avatar                              import THINKING_LOOK, synthesize_sounds
 from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
 from chat_app.websocket.harnesses.cues                                import BackToListening, TurnState
 from chat_app.websocket.harnesses.features.backchannels.config        import BACKCHANNEL_MIN_WORDS, BACKCHANNEL_PAUSE_SEC
@@ -32,7 +32,7 @@ from chat_app.websocket.harnesses.features.state_lights.config        import STA
 from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES, asks_question
 from chat_app.websocket.harnesses.reactions                           import REACTIONS
 from chat_app.websocket.harnesses.registry                            import build_harness
-from chat_app.websocket.harnesses.speech_elicitation.behaviors        import ELICITATION_SIGNS, ELICITATION_SOUNDS, ELICITATION_THINKING_LOOK
+from chat_app.websocket.harnesses.speech_elicitation.behaviors        import ELICITATION_SIGNS, ELICITATION_SOUNDS
 from chat_app.websocket.harnesses.speech_elicitation.config           import ELICITATION_DRY_AFTER_SHORT, ELICITATION_MAX_QUIET_PROMPTS, ELICITATION_MIN_FOLLOW_UPS, ELICITATION_QUIET_AFTER_SEC
 from chat_app.websocket.harnesses.speech_elicitation.cues             import ElicitationBackchannels, QuietPrompt
 from chat_app.websocket.harnesses.speech_elicitation.elicitation_api  import ElicitationAPIError
@@ -207,7 +207,7 @@ class HarnessTests(unittest.IsolatedAsyncioTestCase):
     # Each reply carries the plan for the behavior it picked whole only with cues: without them, only the states
     # go out (thinking as the attempt starts and with its thinking plan, then idle as the reply's audio starts)
     async def test_a_reply_carries_its_behavior_plan_whole_only_with_cues(self) -> None:
-        for condition, look in (("cues", {"gaze": ELICITATION_THINKING_LOOK}), ("no_cues", {})):
+        for condition, look in (("cues", {"gaze": THINKING_LOOK}), ("no_cues", {})):
             with self.subTest(condition):
                 harness, _, _ = self.make(condition, reply=turn("Ha! What did the cat do next?", behavior="laugh"))
                 attempt = make_attempt("My cat once stole a whole roast chicken off the table.")

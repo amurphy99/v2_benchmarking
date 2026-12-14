@@ -14,10 +14,13 @@ nods, as if writing the choice in. The reactions with a hand are left out of a
 planning chat type's menu, since the avatar's own hands fade while it holds the
 card (Ponder keeps its look up and away, without the hand on the chin).
 
-The cues and the harness send these whole only in the `cues` condition, where the
-avatar holds its own card: its constraints at the top, then a line for each item.
-Without cues, a plan that sets the conversation state goes out cut down to that
-state (`avatar.condition_plan`).
+The avatar's own card has its constraints at the top, then a line for each
+item. Each plan here is built whole, and the harness sends the parts its chat
+shows (`avatar.prop_plan`): what the chat's prop setting leaves of the card
+(`features/props/`: all of it in use, only the card held when it is shown, and
+nothing with none), and the avatar's other cues, with the `cues` condition. A
+plan with nothing left to show goes out cut down to the conversation state it
+sets.
 Card points are 0-1 across and down the card as the avatar reads it, from its
 top-left corner (`HARNESS_PROTOCOL.md` §8.2).
 
@@ -30,6 +33,7 @@ from __future__ import annotations
 from typing     import Sequence, TYPE_CHECKING
 
 # From this project
+from ..avatar                    import THINKING_LOOK
 from ..features.backchannels.cue import BACKCHANNEL_NOD, BACKCHANNEL_TILT, listening_sound
 from ..reactions                 import reaction_steps
 
@@ -64,6 +68,9 @@ PLANNING_REPLY_PLAN_EXPIRE_MS = 45_000  # A reply's plan waits for the end of it
 # Raised height of the card while the avatar reads it over (thinking) or reads its constraints
 PLANNING_CARD_THINK_RAISE = 0.6
 PLANNING_CARD_READ_RAISE  = 1.0
+
+# The prop the avatar holds through the chat (a `prop.hold` name, `HARNESS_PROTOCOL.md` §9.4)
+PLANNING_PROP = "card"
 
 # How the avatar acts while saying each intro line (`features/intro/`)
 PLANNING_INTRO_BEHAVIORS = {
@@ -103,14 +110,15 @@ def setup_for(with_cues: bool, sounds: AvatarSounds, lights: dict[str, object]) 
     setup = PLANNING_SETUP_CUES if with_cues else PLANNING_SETUP_NO_CUES
     return {**setup, "sounds": sounds, "lights": lights}
 
-# Pick the card up as the chat starts, idle
+# Pick the card up as the chat starts, idle (a chat with no prop is sent only the state)
 def start_plan() -> AvatarPlan:
-    return {"id": "start", "steps": [{"prop": {"hold": "card"}, "state": "idle"}]}
+    return {"id": "start", "steps": [{"prop": {"hold": PLANNING_PROP}, "state": "idle"}]}
 
-# Raise the card and read it over while a reply is being prepared
-def thinking_plan(turn: int) -> AvatarPlan:
+# Raise the card and read it over while a reply is prepared (out of use: look up and aside)
+def thinking_plan(turn: int, prop_use: bool) -> AvatarPlan:
     read_over = {"on": "card", "scan": {"around": [0.5, 0.55], "radius": PLANNING_CARD_READ_RADIUS}}
-    return {"id": f"t{turn}-think", "turn": turn, "steps": [{"state": "thinking", "prop": {"raise": PLANNING_CARD_THINK_RAISE}, "gaze": read_over}]}
+    look      = {"prop": {"raise": PLANNING_CARD_THINK_RAISE}, "gaze": read_over} if prop_use else {"gaze": THINKING_LOOK}
+    return {"id": f"t{turn}-think", "turn": turn, "steps": [{"state": "thinking", **look}]}
 
 # A quick look at an item's line on the card, the moment the user names it
 def glance_plan(scenario: Scenario, item_id: str, count: int) -> AvatarPlan:

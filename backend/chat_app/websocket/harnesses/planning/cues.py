@@ -3,17 +3,19 @@ The planning harness's cues: reading the card, glancing at items, and nudging.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.planning.cues`
 
-Switched on by the `cues` condition, with the shared `BackToListening`
-(`harnesses/cues.py`), which lowers the card and looks back at the user when newer
-speech cancels a reply. The harness itself sends the look that reads the card over
-while a reply is prepared, through `publish_plan`, so it always goes out before
-the reply's own plan. Each cue here reacts to the turn events with an avatar plan
+They run beside the shared `BackToListening` (`harnesses/cues.py`), which lowers
+the card and looks back at the user when newer speech cancels a reply. The
+harness itself sends the look that reads the card over while a reply is
+prepared, through `publish_plan`, so it always goes out before the reply's own
+plan. Each cue here reacts to the turn events with an avatar plan
 (`behaviors.py`), or with a turn of the avatar's own:
 
 * `ItemGlance` glances at an item's line on the card the moment the user names
-  the item ("for dessert, maybe..."), while the avatar is listening.
+  the item ("for dessert, maybe..."), while the avatar is listening. It is part
+  of using the card, so it runs while the card is in use (`features/props/`).
 * `QuietNudge` asks for a turn that invites the user to keep going after a long
-  silence on their turn, a few times in a row at most.
+  silence on their turn, a few times in a row at most. It is switched on by the
+  `cues` condition.
 
 A new plan drops every older plan's waiting steps, so the glance only fires
 while no reply is being prepared or played (it would cut that reply's plan short).
@@ -45,7 +47,8 @@ if TYPE_CHECKING:
 # --------------------------------------------------------------------------------
 # Item Glance
 # --------------------------------------------------------------------------------
-# Glance at an item's line on the card the moment the user names the item (never while a reply owns the avatar)
+# Glance at an item's line on the card the moment the user names the item
+# (never while a reply owns the avatar, and only while the card is in use)
 class ItemGlance(KeywordCue):
     harness              : PlanningHarness
     QUIET_WHILE_REPLYING = True
@@ -61,6 +64,7 @@ class ItemGlance(KeywordCue):
 
     # Glance at the named item's line
     def on_match(self, name: str, match: re.Match[str]) -> None:
+        if not self.harness.props.used: return
         self._glances += 1
         plan = glance_plan(self.harness.scenario, name, self._glances)
         fire_and_log(send_avatar_plan(self.harness.consumer, plan), name=f"{self.harness.NAME}::item_glance")

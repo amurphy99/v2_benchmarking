@@ -28,7 +28,7 @@ from chat_app.tests.test_study_sessions import ALL_OFF, GATED_BREAK, PAGE, QUEST
 from chat_app.tests.test_study_sessions import add_attempt, chat_step, make_protocol, make_study_account, real_answers
 
 # What a chat step's condition would appear as in anything a participant is sent
-CONDITION_KEYS = ("condition", "variant", "features", "no_cues", "backchannels")
+CONDITION_KEYS = ("condition", "variant", "features", "no_cues", "backchannels", '"prop"')
 
 
 # ================================================================================

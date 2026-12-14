@@ -3,14 +3,18 @@
 `@frontend/src/pages/common/debug/debugLabels`
 
 Shared by the chat page's debug mode (its panel, timing pills, and help modal)
-and the admin live chat page (its feature switches and Timing tab). A shared
-feature is keyed by its backend name (the `set_feature` command's `feature`, as
-`ChatMode.features` and the control state list it). Each switch also has an
-icon for its pill.
+and the admin live chat page (its feature switches and Timing tab), and the
+protocol designer (its prop setting). A shared feature is keyed by its backend
+name (the `set_feature` command's `feature`, as `ChatMode.features` and the
+control state list it), and a prop level by the `set_prop` command's `level`.
+Each switch also has an icon for its pill.
 
 */
-import type { IconType                                                                                      } from "react-icons";
-import      { BsBadgeCc, BsChatDots, BsEar, BsHourglassSplit, BsLightbulb, BsLightningCharge, BsPauseCircle } from "react-icons/bs";
+import type { IconType                                                                                                  } from "react-icons";
+import      { BsBadgeCc, BsChatDots, BsEar, BsHourglassSplit, BsLightbulb, BsLightningCharge, BsPauseCircle, BsPostcard } from "react-icons/bs";
+
+// From this project
+import type { PropLevel } from "@/api";
 
 // One switch or number: its name on the page, and what it does or measures
 export type DebugLabel = {label: string; help: string};
@@ -26,7 +30,7 @@ export const SUBTITLES_LABEL: SwitchLabel = {label: "Subtitles", icon: BsBadgeCc
 export const CUES_LABEL: SwitchLabel = {
     label : "Cues",
     icon  : BsLightningCharge,
-    help  : "The avatar's gestures, glances, and expressions. Off hides them in this browser only, so the avatar looks as it does without cues while the backend keeps running them. The nudge it speaks after a long silence in the planning task still plays.",
+    help  : "The avatar's gestures, glances, and expressions. Off hides them in this browser only, so the avatar looks as it does without cues while the backend keeps running them. What it does with its prop stays, since the prop has a setting of its own, and the nudge it speaks after a long silence in the planning task still plays.",
 };
 
 // The chat types' shared features, switched on the backend
@@ -37,6 +41,23 @@ export const FEATURE_LABELS: Record<string, SwitchLabel> = {
     overlap      : {label: "Yield if talked over", icon: BsPauseCircle,    help: "What happens when the participant talks over the avatar's voice. Listening words (\"mm-hm\") change nothing, a second word pauses the avatar, and a fourth makes it stop and give up its turn. If they go quiet first, it goes on from where it stopped."},
     state_lights : {label: "State lights",         icon: BsLightbulb,      help: "The avatar's lights show the state it is in: one color while it listens, a slow pulse while it works out a reply, its own color while it speaks, and that color faded while nothing is happening. Only the Robot avatar has lights."},
 };
+
+// The avatar's prop, with three levels in place of a switch (set on the backend, like a feature)
+export const PROP_LABEL: SwitchLabel = {
+    label : "Prop",
+    icon  : BsPostcard,
+    help  : "The avatar's own map, card, or screens. None: no prop at all. Shown: it holds it or has it out, and never raises it, reads it, or looks at it. Used: it also raises it and reads it while it works out a reply, looks at it as it answers, and glances at what the participant names. A task whose avatar has no prop stays on None.",
+};
+
+// Each level of the prop: its name in a list, its short name on the debug pill, and what it means
+export const PROP_LEVEL_LABELS: Record<PropLevel, DebugLabel & {short: string}> = {
+    none  : {label: "None",            short: "None",  help: "No prop at all: just the avatar."},
+    shown : {label: "Shown, not used", short: "Shown", help: "The avatar holds its prop or has it out, and never raises it, reads it, or looks at it."},
+    used  : {label: "Used",            short: "Used",  help: "The avatar raises its prop and reads it while it works out a reply, looks at it as it answers, and glances at what the participant names."},
+};
+
+// What shows in place of a choice of levels, for a task whose avatar has no prop
+export const PROP_NONE_NOTE = "This task has no prop";
 
 // The shared features that run the reply check (its checks' names in `reply_gate/gate.py`)
 export const REPLY_CHECK_FEATURES: readonly string[] = ["turn_end", "misheard"];

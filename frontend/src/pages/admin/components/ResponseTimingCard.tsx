@@ -21,6 +21,7 @@ import      { useMemo      } from "react";
 // From this project
 import type { ChatMessage, ChatSession, ReplyTiming                       } from "@/api";
 import      { MESSAGE_SOURCE_BACKCHANNEL                                  } from "@/api";
+import      { hasProp                                                     } from "@/pages/chat/chatModes";
 import      { TIMING_LABELS                                               } from "@/pages/common/debug/debugLabels";
 import      { featuresOff, formatMs, replyCheckMs, replyLlmMs, timingStat } from "@/pages/common/debug/useChatTimings";
 import      { Pill                                                        } from "./ui/Pill";
@@ -38,7 +39,7 @@ type TimingRow = {
     hold     : number | null;   // The reply gate's hold
     tts      : number | null;   // The first sentence's speech
     gapAfter : number | null;   // Its audio ended -> the participant's first word after it (negative: before it ended)
-    off      : string[];        // Shared features switched off for it
+    off      : string[];        // Shared features switched off for it, and its prop when that wasn't in use
 };
 
 // One timed column: the row field it shows, its heading, and what it measures
@@ -61,7 +62,8 @@ const TIMING_COLUMNS: TimingColumn[] = [
 // Rows
 // --------------------------------------------------------------------------------
 // The chat's timed replies in order (a reply with no saved timing, and no timestamps for a delay or a gap after, is left out)
-function timingRows(messages: ChatMessage[]): TimingRow[] {
+// (`withProp`: the chat's task gives its avatar a prop, so a reply that ran without it in use says so)
+function timingRows(messages: ChatMessage[], withProp: boolean): TimingRow[] {
     const rows : TimingRow[] = [];
     let number = 0;
     messages.forEach((message: ChatMessage, index: number) => {
@@ -97,7 +99,7 @@ function timingRows(messages: ChatMessage[]): TimingRow[] {
             hold     : stage((saved: ReplyTiming) => saved.hold_ms),
             tts      : stage((saved: ReplyTiming) => saved.tts_ms),
             gapAfter,
-            off      : (timing === null) ? [] : featuresOff(timing),
+            off      : (timing === null) ? [] : featuresOff(timing, withProp),
         });
     });
     return rows;
@@ -111,7 +113,7 @@ function timingRows(messages: ChatMessage[]): TimingRow[] {
 export function ResponseTimingCard({session}: {
     session : ChatSession;  // The completed chat, with its messages
 }): ReactElement | null {
-    const rows = useMemo((): TimingRow[] => timingRows(session.messages), [session.messages]);
+    const rows = useMemo((): TimingRow[] => timingRows(session.messages, hasProp(session.chat_type)), [session.messages, session.chat_type]);
     if (rows.length === 0) return null;
 
     // How many replies were held
@@ -144,7 +146,7 @@ export function ResponseTimingCard({session}: {
                         <tr className="text-left text-[11px] uppercase tracking-wide text-admin-subtext">
                             <th className="px-3 py-2 font-semibold">#</th>
                             {TIMING_COLUMNS.map((column: TimingColumn) => <th key={column.key} className="px-3 py-2 font-semibold whitespace-nowrap" title={column.help}>{column.label}</th>)}
-                            <th className="px-3 py-2 font-semibold whitespace-nowrap" title="Shared features switched off for this reply">Off</th>
+                            <th className="px-3 py-2 font-semibold whitespace-nowrap" title="Shared features switched off for this reply, and its avatar's prop when that wasn't in use">Off</th>
                             <th className="px-3 py-2 font-semibold">What it said</th>
                         </tr>
                     </thead>

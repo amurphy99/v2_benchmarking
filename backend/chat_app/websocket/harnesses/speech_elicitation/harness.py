@@ -31,6 +31,8 @@ signs of listening when the user pauses, most of them with a short sound in its
 own voice (`cues.py`; the clips are synthesized once and sent in the setup).
 With `no_cues` the reply still picks a behavior (it's logged), but each plan goes
 out cut down to the conversation state it sets, so the avatar shows nothing of it.
+The avatar has no prop in this task, so its prop setting has the one level `none`
+(`features/props/`), which each chat records.
 
 The avatar's conversation state follows the turn in both conditions (the shared
 `TurnState` cue, and each plan here). With the state lights on
@@ -58,6 +60,7 @@ from   ..avatar                       import condition_plan, send_avatar_plan, s
 from   ..base                         import ChatHarness, ResponseOutcome, TurnAttempt
 from   ..cues                         import BackToListening, TurnState
 from   ..features.overlap.cue         import Overlap
+from   ..features.props.setting       import PROP_LEVELS_NO_PROP, PropSetting
 from   ..features.reply_gate.gate     import MisheardCheck, ReplyGate, TurnEndCheck
 from   ..features.state_lights.lights import StateLights
 from    .behaviors                    import reply_plan, setup_for, start_plan, thinking_plan
@@ -122,10 +125,11 @@ class ElicitationOutcome(ResponseOutcome):
 # Open with the topic's question, and answer every turn with a reaction and another question
 class SpeechElicitationHarness(ChatHarness):
     NAME       = "speech_elicitation"
-    CONDITIONS = ("cues", "no_cues")
-    VARIANTS   = ELICITATION_VARIANTS
-    FEATURES   = (ElicitationBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME, StateLights.NAME)
-    LANGUAGES  = ("en-US", "en-GB", "de-DE", "el-GR")
+    CONDITIONS  = ("cues", "no_cues")
+    VARIANTS    = ELICITATION_VARIANTS
+    FEATURES    = (ElicitationBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME, StateLights.NAME)
+    PROP_LEVELS = PROP_LEVELS_NO_PROP
+    LANGUAGES   = ("en-US", "en-GB", "de-DE", "el-GR")
 
     # The avatar opens the chat itself, so the context starts empty
     CONTEXT_OPENER = None
@@ -149,6 +153,7 @@ class SpeechElicitationHarness(ChatHarness):
         self.state_lights = StateLights(self, self.send_setup)
         self.backchannels = ElicitationBackchannels(self, self.state_lights)
         self.overlap      = Overlap(self)
+        self.props        = PropSetting(self)
         self.cues         = [TurnState(self), QuietPrompt(self), self.backchannels, self.overlap]
         if self.with_cues: self.cues += [BackToListening(self)]
 

@@ -3,25 +3,27 @@
 `@frontend/src/pages/admin/study/components/ChatStepFields`
 
 Everything one chat of a session runs with. On the left, what runs: the task,
-its version (a map, a scenario, or a topic), its cues, and each shared feature.
-On the right, how the participant's page shows it: subtitles, the avatar, and
-whether the task's reveal shows once the chat ends.
+its version (a map, a scenario, or a topic), its cues, its avatar's prop, and
+each shared feature. On the right, how the participant's page shows it:
+subtitles, the avatar, and whether the task's reveal shows once the chat ends.
 
 Picking another task starts its settings over (its first version, cues and
-features on). Switching the cues switches every feature with them, and each
-feature can then be switched on its own, so a step can run any mix the study
-needs. The tasks and versions offered are the chat page's own
-(`pages/chat/chatModes.ts`).
+features on, its prop in use). Switching the cues switches every feature with
+them and moves the prop between Used and Shown, and each can then be set on its
+own, so a step can run any mix the study needs. A task whose avatar has no prop
+shows the prop's dropdown locked on None. The tasks, versions, and prop levels
+offered are the chat page's own (`pages/chat/chatModes.ts`).
 
 */
 import type { ChangeEvent, ReactElement } from "react";
 
 // From this project
-import type { ChatStep                                             } from "@/api";
+import type { ChatStep, PropLevel                                  } from "@/api";
 import type { ChatMode, ChatVariant                                } from "@/pages/chat/chatModes";
 import      { CHAT_MODES                                           } from "@/pages/chat/chatModes";
 import type { AvatarEntry                                          } from "@/pages/common/avatar/avatarRegistry";
 import      { AVATARS                                              } from "@/pages/common/avatar/avatarRegistry";
+import      { PROP_LABEL, PROP_LEVEL_LABELS, PROP_NONE_NOTE        } from "@/pages/common/debug/debugLabels";
 import      { featureLabel                                         } from "@/pages/common/debug/debugLabels";
 import      { AdminSwitch                                          } from "../../components/ui/AdminSwitch";
 import      { chatModeOf, chatStepFor, cuesOn, hasReveal, withCues } from "../protocolSteps";
@@ -35,6 +37,10 @@ const CHAT_FEATURE_HINTS: Record<string, string> = {
     overlap      : "When the participant talks over the avatar, it pauses, goes on, or gives up its turn, by how much they say.",
     state_lights : "The Robot avatar's lights show whether it is listening, working out a reply, speaking, or idle.",
 };
+
+// What the cues switch does, and what it also does for a task whose avatar has a prop
+const CHAT_CUES_HINT      = "The avatar's gestures, glances, and expressions. Switching this switches every feature below with it";
+const CHAT_CUES_PROP_HINT = ", and moves the prop between Used and Shown";
 
 // A column of settings under its heading
 const CHAT_FIELDS_COLUMN  = "flex flex-col gap-4";
@@ -56,6 +62,11 @@ export function ChatStepFields({step, disabled, onChange}: {
     // Another task starts over on its own first version, with its cues and features on
     const pickTask = (event: ChangeEvent<HTMLSelectElement>): void => {
         onChange(chatStepFor(CHAT_MODES[Number(event.target.value)], step));
+    };
+
+    // The prop's level, by its place in the dropdown (whose options are the task's own levels, in order)
+    const pickProp = (levels: readonly PropLevel[], event: ChangeEvent<HTMLSelectElement>): void => {
+        onChange({...step, prop: levels[event.target.selectedIndex]});
     };
 
     return (
@@ -85,8 +96,17 @@ export function ChatStepFields({step, disabled, onChange}: {
                         ) : null}
 
                         {mode.hasCues ? (
-                            <StepSetting hint="The avatar's gestures, glances, and expressions. Switching this switches every feature below with it." label="Behavioral cues">
+                            <StepSetting hint={`${CHAT_CUES_HINT}${(mode.propLevels.length > 1) ? CHAT_CUES_PROP_HINT : ""}.`} label="Behavioral cues">
                                 <AdminSwitch checked={cuesOn(step)} disabled={disabled} label="Behavioral cues" onChange={(on: boolean) => onChange(withCues(step, mode, on))} />
+                            </StepSetting>
+                        ) : null}
+
+                        {/* The avatar's prop: one of the task's levels (a task whose avatar has none is locked on None) */}
+                        {(step.prop !== "") ? (
+                            <StepSetting hint={(mode.propLevels.length < 2) ? `${PROP_NONE_NOTE}.` : PROP_LEVEL_LABELS[step.prop].help} label={PROP_LABEL.label} layout="below">
+                                <select className={STEP_FIELD_CLASS} disabled={disabled || (mode.propLevels.length < 2)} onChange={(event: ChangeEvent<HTMLSelectElement>) => pickProp(mode.propLevels, event)} value={step.prop}>
+                                    {mode.propLevels.map((level: PropLevel) => <option key={level} value={level}>{PROP_LEVEL_LABELS[level].label}</option>)}
+                                </select>
                             </StepSetting>
                         ) : null}
 

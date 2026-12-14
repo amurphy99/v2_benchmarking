@@ -18,6 +18,15 @@ to the state they set (`condition_plan`), so the state changes at the same
 moments in both, and an avatar's state lights can follow it in either
 (`features/state_lights/`).
 
+A task chat's avatar can also have a prop of its own (its map, its card). Each
+of its plans is built whole, with three parts beside the state it sets: the
+prop's coming and going, its use (it is raised, lowered, and looked at), and the
+avatar's other cues (its faces, its movements, and where else it looks).
+`prop_plan` sends the parts a chat shows. The prop has a setting of its own
+(`features/props/`), with three levels: no prop at all, a prop that is shown and
+never used, and a prop in use. So a chat without cues can still use its prop,
+and a chat with cues can run with its prop only shown, or with none.
+
 A setup can also carry a few short sounds in the avatar's own voice ("mm-hm",
 "yeah") for plans to play by name. `synthesize_sounds` makes them with the same
 text-to-speech voice the chat's replies use, once per process for each voice.
@@ -45,6 +54,18 @@ AvatarPlan  = dict[str, object]
 
 # A setup's `sounds`: each name's clip as base64 PCM (16-bit mono) and its sample rate (§2)
 AvatarSounds = dict[str, dict[str, object]]
+
+# Gaze frames on a prop (`HARNESS_PROTOCOL.md` §9.4): a look there is part of what the prop does
+PROP_GAZE_FRAMES = frozenset({"map", "card", "laptop", "hologram_left", "hologram_right"})
+
+# What a step says about when it runs, and not what it does (§3.2)
+STEP_TIMING_KEYS = ("start_on", "wait_ms", "hold_audio_ms", "response_id", "ms")
+
+# What a `prop` action says about the prop coming and going (§3.3): the rest of it is the prop's use
+PROP_PRESENCE_KEYS = ("hold", "screens")
+
+# The eyes while a reply is worked out with no prop to turn to: up and aside (gaze units, §8.1)
+THINKING_LOOK = {"on": "user", "offset": [0.55, -0.55]}
 
 # Clips synthesized so far, by voice and words spoken (every chat in one language shares a voice)
 _sound_clips: dict[tuple[str, str], dict[str, object]] = {}
@@ -95,6 +116,21 @@ async def synthesize_sounds(words: dict[str, str], language: ChatLanguage) -> Av
 def listening_plan(turn: int) -> AvatarPlan:
     return {"id": f"t{turn}-listen", "turn": turn, "steps": [{"prop": {"raise": 0}, "gaze": "release"}]}
 
+# Take the prop to where a level set partway through a chat leaves it (None: it is there already)
+def prop_level_plan(
+    turn   : int,         # The harness's turn number (in the plan's id)
+    held   : str | None,  # The prop the avatar holds through the chat (None for one that is out only for a turn)
+    before : str,         # The level the prop was set to
+    after  : str,         # The level it is set to now
+) -> AvatarPlan | None:
+    # Put away, brought out lowered, or lowered where it is (the eyes come off a prop that was in use)
+    eyes = {"gaze": "release"} if (before == "used") else {}
+    if   after  == "none": step = {"prop": {"hold": None}, **eyes}
+    elif before == "none": step = {"prop": {"hold": held}} if (held is not None) else None
+    elif before == "used": step = {"prop": {"raise": 0}, **eyes}
+    else:                  step = None
+    return None if (step is None) else {"id": f"t{turn}-prop-{after}", "turn": turn, "steps": [step]}
+
 # Set the conversation state now, and nothing else
 def state_plan(state: str, turn: int) -> AvatarPlan:
     return {"id": f"t{turn}-{state}", "turn": turn, "steps": [{"state": state}]}
@@ -113,3 +149,54 @@ def state_only(plan: AvatarPlan) -> AvatarPlan:
     kept  = {key: plan[key] for key in ("id", "turn", "expire_ms") if key in plan}
     steps = [{key: step[key] for key in ("start_on", "wait_ms", "state") if key in step} for step in plan["steps"] if "state" in step]
     return {**kept, "steps": steps}
+
+
+# --------------------------------------------------------------------------------
+# Plans for a Chat With a Prop
+# --------------------------------------------------------------------------------
+# Cut a plan to what a chat shows: its cues' part, and what its prop's level leaves of the prop
+# (whole with cues and the prop in use, and only the state it sets when nothing else is left)
+def prop_plan(plan: AvatarPlan, with_cues: bool, level: str) -> AvatarPlan:
+    if with_cues and (level == "used"): return plan
+
+    # Each step's parts (a step with nothing left, not even a moment to measure from, is left out)
+    steps = [kept for kept in (_shown_step(step, with_cues, level) for step in plan["steps"]) if kept]
+    shown = {**plan, "steps": steps}
+    return shown if any(_shows(step) for step in steps) else state_only(shown)
+
+# Keep the parts of a step a chat shows: its moment, its state, and what the prop's level leaves
+# (everything else only with cues)
+def _shown_step(step: dict[str, object], with_cues: bool, level: str) -> dict[str, object]:
+    kept = {}
+    for key, value in step.items():
+        if   (key in STEP_TIMING_KEYS) or (key == "state"): kept[key] = value
+        elif key == "prop":                                 kept.update(_shown_prop(value, level))
+        elif key == "gaze":                                 kept.update(_shown_gaze(value, with_cues, level))
+        elif with_cues:                                     kept[key] = value
+    return kept
+
+# Keep what a prop's level leaves of a `prop` action: all of it in use, and nothing for no prop
+# (shown, only its coming and going: never how far it is raised)
+def _shown_prop(prop: dict[str, object], level: str) -> dict[str, object]:
+    if level == "used": return {"prop": prop}
+    if level == "none": return {}
+
+    # The time it takes stays only with a coming or a going to take it
+    there = {key: prop[key] for key in PROP_PRESENCE_KEYS if key in prop}
+    if there and ("move_ms" in prop): there["move_ms"] = prop["move_ms"]
+    return {"prop": there} if there else {}
+
+# Keep a look at the prop only while the prop is in use, and any other look only with cues
+# (in use without cues, that other look lets the eyes go, so no look at the prop is left holding them)
+def _shown_gaze(gaze: object, with_cues: bool, level: str) -> dict[str, object]:
+    if _looks_at_prop(gaze): return {"gaze": gaze} if (level == "used") else {}
+    if with_cues:            return {"gaze": gaze}
+    return {"gaze": "release"} if (level == "used") else {}
+
+# Whether a step still shows anything beside its moment and its state
+def _shows(step: dict[str, object]) -> bool:
+    return any((key not in STEP_TIMING_KEYS) and (key != "state") for key in step)
+
+# Whether a step's gaze is a look at a prop (the other gaze is the word "release")
+def _looks_at_prop(gaze: object) -> bool:
+    return isinstance(gaze, dict) and (gaze["on"] in PROP_GAZE_FRAMES)

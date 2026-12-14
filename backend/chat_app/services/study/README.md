@@ -91,7 +91,7 @@ asks them to wait before that step until the researcher releases it.
 |---|---|
 | `questionnaire` | `questionnaire`: the id of a file in `questionnaires/` |
 | `text_page` | `text_page`: the id of a file in `text_pages/` (instructions, or a break: the file says which) |
-| `chat` | `chat_type`, `condition`, `variant`, `features`, `subtitles`, `avatar`, `show_reveal` (below) |
+| `chat` | `chat_type`, `condition`, `variant`, `features`, `prop`, `subtitles`, `avatar`, `show_reveal` (below) |
 
 A `chat` step holds everything one chat runs with:
 
@@ -100,7 +100,8 @@ A `chat` step holds everything one chat runs with:
 | `chat_type` | The chat type that runs: a name in `websocket/harnesses/registry.py` |
 | `condition` | Its cue set, one of the chat type's `CONDITIONS` (`cues` or `no_cues`) |
 | `variant` | Its task content, one of the chat type's `VARIANTS`: a map, a scenario, or a topic |
-| `features` | Each of the chat type's shared features (`FEATURES`: backchannels, the two reply checks, overlap, state lights), `true` or `false`, as the chat starts. Each one is switched on its own, whatever the condition |
+| `features` | Each of the chat type's shared features (`FEATURES`: backchannels, the two reply checks, overlap, and state lights), `true` or `false`, as the chat starts. Each one is switched on its own, whatever the condition |
+| `prop` | The level its avatar's prop starts at, one of the chat type's `PROP_LEVELS`: `none` (no prop at all), `shown` (the avatar holds it or has it out, and never uses it), or `used` (it also raises it, reads it, and looks at it as the turn goes). A chat type whose avatar has a map or a card takes any of the three, whatever its condition; `speech_elicitation`, whose avatar has no prop, takes only `none` |
 | `subtitles` | Whether the participant's page shows the caption |
 | `avatar` | The avatar shown, one of `ChatRun.AVATAR_CHOICES`, or `""` for the account's own |
 | `show_reveal` | Whether the participant is shown the task's reveal once the chat ends (the avatar's map and path, its card, or the threads) |
@@ -110,7 +111,7 @@ A `chat` step holds everything one chat runs with:
     {"kind": "questionnaire", "questionnaire": "sample_pre_session", "gate": false},
     {"kind": "chat", "chat_type": "map_task", "condition": "cues", "variant": "hcrc_3",
      "features": {"backchannels": true, "turn_end": true, "misheard": true, "overlap": false, "state_lights": true},
-     "subtitles": false, "avatar": "", "show_reveal": false, "gate": false},
+     "prop": "used", "subtitles": false, "avatar": "", "show_reveal": false, "gate": false},
     {"kind": "text_page", "text_page": "sample_break", "gate": true}
 ]
 ```
@@ -121,17 +122,22 @@ materials have no text page `old_break`.", "Step 1, `gate`: Input should be a va
 boolean."):
 
 * a key it doesn't know, or a value of another type (`"true"` for `true`);
-* a chat type, condition, variant, or avatar that doesn't exist, and a questionnaire or
-  text page the library doesn't have;
-* a chat step that leaves out its condition, its variant, or any of its chat type's
-  features. Nothing a chat runs with is left to a default, so a saved step never changes
-  meaning when a default does. (A chat type without conditions, variants, or features
-  takes `""` and `{}`.)
+* a chat type, condition, variant, prop level, or avatar that doesn't exist, and a
+  questionnaire or text page the library doesn't have;
+* a chat step that leaves out its condition, its variant, any of its chat type's features,
+  or its prop's level. Nothing a chat runs with is left to a default, so a saved step never
+  changes meaning when a default does. (A chat type without conditions, variants, features,
+  or a prop setting takes `""`, `{}`, and `""`.)
 
 Because a step names every feature, a chat type that gains one needs a data migration that
 adds the new switch to every saved chat step: in `StudyProtocol.steps`, and in each session's
 own copy (`StudyStep.config`). `migrations/0015_state_lights_step_switch.py` is the worked
 example. It adds the switch as off, so no protocol that was already designed changes.
+`migrations/0018_prop_step_setting.py` does the same for a new key, `prop`, and it does
+change one thing in a protocol that was already designed. A step with cues gets `used`, as
+it ran before. A step without cues gets `shown`, where its avatar had no prop before the
+setting existed: it now holds its map or card and leaves it alone. Set such a step to `none`
+to run it exactly as it ran before.
 
 Only `gate`, `subtitles`, `avatar`, and `show_reveal` have defaults (off, off, the
 account's own, off).
@@ -277,13 +283,13 @@ the condition. A study account can open no other chat.
   recording to be stored.
 * **After a restart**, the earlier attempts stay on record and keep their numbers, but
   only attempts that began after it decide the step's state (`counts` in the API).
-* **The run records what ran**: the step's condition, variant, and switches
-  (`ChatRun.features`), its `subtitles`, and its avatar (the one the client reports when
-  the step leaves the avatar to the account). The chat never starts in debug mode,
-  whatever the account's switch says.
-* **The switches hold.** The `set_feature` command is refused in a study step's chat, from
-  its own client and from an admin listener alike, so the chat runs as its step says from
-  start to end. A listener is told which step the chat runs as (`session_info.study_step`),
+* **The run records what ran**: the step's condition, variant, switches
+  (`ChatRun.features`), and prop level (`ChatRun.prop`), its `subtitles`, and its avatar
+  (the one the client reports when the step leaves the avatar to the account). The chat
+  never starts in debug mode, whatever the account's switch says.
+* **The switches hold.** The `set_feature` and `set_prop` commands are refused in a study
+  step's chat, from its own client and from an admin listener alike, so the chat runs as its
+  step says from start to end. A listener is told which step the chat runs as (`session_info.study_step`),
   and the live chat page then shows the switches without letting them be changed.
 * **The reveal.** A step with `show_reveal` off never sends the task's reveal
   (`task_reveal`) to the participant's browser.

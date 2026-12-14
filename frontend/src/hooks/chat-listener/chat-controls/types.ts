@@ -1,3 +1,6 @@
+// From this project
+import type { PropSetting } from "@/api";
+
 // --------------------------------------------------------------------------------
 // Types
 // --------------------------------------------------------------------------------
@@ -11,6 +14,7 @@ export type ControlState = {
     response_mode     : ResponseMode;
     recording_enabled : boolean;
     features          : Record<string, boolean>;   // The chat type's shared features by name, on or off ({} for none; `set_feature` switches one)
+    prop              : PropSetting;               // The level its avatar's prop is set to ("" for a chat type without the setting; `set_prop` sets it)
 };
 
 // Process backend "ack" responses
@@ -35,6 +39,7 @@ export type PendingKey =
     | "send_custom"
     | "set_recording"
     | "set_feature"
+    | "set_prop"
     | "end_chat";
 
 

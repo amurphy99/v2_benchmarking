@@ -6,7 +6,8 @@ Built from the backend's `reply_timing` frames (`useChatTimings`), which come
 for every chat. At the top, each number's latest value and the chat's average:
 the delay the participant heard, the reply's own model calls, the reply check,
 and the first sentence's speech. Below, the latest replies, newest first, each
-broken down into its stages, with any shared feature that was off for it. The
+broken down into its stages, with any shared feature that was off for it, and
+its avatar's prop when that wasn't in use. The
 delay waits for the participant's page to report that the reply's audio
 started, so a robot's replies (which play their own speech) show none.
 
@@ -31,9 +32,10 @@ const LIVE_TIMING_NUMBERS: TimingName[] = ["delay", "llm", "check", "tts"];
 // Live Timing Panel
 // ================================================================================
 // Each number's latest value and average, then the latest replies stage by stage
-export function LiveTimingPanel({timings, replies}: {
-    timings : ChatTimings;          // Each number's latest value and average
-    replies : ReplyTimingFrame[];   // Every reply's record, oldest first
+export function LiveTimingPanel({timings, replies, withProp}: {
+    timings  : ChatTimings;          // Each number's latest value and average
+    replies  : ReplyTimingFrame[];   // Every reply's record, oldest first
+    withProp : boolean;              // The chat's task gives its avatar a prop (a reply that ran without it in use says so)
 }): ReactElement {
     const recent = replies.slice(-LIVE_TIMING_RECENT_REPLIES).reverse();
     return (
@@ -53,16 +55,16 @@ export function LiveTimingPanel({timings, replies}: {
             <div className="rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden">
                 <div className="px-3 py-2 border-b border-admin-border text-sm font-semibold text-admin-text">Latest replies</div>
                 {(recent.length === 0) ? <p className="m-0 px-3 py-3 text-sm text-admin-subtext">No reply timed yet.</p> : null}
-                {recent.map((reply: ReplyTimingFrame, index: number) => <ReplyRow key={reply.response_id} number={replies.length - index} reply={reply} />)}
+                {recent.map((reply: ReplyTimingFrame, index: number) => <ReplyRow key={reply.response_id} number={replies.length - index} reply={reply} withProp={withProp} />)}
             </div>
         </div>
     );
 }
 
 
-// One reply: its place in the chat and its delay, its stages, and any feature that was off for it
-function ReplyRow({number, reply}: {number: number; reply: ReplyTimingFrame}): ReactElement {
-    const off    = featuresOff(reply);
+// One reply: its place in the chat and its delay, its stages, and what was off for it
+function ReplyRow({number, reply, withProp}: {number: number; reply: ReplyTimingFrame; withProp: boolean}): ReactElement {
+    const off    = featuresOff(reply, withProp);
     const stages = replyStages(reply, reply.delay_ms).map((stage: ReplyStage) => `${stage.label} ${formatMs(stage.ms)}${(stage.parts !== undefined) ? ` (${stage.parts.join(", ")})` : ""}`);
     return (
         <div className="px-3 py-2 border-b border-admin-border last:border-b-0 text-xs text-admin-subtext">

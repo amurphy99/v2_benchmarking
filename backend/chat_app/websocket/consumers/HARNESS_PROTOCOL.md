@@ -602,11 +602,34 @@ pipeline only carries them.
   user seems mid-thought, the reply gate sets `listening` again. From the start of a reply
   attempt until its audio has ended the cue sends nothing but that `thinking`, because any
   plan would drop the reply plan's waiting steps (§5).
-* **A chat without cues is sent the states and nothing else.** Each plan that sets a state
-  goes out cut down to the steps that set one (`harnesses/avatar.py`'s `state_only`), and
-  its setup switches every `auto` behavior off, so its face looks the same in every state.
-  The state still changes at the same moments as in a chat with cues, which is what an
-  avatar's state lights follow.
+* **A plan goes out in the parts its chat shows.** The avatar of `map_task`,
+  `cooperative_planning`, and `negotiation` has a prop of its own (its map, its card), and
+  the chat's prop setting says how much of it shows (`harnesses/features/props/`; `set_prop`
+  in `CLIENT_PROTOCOL.md` §2.3). Every plan is built whole and sent in parts
+  (`harnesses/avatar.py`'s `prop_plan`):
+
+  | The prop's level | What goes out of each `prop` action | Each `gaze` on a prop's frame (§9.4) |
+  |---|---|---|
+  | `used` (where a chat with cues starts) | All of it | Goes out |
+  | `shown` (where a chat without cues starts) | Its coming and going: `hold`, `screens`, and their `move_ms`. Never a `raise` | Left out |
+  | `none` | Nothing | Left out |
+
+  So a `shown` map or card is picked up by the chat's first plan and then only held, lowered
+  and unread, and a chat at `none` is never sent a prop at all. The avatar's other cues
+  (every other action but `state`) go out with the `cues` condition. With the prop in use and
+  no cues, a step that looked anywhere else lets the eyes go (`"release"`), so no earlier look
+  at the prop is left holding them. The `state` is in every part.
+* **A chat with nothing to show is sent the states and nothing else.** Without cues, each
+  plan that sets a state and has no part of the prop left goes out cut down to the steps
+  that set one (`harnesses/avatar.py`'s `state_only`), and the chat's setup switches every
+  `auto` behavior off, so its face looks the same in every state. The state still changes at
+  the same moments as in a chat with cues, which is what an avatar's state lights follow.
+  `speech_elicitation`, whose avatar has no prop, is sent each plan whole with cues and cut
+  down to its states without them.
+* **A prop level set partway through a chat** (`set_prop`) takes the prop there at once, with
+  a plan of its own (`prop_level_plan`): put away for `none` (`"hold": null`), brought back
+  out lowered from `none`, and lowered with the eyes let go when it goes out of use. Like any
+  newer plan, it drops the waiting steps of a reply's plan still under way (§5).
 * **State lights** are a shared feature (`harnesses/features/state_lights/`). While it is on,
   the setup's `lights` carries its table (`STATE_LIGHTS` in its `config.py`, all on every
   zone: a paler lilac while `idle`, green while `listening`, yellow while `thinking`, and

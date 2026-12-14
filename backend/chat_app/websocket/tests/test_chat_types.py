@@ -4,9 +4,10 @@ Chat-type selection, and when a reply's effects apply.
 `backend.chat_app.websocket.tests.test_chat_types`
 
 Covers the boundary that turns `chat_type`, `condition`, and `variant` into a
-harness (and refuses an unrecognized `avatar` or `subtitles` with them), the
-unguided chat's scripted end-chat and pause replies, and the rule that a reply
-changes chat state only once its exchange is saved.
+harness (and refuses an unrecognized `avatar` or `subtitles` with them), a task
+chat's prop level from its connection to its run, the unguided chat's scripted
+end-chat and pause replies, and the rule that a reply changes chat state only
+once its exchange is saved.
 
 """
 from types         import SimpleNamespace
@@ -22,7 +23,8 @@ from django.contrib.auth import get_user_model
 from django.test         import TransactionTestCase
 
 # From this project
-from chat_app.models                               import Account, ChatSession, Profile
+from chat_app.models                               import Account, ChatRun, ChatSession, Profile, UserSettings
+from chat_app.services.db_services                 import ChatService
 from chat_app.websocket.harnesses.base             import ChatHarness, MoodPublisher, ResponseOutcome, ResponseTrigger, TurnAttempt
 from chat_app.websocket.harnesses.languages        import CHAT_LANGUAGES
 from chat_app.websocket.harnesses.registry         import CHAT_TYPES, ChatTypeRejected, build_harness
@@ -90,6 +92,30 @@ class ChatTypeSelectionTests(unittest.TestCase):
                 harness = build_harness(SimpleNamespace(), name, condition, None, ENGLISH_TAG, switches)
                 self.assertEqual({feature: switch.on for feature, switch in harness.features.items()}, switches, (name, condition))
 
+    # `PROP_LEVELS` names the levels a chat type's prop takes, and its chats start at the one their condition names:
+    # in use with cues and only shown without them where the avatar has a prop, `none` where it has none, and no
+    # setting at all for a chat type without one (a protocol's steps rely on it)
+    def test_each_chat_type_starts_its_prop_at_its_conditions_level(self) -> None:
+        with_prop = ("map_task", "cooperative_planning", "negotiation")
+        for name, harness_class in CHAT_TYPES.items():
+            levels = ("none", "shown", "used") if (name in with_prop) else ("none",) if (name == "speech_elicitation") else ()
+            self.assertEqual(harness_class.PROP_LEVELS, levels, name)
+            for condition in harness_class.CONDITIONS or (None,):
+                harness = build_harness(SimpleNamespace(), name, condition, None, ENGLISH_TAG)
+                start   = {"cues": "used", "no_cues": "shown"}[condition] if (name in with_prop) else ("none" if levels else "")
+                self.assertEqual(harness.prop_level, start, (name, condition))
+
+    # A study step's prop level replaces the one a chat type's condition names, whichever way they differ, and a
+    # step of a chat type without the setting (its level is "") leaves the harness as it is
+    def test_a_given_prop_level_replaces_the_conditions_own(self) -> None:
+        for name in ("map_task", "cooperative_planning", "negotiation"):
+            for condition in ("cues", "no_cues"):
+                for level in ("none", "shown", "used"):
+                    harness = build_harness(SimpleNamespace(), name, condition, None, ENGLISH_TAG, None, level)
+                    self.assertEqual(harness.prop_level, level, (name, condition, level))
+        self.assertEqual(build_harness(SimpleNamespace(), "speech_elicitation", "cues", None, ENGLISH_TAG, None, "none").prop_level, "none")
+        self.assertEqual(build_harness(SimpleNamespace(), "unguided", None, None, ENGLISH_TAG, {}, "").prop_level, "")
+
     # A chat type this backend doesn't have is refused
     def test_unknown_chat_type_is_refused(self) -> None:
         with self.assertRaises(ChatTypeRejected): build_harness(SimpleNamespace(), "nope", None, None, ENGLISH_TAG)
@@ -138,6 +164,64 @@ class ChatTypeRefusalTests(TransactionTestCase):
         self.assertEqual(await self._connect(None, "nope",   "on"   ), (False, 4005))
         self.assertEqual(await self._connect(None, "smiley", "maybe"), (False, 4005))
         self.assertFalse(await db_s2a(ChatSession.objects.exists)())
+
+
+# --------------------------------------------------------------------------------
+# A Task Chat's Prop
+# --------------------------------------------------------------------------------
+# A participant's planning chat on a real socket, with its recognizer, recording, sounds, and opening turn replaced
+class PropLevelConnectionTests(TransactionTestCase):
+    def setUp(self) -> None:
+        self.user = get_user_model().objects.create_user(username="prop_level_participant")
+        UserSettings.objects.create(profile=Profile.objects.create(account=Account.objects.create(user=self.user, role="patient")))
+
+        recorder_class = Mock()
+        recorder_class.return_value.finalize.return_value = None
+        for replacement in (
+            patch("chat_app.websocket.consumers.consumers.SpeechToTextProvider", new=Mock()),
+            patch("chat_app.websocket.consumers.consumers.SessionAudioRecorder", new=recorder_class),
+            patch("chat_app.websocket.harnesses.features.backchannels.cue.synthesize_sounds", new=AsyncMock(return_value={})),
+            patch.object(ChatService, "close_session",        new=AsyncMock(return_value=None)),
+            patch.object(ChatHandler, "request_harness_turn", new=Mock(return_value=None)),
+        ):
+            replacement.start()
+            self.addCleanup(replacement.stop)
+
+    # Send one command, and return every frame up to its ack, then the ack's body
+    async def frames_to_ack(self, socket: WebsocketCommunicator, name: str, data: object, command_id: str) -> tuple[list[dict[str, object]], dict[str, object]]:
+        await socket.send_json_to({"type": "command", "data": {"id": command_id, "name": name, "data": data}})
+        frames = []
+        while True:
+            frame = await socket.receive_json_from(timeout=CONNECT_TIMEOUT_SEC)
+            if (frame["type"] == "command_ack") and (frame["data"]["id"] == command_id): return frames, frame["data"]
+            frames.append(frame)
+
+    # A chat without cues starts with its card shown: the avatar picks it up, and the run records that level. A
+    # command then sets another for the rest of the chat, which puts the card away at once, and a level the chat
+    # type doesn't take is refused
+    async def test_a_chats_prop_starts_at_its_conditions_level_and_a_command_sets_another(self) -> None:
+        socket = WebsocketCommunicator(URLRouter(websocket_urlpatterns), "/ws/chat/")
+        socket.scope.update({"user": self.user, "source": "webapp", "chat_type": "cooperative_planning", "condition": "no_cues", "variant": None, "avatar": "robot", "subtitles": "off", "study_step": None})
+        self.assertTrue((await socket.connect(timeout=CONNECT_TIMEOUT_SEC))[0])
+
+        # 1) Its start: the card is picked up, and the control state names the level
+        opening, ack = await self.frames_to_ack(socket, "get_control_state", None, "start")
+        start_plan,  = [frame["data"] for frame in opening if frame["type"] == "avatar_plan"]
+        self.assertEqual((start_plan["steps"], ack["state"]["prop"]), ([{"prop": {"hold": "card"}, "state": "idle"}], "shown"))
+
+        # 2) No prop: the card is put away at once, with a plan of its own
+        before, set_ack = await self.frames_to_ack(socket, "set_prop", {"level": "none"}, "none")
+        after,  _       = await self.frames_to_ack(socket, "get_control_state", None, "after")
+        self.assertEqual((set_ack["ok"], set_ack["state"]["prop"]), (True, "none"))
+        self.assertEqual([frame["data"] for frame in (*before, *after) if frame["type"] == "avatar_plan"], [{"id": "t0-prop-none", "turn": 0, "steps": [{"prop": {"hold": None}}]}])
+
+        # 3) A level the chat type doesn't take changes nothing
+        _, refused = await self.frames_to_ack(socket, "set_prop", {"level": "raised"}, "raised")
+        self.assertEqual((refused["ok"], refused["state"]["prop"]), (False, "none"))
+        await socket.disconnect(timeout=CONNECT_TIMEOUT_SEC)
+
+        # 4) The run keeps the level the chat started at
+        self.assertEqual(await db_s2a(lambda: ChatRun.objects.get().prop)(), "shown")
 
 
 # ================================================================================

@@ -41,12 +41,18 @@ which of the avatar's ideas, turn-downs, and constraints they had heard. A
 read-back that was cut off is said again. If that call fails, the plan stays as
 it was saved.
 
-With the `cues` condition the avatar holds its own card, reads it over while it
-works out each reply, every reply carries an avatar plan for the behavior it
-picked (`behaviors.py`), and the cues run (`cues.py`, and the shared
-`BackToListening`), including signs of listening at the user's pauses. With
-`no_cues` the reply calls still pick a behavior (it's logged), but each plan goes
-out cut down to the conversation state it sets, so the avatar shows nothing of it.
+The avatar has a card of its own, at the level the chat's prop setting names
+(`features/props/`). In use (where a chat with cues starts), it holds the card,
+reads it over while it works out each reply, looks at it as the reply's behavior
+has it, writes each settled choice in, and glances at an item the user names.
+Shown (where a chat without cues starts), it only holds the card, lowered and
+unread. With none, it has no card at all. With the `cues` condition every reply
+also carries the reaction it picked (`behaviors.py`), and the cues run
+(`cues.py`), including signs of listening at the user's pauses. Each plan goes
+out with the parts its chat shows (`avatar.prop_plan`). Without cues and with the
+card out of use, the reply calls still pick a behavior (it's logged), but each
+plan goes out cut down to the conversation state it sets, so the avatar shows
+nothing of it.
 
 The avatar's conversation state follows the turn in both conditions (the shared
 `TurnState` cue, and each plan in `behaviors.py`). With the state lights on
@@ -82,14 +88,15 @@ from ....services.db_services         import ChatService
 from ....services.llm.chat_utilities  import prepare_LLM_messages
 from ....services.logging_utils       import RESET, BOLD, UNBOLD, LLM_MAIN
 from  ...services.bg_helpers          import fire_and_log
-from   ..avatar                       import condition_plan, send_avatar_plan, send_avatar_setup
+from   ..avatar                       import prop_plan, send_avatar_plan, send_avatar_setup
 from   ..base                         import ChatHarness, ResponseOutcome, TurnAttempt
 from   ..cues                         import BackToListening, TurnState
 from   ..features.intro.flow          import Intro, intro_after_cut_off, intro_record
 from   ..features.overlap.cue         import Overlap
+from   ..features.props.setting       import PROP_LEVELS_WITH_PROP, PropSetting
 from   ..features.reply_gate.gate     import MisheardCheck, ReplyGate, TurnEndCheck
 from   ..features.state_lights.lights import StateLights
-from    .behaviors                    import PLANNING_INTRO_BEHAVIORS, reply_plan, setup_for, start_plan, thinking_plan, writing_plan
+from    .behaviors                    import PLANNING_INTRO_BEHAVIORS, PLANNING_PROP, reply_plan, setup_for, start_plan, thinking_plan, writing_plan
 from    .config                       import PLANNING_HOLD_SEC, PLANNING_PIPELINE
 from    .cues                         import ItemGlance, PlanningBackchannels, QuietNudge
 from    .pipelines                    import PIPELINES, PlanningTurn
@@ -100,6 +107,7 @@ from    .response_models              import models_for_scenario
 
 if TYPE_CHECKING:
     from ...consumers.consumers                 import ChatConsumer
+    from  ..avatar                              import AvatarPlan
     from  ..base                                import CutOffReply, RevealView, SpeechRoute
     from  ..features.intro.flow                 import IntroState
     from  ..features.reply_gate.response_models import Clarify
@@ -136,9 +144,10 @@ class PlanningHarness(ChatHarness):
     A planning chat type subclasses this with its `NAME` and `VARIANTS`, and the two
     things below. It is not a chat type itself, so the registry never lists it.
     """
-    CONDITIONS = ("cues", "no_cues")
-    FEATURES   = (PlanningBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME, StateLights.NAME)
-    LANGUAGES  = PLANNING_LANGUAGES
+    CONDITIONS  = ("cues", "no_cues")
+    FEATURES    = (PlanningBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME, StateLights.NAME)
+    PROP_LEVELS = PROP_LEVELS_WITH_PROP
+    LANGUAGES   = PLANNING_LANGUAGES
 
     # What each planning chat type supplies
     STYLE     : PlanningStyle                   # Its own words: its instructions, fixed lines, and card labels
@@ -171,9 +180,12 @@ class PlanningHarness(ChatHarness):
         self.state_lights = StateLights(self, self.send_setup)
         self.backchannels = PlanningBackchannels(self, self.state_lights)
         self.overlap      = Overlap(self)
+        self.props        = PropSetting(self, held=PLANNING_PROP)
         self._tracking    : asyncio.Task[None] | None = None       # Work on the last saved exchange the next turn waits for (reply_then_track, or a cut-off reply)
-        self.cues         = [TurnState(self), self.backchannels, self.overlap]
-        if self.with_cues: self.cues += [BackToListening(self), ItemGlance(self), QuietNudge(self)]
+
+        # The cues every chat has, and the nudge with cues (two act only with cues or the card in use)
+        self.cues = [TurnState(self), self.backchannels, self.overlap, BackToListening(self, lambda: self.with_cues or self.props.used), ItemGlance(self)]
+        if self.with_cues: self.cues += [QuietNudge(self)]
 
         # Every reply to finished speech is checked first (each check runs in its switch's conditions;
         # the misheard one reads the ideas on the table as it runs)
@@ -187,10 +199,12 @@ class PlanningHarness(ChatHarness):
         # The shared features a command can switch partway through the chat, by name
         self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap, self.state_lights)}
 
-    # The connection is ready: set the avatar up, start it idle (holding its card with cues), show the participant's card, and open the chat
+    # Connection ready: set the avatar up and start it idle, show the participant's card, open the chat
+    # (it starts holding its card, unless the chat's prop is set to none)
     async def start(self) -> None:
         await self.send_setup()
-        await send_avatar_plan(self.consumer, condition_plan(start_plan(), self.with_cues))
+        await send_avatar_plan(self.consumer, self.shown(start_plan()))
+        self.props.live = True
         await send_task_card(self.consumer, self.STYLE, self.scenario, self.state, self.language)
         self.request_turn()
 
@@ -226,9 +240,9 @@ class PlanningHarness(ChatHarness):
 
     # Answer through the pipeline and propose the plan it leaves (the intro over, if it handed on)
     async def _reply(self, attempt: TurnAttempt, intro: IntroState | None) -> PlanningOutcome:
-        # The avatar thinks while it works out the reply, raising its card and reading it over with cues
+        # The avatar thinks while it works out the reply, raising and reading its card while it is in use
         # (published from here, not from a cue, so it always goes out before the reply's own plan)
-        await attempt.publish_plan(condition_plan(thinking_plan(self.turn_number), self.with_cues))
+        await attempt.publish_plan(self.shown(thinking_plan(self.turn_number, self.props.used)))
 
         # Answer the turn (a failed call says the scripted line, whose plan still lowers the card)
         started  = time.monotonic()
@@ -269,7 +283,7 @@ class PlanningHarness(ChatHarness):
         _log_clarify(question, time.monotonic() - started)
         return self._outcome(question.message, "curious", None, self.state, ())
 
-    # The outcome for a reply: the plan it proposes, its avatar plan (whole with cues), and the chat's end once approved
+    # A reply's outcome: the plan it proposes, its avatar plan as this chat shows it, and the chat's end
     def _outcome(
         self,
         message   : str,                       # What the avatar says
@@ -279,7 +293,9 @@ class PlanningHarness(ChatHarness):
         results   : tuple[ChangeResult, ...],  # Every change the exchange proposed
         follow_up : FollowUp | None = None,    # Tracking to start once the reply is saved
     ) -> PlanningOutcome:
-        plan = condition_plan(reply_plan(self.scenario, self.turn_number, behavior, about, _settled(self.state, state)), self.with_cues)
+        # A settled choice is written in only while the card is in use
+        settled = _settled(self.state, state) if self.props.used else []
+        plan    = self.shown(reply_plan(self.scenario, self.turn_number, behavior, about, settled))
         return PlanningOutcome(
             message       = message,
             task_snapshot = self.history_view(state),
@@ -290,6 +306,10 @@ class PlanningHarness(ChatHarness):
             results       = results,
             follow_up     = follow_up,
         )
+
+    # A plan as this chat shows it: the cues' part with cues, and what the card's level leaves of the card
+    def shown(self, plan: AvatarPlan) -> AvatarPlan:
+        return prop_plan(plan, self.with_cues, self.props.level)
 
     # Freeze the scenario, private constraints, proposed or committed decisions, and the intro's record
     def history_view(self, state: PlanningState | None = None) -> dict[str, object]:
@@ -322,7 +342,7 @@ class PlanningHarness(ChatHarness):
         await db_s2a(ChatService.save_task_snapshot)(self.consumer.session_id, self.history_view(state))
         self.state = state
         await send_task_card(self.consumer, self.STYLE, self.scenario, state, self.language)
-        if self.with_cues and settled: await send_avatar_plan(self.consumer, writing_plan(self.scenario, self.turn_number, settled))
+        if self.props.used and settled: await send_avatar_plan(self.consumer, self.shown(writing_plan(self.scenario, self.turn_number, settled)))
 
         # A turn of the avatar's own: the closing line once approved, or the read-back once finished
         if (state.stage == "approved") or ((state.stage == "planning") and state.all_agreed): self.request_turn()
