@@ -59,6 +59,7 @@ The response is always for CURRENT_STATE. A proposed transition takes effect
 AFTER this response is saved. Do not issue instructions for a different state.
 next_state must be CURRENT_STATE or ALLOWED_NEXT_STATE. Set goals_met only when
 all required goals have evidence and turns_after_this_reply reaches min_turns.
+Goals marked required=false are optional and do not block normal progression.
 
 Use user_declined_state only for a clear refusal of the current topic/activity.
 Use user_requested_end only for an explicit request to end the whole chat.

@@ -14,6 +14,8 @@ from rest_framework.exceptions import PermissionDenied
 from ..models import (ChatSession, SessionAudio, ChatMessage, ChatBiomarkerScore, ChatWord, Account, Profile, Access, UserSettings, Reminder, Goal, 
                       AlbumImage, RAGInstructions, ProfileEntry, ProfileEvidence, ProfilingJob)
 from ..profile_schema import PROFILE_TAG_CHOICES
+from ..activity_schema import StateDefinition, validate_placeholders
+from ..services.activity_definitions import create_instruction, update_instruction, DefinitionConflict
 from ..helpers.downloadHelpers import get_download_data
 
 from django.conf                             import settings as django_settings
@@ -47,10 +49,72 @@ class GoalSerializer(serializers.ModelSerializer):
     def get_remaining(self, obj): return obj.remaining
     
 class RAGInstructionsSerializer(serializers.ModelSerializer):
+    """Expose drafts/publications while routing every write through revision checks."""
+
+    expected_revision = serializers.IntegerField(write_only=True, required=False, min_value=1)
+    name = serializers.RegexField(r"^[a-z][a-z0-9_]*$", max_length=100)
+    instructions = serializers.CharField(max_length=30000)
+    description = serializers.CharField(max_length=2000)
+    instruction_order = serializers.IntegerField(min_value=1, required=False)
+
     class Meta:
         model  = RAGInstructions
-        fields = ("id", "name", "instructions", "description", "activity", "instruction_order")
-        read_only_fields = ("id", "activity")
+        fields = ("id", "name", "instructions", "description", "activity", "instruction_order",
+                  "revision", "draft_spec", "spec_revision", "variable_values", "compilation_status", "compilation_error",
+                  "published_definition", "published_revision", "published_at", "expected_revision")
+        read_only_fields = ("id", "activity", "revision", "spec_revision", "compilation_status", "compilation_error",
+                            "published_definition", "published_revision", "published_at")
+
+    def validate(self, attrs):
+        """Validate generated/manual contracts with the same schema used by publication."""
+        if self.instance:
+            if "expected_revision" not in attrs:
+                raise serializers.ValidationError({"expected_revision": "Reload this instruction and supply its revision."})
+            if attrs.get("name", self.instance.name) != self.instance.name:
+                raise serializers.ValidationError({"name": "The state identifier cannot be changed."})
+        elif "draft_spec" in attrs or "variable_values" in attrs:
+            raise serializers.ValidationError("Create the instruction first, then review its generated specification.")
+        if "draft_spec" in attrs:
+            try:
+                spec = StateDefinition.model_validate(attrs["draft_spec"])
+                validate_placeholders(attrs.get("instructions", self.instance.instructions), spec)
+                attrs["draft_spec"] = spec.model_dump()
+            except ValueError as error:
+                raise serializers.ValidationError({"draft_spec": str(error)}) from error
+        if "variable_values" in attrs and not isinstance(attrs["variable_values"], dict):
+            raise serializers.ValidationError({"variable_values": "Enter an object of declared values."})
+        return attrs
+
+    def create(self, validated_data):
+        """Create a draft and queue compilation, leaving publication to the researcher."""
+        validated_data.pop("expected_revision", None)
+        try:
+            return create_instruction(validated_data)
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from error
+
+    def update(self, instance, validated_data):
+        """Reject stale editors instead of silently overwriting another researcher's work."""
+        expected = validated_data.pop("expected_revision")
+        validated_data.pop("name", None)
+        try:
+            return update_instruction(instance.pk, validated_data, expected)
+        except DefinitionConflict as error:
+            raise InstructionRevisionConflict(str(error)) from error
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from error
+
+
+class InstructionRevisionConflict(serializers.ValidationError):
+    """Return an explicit conflict status for concurrent authoring edits."""
+
+    status_code = 409
+
+
+class InstructionRevisionSerializer(serializers.Serializer):
+    """Require the draft revision for compile, preview, and publish actions."""
+
+    expected_revision = serializers.IntegerField(min_value=1)
     
 class UserSerializer(serializers.ModelSerializer):
     class Meta:

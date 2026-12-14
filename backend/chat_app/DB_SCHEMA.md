@@ -1,7 +1,7 @@
 # Database schema
 
-Updated December 9, 2026. This describes the Django model definitions, including
-the new profiling migrations. A deployed database changes only when migrations run.
+Updated December 12, 2026. This describes the Django model definitions, including
+profiling and state authoring. A deployed database changes only when migrations run.
 
 The **main database** (`default`, models in `chat_app/models.py`) owns the source
 data. The **vector database** (`vector`, models in `rag_vectorstore/models.py`)
@@ -21,8 +21,37 @@ holds search indexes that can be rebuilt. The database router keeps them separat
 | `ChatBiomarkerScore` | A session's biomarker measurement, score type, and optional message/time interval. |
 | `AlbumImage` | Topic image URL and photographer credit; sessions may reference one. These are not participant photo uploads. |
 | `UserSettings`, `Goal`, `Reminder` | One settings row and conversation goal per participant; any number of calendar reminders. |
-| `Activity`, `RAGInstructions` | An activity's ordered state instructions. State names are unique within each activity. |
+| `Activity`, `RAGInstructions` | Ordered state drafts and their last published instructions/specifications/values. State names are unique within each activity. |
+| `InstructionCompilationJob` | Durable, source-revision-bound instruction compilation with leases/retries. |
 | `LLMTurnLog` | Session/user, activity/state progress, latency, and structured planner/responder logs for a saved turn. |
+
+## Activity authoring records
+
+`RAGInstructions` retains its existing activity, identifier, description, source text,
+and order. New fields separate researcher drafts from live publications:
+
+| Fields | Meaning |
+|---|---|
+| `revision`, `draft_spec`, `spec_revision` | Optimistic editor revision, validated structured draft, and the revision the specification matches. A stale specification cannot be published. |
+| `variable_values` | Current draft's typed variable overrides; absent values use declared defaults. |
+| `compilation_status`, `compilation_error` | Queued/running/ready/failed status and concise diagnostic information. |
+| `published_definition`, `published_revision` | Last reviewed snapshot: source/rendered instructions and goals, declarations, values, description, and order. Draft-only rows are excluded from live loading. |
+| `published_at`, `published_by` | Publication timestamp and optional staff reviewer. Deleting the reviewer retains the publication. |
+
+Specifications are versioned JSON validated by `activity_schema.StateDefinition`.
+Goals include stable IDs, descriptions, evidence actors, and required/optional flags.
+Variables support text, text lists, integers, and booleans. Reply limits currently
+control progression; minimum/target/maximum duration fields are metadata for timed
+pacing. There is one retained publication per row, not a complete revision archive.
+
+`InstructionCompilationJob` belongs to an instruction with a unique
+`(instruction, source_revision)` pair. `source` freezes the name, source instructions,
+description, and previous specification. `compiler_version`/`model_name` identify the
+compiler. `status`, `attempt_count`, `available_at`, `lease_token`, and
+`lease_expires_at` support retries/recovery; `error`, `created_at`, and `finished_at`
+record diagnostics. Deleting an instruction cascades its jobs. Compilers never publish
+their output automatically and cannot commit results against an expired lease or a
+newer editor revision. All records use the main database; no vector migration is needed.
 
 ## Participant profile records
 
@@ -169,18 +198,24 @@ policy in the main DB.
 
 ## Migrations and implementation boundary
 
-Schema migrations: `chat_app/0007_participant_profiles` and
-`rag_vectorstore/0003_participant_profiles`. Apply them through the project's
-configured Django environment, once for each database:
+Normal backend startup generates migrations from the current Django models and
+applies them to both databases before starting Daphne:
 
 ```bash
-python manage.py migrate --database=default
-python manage.py migrate --database=vector
+python manage.py makemigrations --noinput
+python manage.py migrate --database=default --noinput
+python manage.py migrate --database=vector --noinput
 ```
 
-Preserve the existing main-database migration history when reproducing this schema;
-the current `.gitignore` excludes those files. No data backfill or existing-table
-deletion is included. The profiling integration adds no further schema migration.
+The existing local profiling migrations are `chat_app/0007_participant_profiles` and
+`rag_vectorstore/0003_participant_profiles`. Activity authoring relies on Django's
+generated schema migration, with no handwritten data migration or legacy-state seed.
+The current `.gitignore` excludes main-app migration files; retain the local migration
+history used by the database. Existing instruction rows keep their source text and
+receive unpublished draft defaults. Generate/review their specifications and publish
+the desired states through the admin editor before using the activity. Schema
+migration performs no inference, automatic publication, profile backfill, or deletion
+of saved instructions.
 Changing the catalog's stored tag values requires a new migration for the database
 tag constraints; the existing migration files remain historical snapshots.
 Completed live activity sessions now queue extraction/review/reconciliation and

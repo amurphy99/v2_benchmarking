@@ -18,6 +18,7 @@ from django.contrib.postgres.fields import ArrayField
 from rest_framework.exceptions import NotFound
 
 from .profile_schema import PROFILE_TAG_CHOICES, PROFILE_TAGS, SHA256_VALIDATOR, validate_profile_tags, validate_timezone_name
+from .activity_schema import COMPILATION_CHOICES, COMPILER_VERSION
 
 from datetime import date, timedelta
 
@@ -683,6 +684,18 @@ class RAGInstructions(models.Model):
     description = models.TextField()
     instruction_order = models.PositiveIntegerField(default=1, db_index=True)
 
+    # Researchers edit a draft; live chats read only its last published snapshot.
+    revision = models.PositiveIntegerField(default=1)
+    draft_spec = models.JSONField(default=dict, blank=True)
+    spec_revision = models.PositiveIntegerField(default=0)
+    variable_values = models.JSONField(default=dict, blank=True)
+    compilation_status = models.CharField(max_length=24, choices=COMPILATION_CHOICES, default="not_requested")
+    compilation_error = models.TextField(blank=True, default="")
+    published_definition = models.JSONField(default=dict, blank=True)
+    published_revision = models.PositiveIntegerField(default=0)
+    published_at = models.DateTimeField(null=True, blank=True)
+    published_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="published_activity_states")
+
     class Meta:
         constraints = [
             models.UniqueConstraint(
@@ -694,6 +707,27 @@ class RAGInstructions(models.Model):
     def __str__(self):
         activity_part = getattr(self.activity, "name", "NO_ACTIVITY")
         return f"GLOBAL / {activity_part} / {self.name}: {self.description}"
+
+
+class InstructionCompilationJob(models.Model):
+    """Durable, revision-bound compiler work; leases reject abandoned or stale results."""
+
+    instruction = models.ForeignKey(RAGInstructions, on_delete=models.CASCADE, related_name="compilation_jobs")
+    source_revision = models.PositiveIntegerField()
+    source = models.JSONField()
+    compiler_version = models.CharField(max_length=64, default=COMPILER_VERSION)
+    model_name = models.CharField(max_length=255, blank=True, default="")
+    status = models.CharField(max_length=24, choices=COMPILATION_CHOICES, default="queued", db_index=True)
+    attempt_count = models.PositiveIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now, db_index=True)
+    lease_token = models.CharField(max_length=36, blank=True, default="")
+    lease_expires_at = models.DateTimeField(null=True, blank=True)
+    error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["instruction", "source_revision"], name="unique_instruction_compilation_revision")]
 
 # ================================================================================
 # LLMTurnLog -- logs raw LLM metadata per turn for the multi-agent activity chat

@@ -14,8 +14,8 @@ The implementation roadmap and progress history are in
 | `harness.py` | Generate against a deep copy of connection state; adopt accepted state after saving |
 | `pipeline.py` | Coordinate planner/responder calls, validate proposals, and prepare history and logs |
 | `runtime.py` | Validate goal IDs, message roles, quotes, and transition eligibility |
-| `state_specs.py` | Define required goals and minimum/maximum saved-reply counts |
-| `repository.py` | Read ordered activity instructions directly from the main database |
+| `state_specs.py` | Convert validated database specifications into runtime goal/reply-limit views |
+| `repository.py` | Read ordered published instructions/specifications from the main database |
 | `history.py` | Group history, format conversations for summaries, and clean response text |
 | `closing.py` | Handle summary offers, summary choices, final questions, and farewells |
 | `../../agents/planner.py` | Define `PlannerMemory`, `ResponsePlan`, and the planner prompt/model call |
@@ -30,8 +30,9 @@ constructor injection and use the existing configured IU-compatible clients.
 
 1. The harness deep-copies `rag_state`, including nested history, goal progress,
    planner memory, counters, and closing flags.
-2. On first normal generation, it loads the activity's ordered instructions and
-   caches them for the connection. Each database state must have a `StateSpec`.
+2. On first normal generation, it loads the activity's published instructions and
+   specifications together and caches them for the connection. Draft-only rows are
+   excluded. The published sequence must start with `start_conversation`.
 3. The planner receives the current state, goals, progress, recent context,
    saved-turn counts, current finalized user text, and working memory.
 4. Its `ResponsePlan` proposes concrete reply guidance, quoted goal evidence,
@@ -84,11 +85,85 @@ Assistant actions are therefore normally assessed on a later turn. Evidence IDs
 such as `3:user` are local turn identifiers, not `ChatMessage` primary keys.
 
 Counters count saved replies rather than generation attempts. A normal transition
-requires satisfied goals, the minimum reply count, and a proposal for the allowed
+requires satisfied required goals, the minimum reply count, and a proposal for the allowed
 successor. Explicit user exits require a supporting quote from the current user
 text. Reaching a state's maximum reply count selects its ordered successor and
 records unmet goals as skipped, with the reason `turn_limit`. Skipped goals are
 not reported as satisfied.
+
+Optional goals are assessed using the same grounded evidence, but do not block a
+normal exit. Unmet optional goals are recorded as skipped on that exit. Conditional
+goal execution and graph prerequisites are not implemented.
+
+## Authoring and publishing state specifications
+
+Staff use **Admin → Activity States** (`/admin/chat/activities`) to write plain-language
+instructions. Creating a state or changing its instructions/description queues a
+durable `InstructionCompilationJob`. A dedicated agent proposes goals, variable
+declarations, compatible reply limits, and duration defaults. Its JSON schema comes
+from `chat_app/activity_schema.py`, which also validates manual edits and publications.
+
+The editor provides Instructions, Goals & timing, Variables, and Preview views.
+Researchers can edit generated goals and declarations using form controls, save a
+manual specification, preview substituted instructions/goals, and explicitly publish
+the reviewed draft. Source edits and compilation failures retain the last publication.
+Concurrent editor revisions and stale/expired compiler leases cannot overwrite newer
+work. The Django admin is read-only for instruction/job inspection; use the application
+editor for writes so revision checks and compilation are preserved.
+
+Variables use literal placeholders such as `{{topic}}`. Supported types are text,
+text lists, whole numbers, and booleans. The compiler proposes declarations only for
+explicit placeholders; researchers choose types, defaults, and values. Unknown or
+missing required values, mismatched declarations, and expressions such as
+`{{topic.upper()}}` prevent preview/publication. List values render as one bullet per
+item; booleans render as `true`/`false`. Substitution is one pass, without executing
+code or treating replacement text as another template.
+
+For example, instructions `Ask about {{topic}}.` and a goal `The participant shares
+a detail about {{topic}}.` both use the same saved topic value. Values are currently
+configured per instruction. Reusable activity/state bindings and per-day overrides
+are a subsequent authoring slice; the live harness still selects `memory_activity`.
+
+The existing backend starts the compiler processor on HTTP/WebSocket traffic through
+its ASGI wrapper. Database jobs survive process restarts, with bounded retries and
+expired-lease recovery; no extra worker/container is needed. `USE_LLM=false` or
+`ACTIVITY_COMPILER_ENABLED=false` leaves automatic jobs queued; manual specification
+editing/publication is still available. Compiler defaults are high reasoning,
+180 seconds, 8,192 output tokens, a 600-second lease, and three attempts. See the
+`ACTIVITY_COMPILER_*` settings for overrides. Console logs report job/state IDs,
+result counts, elapsed time, and failure categories without prompt bodies.
+
+Staff-only endpoints supplement the existing `/api/rags/` CRUD routes:
+
+| Endpoint | Behavior |
+|---|---|
+| `GET /api/rags/authoring-schema/` | Editor choices/defaults derived from the shared contract |
+| `POST /api/rags/{id}/compile/` | Queue a replacement compiler draft |
+| `POST /api/rags/{id}/preview/` | Render the saved draft and its variable values |
+| `POST /api/rags/{id}/publish/` | Publish the reviewed draft for future connections |
+
+Update/action requests require `expected_revision` from the fetched instruction.
+Stale edits return HTTP 409. New unpublished states do not affect live activity order.
+Published instructions, goals, values, and order are frozen together for each connection;
+publishing a revision does not refresh an existing conversation.
+
+Normal Compose startup runs `makemigrations --noinput`, then applies migrations to
+the main and vector databases before starting Daphne. Django generates the authoring
+schema migration from the model changes; there is no handwritten migration or legacy
+state-specification catalog to copy into the database.
+
+Existing instruction rows receive the new fields' defaults and remain unpublished.
+In Activity States, generate a specification for each state you want to use, review
+its goals/variables, and publish it. Publish `start_conversation` first, then the
+remaining states in the intended order before starting an activity chat. Schema
+migration itself makes no LLM calls, deletes no saved instructions, and publishes
+no activity definitions.
+
+Focused authoring checks are `chat_app.tests.test_activity_schema` (pure contracts,
+rendering, optional-goal transitions, and a mocked compiler call) and
+`chat_app.tests.test_activity_definitions` (database leases/revisions, publication,
+staff API permissions, and published loading). Run them with the configured Django
+test environment; hosted-model quality requires a separate real compilation review.
 
 ## Closing
 
@@ -107,9 +182,9 @@ the socket after response delivery.
 These are current implementation choices and limits. Their presence does not
 establish conversational quality or improved response latency.
 
-- Goals and reply limits are manually authored Python data in `state_specs.py`.
-  They are not generated from prose or stored as versioned database contracts.
-  All declared goals are required; names must match the database.
+- Goals and reply limits are authored/generated as database drafts and explicitly
+  published. Duration defaults are stored but do not yet govern live transitions;
+  reply counts remain active until timed pacing is implemented.
 - Goal wording and minimum/maximum reply counts are provisional testing settings.
   A saved clarification fallback increments the reply counter even though that
   failed response does not itself advance the state or apply planner progress.
@@ -121,15 +196,15 @@ establish conversational quality or improved response latency.
 - Agents share the configured model and existing Instructor/plain clients. They
   do not subclass `StructuredAPI` or a common agent base class.
 - Evidence checks validate textual grounding and roles. They do not independently
-  verify semantic quality, optional/conditional goals, or every recurring response
+  verify semantic quality, conditional goals, or every recurring response
   obligation.
 - Goal progress and history live in memory. Accepted turn snapshots are logged
   asynchronously in `LLMTurnLog.agents_data`; that is not a durable state store
   or reliable retry queue. Reconnection does not resume activity progress.
 - `_history` and `_chat_state` coexist for closing-summary compatibility. Their
   deep-copy cost grows with the conversation.
-- Instructions are cached for the connection. Admin edits do not refresh active
-  sessions, and there is no definition revision/publication mechanism.
+- Publications are pinned only in connection memory. Older published snapshots are
+  not a full revision archive, and there is no persisted activity-run recovery yet.
 - Turn-limit progression does not check target-state entry prerequisites. It can
   skip topic selection and reach a topic-discussion state without a chosen topic.
 - Closing begins on another user turn. An explicit end request can still receive
@@ -215,8 +290,9 @@ Build if the image is missing or dependencies changed:
 docker compose -f docker-compose.backend.yaml build backend
 ```
 
-The test database is built from migration files, so those files must describe the
-current models. To inspect pending model changes without writing migrations:
+Normal backend startup generates and applies migrations automatically. The disposable
+test command below overrides that startup, so its test database uses the local
+migration files as they stand. To inspect pending model changes without writing migrations:
 
 ```bash
 docker compose -f docker-compose.backend.yaml run --rm \
@@ -237,9 +313,10 @@ docker compose -f docker-compose.backend.yaml run --rm \
   backend python manage.py makemigrations chat_app --name sync_current_models
 ```
 
-This command writes a migration through the source mount; it does not apply it to
-the application database. Preserve migration history with model changes; the current
-`.gitignore` excludes the chat app's migration files.
+This optional test-setup command writes a migration through the source mount; it
+does not apply it to the application database. Normal backend startup performs
+generation/application automatically. The current `.gitignore` excludes the chat
+app's migration files; retain the local migration history used by the database.
 
 Run the focused suite in a disposable backend container:
 

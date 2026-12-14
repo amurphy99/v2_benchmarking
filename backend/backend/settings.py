@@ -227,6 +227,16 @@ PROFILING_LEASE_SEC        = config("PROFILING_LEASE_SEC", default=900, cast=int
 PROFILING_MAX_ATTEMPTS     = config("PROFILING_MAX_ATTEMPTS", default=4, cast=int)
 PROFILING_RETRY_SEC        = config("PROFILING_RETRY_SEC", default=30, cast=int)
 
+# Instruction compilation is offline authoring work, with its own inference budget.
+ACTIVITY_COMPILER_ENABLED = config("ACTIVITY_COMPILER_ENABLED", default=True, cast=bool)
+ACTIVITY_COMPILER_MODEL = config("ACTIVITY_COMPILER_MODEL", default=config("LLM_NAME", default="gemma-4-31B-it"))
+ACTIVITY_COMPILER_REASONING_EFFORT = config("ACTIVITY_COMPILER_REASONING_EFFORT", default="high")
+ACTIVITY_COMPILER_TIMEOUT_SEC = config("ACTIVITY_COMPILER_TIMEOUT_SEC", default=180, cast=int)
+ACTIVITY_COMPILER_MAX_TOKENS = config("ACTIVITY_COMPILER_MAX_TOKENS", default=8192, cast=int)
+ACTIVITY_COMPILER_LEASE_SEC = config("ACTIVITY_COMPILER_LEASE_SEC", default=600, cast=int)
+ACTIVITY_COMPILER_MAX_ATTEMPTS = config("ACTIVITY_COMPILER_MAX_ATTEMPTS", default=3, cast=int)
+ACTIVITY_COMPILER_RETRY_SEC = config("ACTIVITY_COMPILER_RETRY_SEC", default=30, cast=int)
+
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.1/howto/static-files/
 STATIC_URL       = '/static/'

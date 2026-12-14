@@ -17,6 +17,8 @@ from rest_framework_simplejwt.views       import TokenObtainPairView, TokenRefre
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 from rest_framework_simplejwt.state       import token_backend
 from rest_framework.exceptions            import PermissionDenied
+from rest_framework.decorators            import action
+from rest_framework.exceptions            import ValidationError
 
 from django.contrib.auth import get_user_model
 from django.db.models    import Count, F, Max, Q, QuerySet, Prefetch
@@ -27,9 +29,12 @@ from ..models      import Account, Profile, Access, Goal, UserSettings, Reminder
 from  .serializers import AccountSerializer, ProfileSerializer, AccessSerializer, GoalSerializer, UserSettingsSerializer, ReminderSerializer, ChatSessionSerializer, DownloadDataSerializer, RAGInstructionsSerializer
 from  .serializers import AdminCaregiverSerializer, AdminCreateAccountSerializer, AdminProfileSerializer
 from  .serializers import ProfileEntrySerializer, ProfileEntryDetailSerializer, ProfilingJobSerializer, ProfileEntryFilterSerializer, ProfilingJobFilterSerializer
+from  .serializers import InstructionRevisionSerializer, InstructionRevisionConflict
 from  .mixins      import ProfileMixin, accessible_chat_sessions, accessible_profiles, monitored_profiles
 from ..helpers.downloadHelpers             import get_download_data
 from ..services.session_audio_storage      import create_recording_playback_url
+from ..services.activity_definitions import DefinitionConflict, request_compilation, preview_instruction, publish_instruction
+from ..activity_schema import StateDefinition, GoalDefinition
 
 # ======================================================================= ===================================
 # Single-object endpoints (no list, one-to-one)
@@ -145,11 +150,47 @@ class RAGInstructionsViewSet(viewsets.ModelViewSet):
         # Instructions are now global; return all ordered for display
         return RAGInstructions.objects.order_by("instruction_order", "name")
 
-    def perform_create(self, serializer):
-        # For now, always use the 'memory_activity'
-        activity = Activity.objects.get(name="memory_activity")
-        # Activity lookup reads the main database; the unused legacy vector table is retained until a later migration.
-        serializer.save(activity=activity)
+    @action(detail=False, methods=["get"], url_path="authoring-schema")
+    def authoring_schema(self, request):
+        """Derive editor choices/defaults from the compiler's shared schema."""
+        schema = StateDefinition.model_json_schema()
+        return Response({"schema": schema,
+                         "variable_types": schema["$defs"]["VariableDefinition"]["properties"]["type"]["enum"],
+                         "default_spec": StateDefinition(goals=[GoalDefinition(id="engaged", description="The participant shares something about this topic.", actor="user")]).model_dump()})
+
+    def _definition_action(self, request, operation):
+        """Apply staff-only review actions to the exact draft revision shown in the editor."""
+        instruction = self.get_object()
+        data = InstructionRevisionSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        expected = data.validated_data["expected_revision"]
+        try:
+            if operation == "preview":
+                return Response(preview_instruction(instruction, expected))
+            if operation == "compile":
+                instruction = request_compilation(instruction.pk, expected)
+            else:
+                instruction = publish_instruction(instruction.pk, expected, request.user)
+        except DefinitionConflict as error:
+            raise InstructionRevisionConflict(str(error)) from error
+        except ValueError as error:
+            raise ValidationError(str(error)) from error
+        return Response(self.get_serializer(instruction).data)
+
+    @action(detail=True, methods=["post"], url_path="compile")
+    def compile_specification(self, request, pk=None):
+        """Request a fresh compiler draft; preserve the current publication."""
+        return self._definition_action(request, "compile")
+
+    @action(detail=True, methods=["post"])
+    def preview(self, request, pk=None):
+        """Preview saved instructions/goals with validated variable values."""
+        return self._definition_action(request, "preview")
+
+    @action(detail=True, methods=["post"])
+    def publish(self, request, pk=None):
+        """Publish the reviewed draft for future activity connections."""
+        return self._definition_action(request, "publish")
 
 
 # ================================================================================

@@ -1,0 +1,195 @@
+"""Transactional authoring, publication, and leased activity compiler jobs."""
+import logging
+from datetime import timedelta
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+
+from ..activity_schema import START_SCENARIO, CLOSE_SESSION_STATE, StateDefinition, render_definition, validate_placeholders
+from ..models import Activity, InstructionCompilationJob, RAGInstructions
+from . import logging_utils as lu
+
+logger = logging.getLogger(__name__)
+
+
+class DefinitionConflict(ValueError):
+    """An editor or compiler tried to replace a newer draft."""
+
+
+def check_revision(instruction, expected_revision):
+    """Require the version the researcher actually reviewed before changing a draft."""
+    if expected_revision != instruction.revision:
+        raise DefinitionConflict("This instruction changed in another editor. Reload it before saving.")
+
+
+def queue_compilation(instruction):
+    """Snapshot compiler input inside the caller's transaction; publication is untouched."""
+    InstructionCompilationJob.objects.create(
+        instruction=instruction,
+        source_revision=instruction.revision,
+        source={"name": instruction.name, "description": instruction.description,
+                "instructions": instruction.instructions, "previous_spec": instruction.draft_spec},
+    )
+    instruction.spec_revision = 0
+    instruction.compilation_status = "queued"
+    instruction.compilation_error = ""
+    logger.info(f"{lu.CYAN}[ActivityCompiler] Queued instruction=%s revision=%s.{lu.RESET}", instruction.pk, instruction.revision)
+
+
+@transaction.atomic
+def create_instruction(data):
+    """Create a memory-activity draft and durable compiler work in one transaction."""
+    # Activity composition will remove this existing selection in the next 4.1 slice.
+    activity = Activity.objects.select_for_update().get(name="memory_activity")
+    if RAGInstructions.objects.filter(activity=activity, name=data["name"]).exists():
+        raise ValueError("An instruction with this identifier already exists in this activity.")
+    instruction = RAGInstructions.objects.create(activity=activity, **data)
+    queue_compilation(instruction)
+    instruction.save()
+    return instruction
+
+
+@transaction.atomic
+def update_instruction(instruction_id, data, expected_revision):
+    """Save source/specification edits, invalidating compiler work for older revisions."""
+    instruction = RAGInstructions.objects.select_for_update().get(pk=instruction_id)
+    check_revision(instruction, expected_revision)
+    source_changed = any(data.get(key, getattr(instruction, key)) != getattr(instruction, key) for key in ("instructions", "description"))
+    spec_was_current = instruction.spec_revision == instruction.revision
+    instruction.revision += 1
+    for key, value in data.items():
+        setattr(instruction, key, value)
+
+    # A researcher-supplied spec is a deliberate replacement, never compiler output.
+    # Saving source text alone automatically requests a fresh high-reasoning draft.
+    if "draft_spec" in data:
+        spec = StateDefinition.model_validate(instruction.draft_spec)
+        validate_placeholders(instruction.instructions, spec)
+        instruction.draft_spec = spec.model_dump()
+        instruction.spec_revision = instruction.revision
+        instruction.compilation_status = "ready"
+        instruction.compilation_error = ""
+    elif source_changed:
+        queue_compilation(instruction)
+    elif spec_was_current:
+        instruction.spec_revision = instruction.revision
+    elif instruction.compilation_status in {"queued", "running"}:
+        queue_compilation(instruction)
+    instruction.save()
+    return instruction
+
+
+@transaction.atomic
+def request_compilation(instruction_id, expected_revision):
+    """Explicitly regenerate a draft without overwriting a published definition."""
+    instruction = RAGInstructions.objects.select_for_update().get(pk=instruction_id)
+    check_revision(instruction, expected_revision)
+    instruction.revision += 1
+    queue_compilation(instruction)
+    instruction.save()
+    return instruction
+
+
+def preview_instruction(instruction, expected_revision):
+    """Validate the exact reviewed draft and render its instructions and goals."""
+    check_revision(instruction, expected_revision)
+    if instruction.spec_revision != instruction.revision:
+        raise ValueError("Generate or save a specification for the current instructions before previewing or publishing.")
+    return render_definition(instruction.instructions, instruction.draft_spec, instruction.variable_values)
+
+
+@transaction.atomic
+def publish_instruction(instruction_id, expected_revision, user):
+    """Atomically publish a matching source/spec/value snapshot after researcher review."""
+    instruction = RAGInstructions.objects.select_for_update().get(pk=instruction_id)
+    rendered = preview_instruction(instruction, expected_revision)
+    if instruction.name == CLOSE_SESSION_STATE or instruction.activity_id is None:
+        raise ValueError("Publish a state belonging to an activity; close_session is reserved for the closing workflow.")
+    # Serialize publications within an activity so two editors cannot jointly
+    # produce a sequence whose first state no longer matches the harness entry.
+    Activity.objects.select_for_update().get(pk=instruction.activity_id)
+    sequence = list(RAGInstructions.objects.filter(activity_id=instruction.activity_id).exclude(pk=instruction.pk)
+                    .exclude(published_revision=0).values_list("published_definition", flat=True))
+    sequence.append({"name": instruction.name, "instruction_order": instruction.instruction_order})
+    sequence.sort(key=lambda item: (item["instruction_order"], item["name"]))
+    if sequence[0]["name"] != START_SCENARIO:
+        raise ValueError("The published activity must begin with start_conversation. Adjust its order before publishing.")
+    instruction.published_definition = {
+        "name": instruction.name, "description": instruction.description,
+        "instruction_order": instruction.instruction_order,
+        "source_instructions": instruction.instructions, "source_spec": instruction.draft_spec,
+        "variable_values": instruction.variable_values, **rendered,
+    }
+    instruction.published_revision = instruction.revision
+    instruction.published_at = timezone.now()
+    instruction.published_by = user
+    instruction.save(update_fields=["published_definition", "published_revision", "published_at", "published_by"])
+    logger.info(f"{lu.CYAN}[ActivityCompiler] Published instruction=%s revision=%s goals=%s.{lu.RESET}", instruction.pk, instruction.revision, len(instruction.draft_spec["goals"]))
+    return instruction
+
+
+@transaction.atomic
+def claim_compilation():
+    """Lease ready/abandoned work, with bounded attempts and stale-source rejection."""
+    now = timezone.now()
+    job = (InstructionCompilationJob.objects.select_for_update(skip_locked=True)
+           .filter(Q(status="queued", available_at__lte=now) | Q(status="running", lease_expires_at__lte=now))
+           .order_by("available_at", "id").first())
+    if job is None:
+        return None
+    instruction = RAGInstructions.objects.select_for_update().get(pk=job.instruction_id)
+    if instruction.revision != job.source_revision:
+        job.status = "superseded"
+        job.finished_at = now
+        job.save()
+        return None
+    if job.attempt_count >= settings.ACTIVITY_COMPILER_MAX_ATTEMPTS:
+        job.status = instruction.compilation_status = "failed"
+        job.error = instruction.compilation_error = "Compilation exhausted its attempts. Generate again to retry."
+        job.finished_at = now
+        job.save()
+        instruction.save(update_fields=["compilation_status", "compilation_error"])
+        return None
+    job.status = instruction.compilation_status = "running"
+    job.attempt_count += 1
+    job.lease_token = str(uuid4())
+    job.lease_expires_at = now + timedelta(seconds=settings.ACTIVITY_COMPILER_LEASE_SEC)
+    job.model_name = settings.ACTIVITY_COMPILER_MODEL
+    job.save()
+    instruction.save(update_fields=["compilation_status"])
+    return job.pk, job.lease_token, job.source
+
+
+@transaction.atomic
+def finish_compilation(job_id, token, *, spec=None, error=""):
+    """Save a valid draft only if this lease and the reviewed source are still current."""
+    job = InstructionCompilationJob.objects.select_for_update().get(pk=job_id)
+    if job.status != "running" or job.lease_token != token or job.lease_expires_at <= timezone.now():
+        return False
+    instruction = RAGInstructions.objects.select_for_update().get(pk=job.instruction_id)
+    if instruction.revision != job.source_revision:
+        job.status = "superseded"
+    elif error:
+        # Keep a concise error category, not a provider response or authored prompt.
+        job.error = instruction.compilation_error = error
+        job.status = "queued" if job.attempt_count < settings.ACTIVITY_COMPILER_MAX_ATTEMPTS else "failed"
+        job.available_at = timezone.now() + timedelta(seconds=settings.ACTIVITY_COMPILER_RETRY_SEC)
+        instruction.compilation_status = job.status
+    else:
+        parsed = StateDefinition.model_validate(spec)
+        validate_placeholders(job.source["instructions"], parsed)
+        instruction.draft_spec = parsed.model_dump()
+        instruction.variable_values = {key: value for key, value in instruction.variable_values.items() if key in {item.name for item in parsed.variables}}
+        instruction.spec_revision = instruction.revision
+        instruction.compilation_status = job.status = "ready"
+        instruction.compilation_error = ""
+    instruction.save(update_fields=["draft_spec", "spec_revision", "variable_values", "compilation_status", "compilation_error"])
+    if job.status != "queued":
+        job.finished_at = timezone.now()
+    job.lease_token = ""
+    job.lease_expires_at = None
+    job.save()
+    return job.status == "ready"

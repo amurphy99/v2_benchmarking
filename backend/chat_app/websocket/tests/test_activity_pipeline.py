@@ -225,6 +225,7 @@ class PipelineFailureTests(unittest.IsolatedAsyncioTestCase):
             definition=[{
                 "name": "imaginative_discussion",
                 "instructions": "Imagine together",
+                "spec": StateSpec((GoalSpec("imaginative_idea", "The user shares an imaginative idea.", "user"),), max_turns=4),
             }],
             rag_state=state,
             user_text="A flying car",
@@ -261,6 +262,7 @@ class PipelineFailureTests(unittest.IsolatedAsyncioTestCase):
             definition=[{
                 "name": "imaginative_discussion",
                 "instructions": "Imagine together",
+                "spec": StateSpec((GoalSpec("imaginative_idea", "The user shares an imaginative idea.", "user"),), max_turns=4),
             }],
             rag_state=state,
             user_text="A flying car",

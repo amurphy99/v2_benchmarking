@@ -102,6 +102,7 @@ def choose_transition(
         for goal in spec.goals
         if progress.get(goal.id, {}).get("status") != "satisfied"
     )
+    required_missing = tuple(goal.id for goal in spec.goals if goal.required and goal.id in missing)
 
     quote = normalize(plan.get("exit_quote", ""))
     grounded_exit = bool(quote and quote in normalize(user_text))
@@ -114,11 +115,11 @@ def choose_transition(
         return Transition(next_state, reason, missing)
 
     if (
-        not missing
+        not required_missing
         and turns >= spec.min_turns
         and plan["next_state"] == next_state
     ):
-        return Transition(next_state, "goals_met")
+        return Transition(next_state, "goals_met", missing)
 
     if turns >= spec.max_turns:
         return Transition(next_state, "turn_limit", missing)

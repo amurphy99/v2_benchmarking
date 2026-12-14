@@ -1,5 +1,5 @@
 import { request } from "../client";
-import { RAGInstructions, CreateRAGInstructionsPayload, UpdateRAGInstructionsPayload } from "../models";
+import { RAGInstructions, CreateRAGInstructionsPayload, UpdateRAGInstructionsPayload, StatePreview, StateAuthoringSchema } from "../models";
 
 // List all instructions for the current user
 export const listRAGInstructions = () => request<RAGInstructions[]>(`/rags/`);
@@ -26,3 +26,15 @@ export const updateRAGInstructions = (
 
 // Delete an instruction
 export const deleteRAGInstruction = (id: number) => request<void>(`/rags/${id}/`, { method: "DELETE", });
+
+export const getStateAuthoringSchema = () => request<StateAuthoringSchema>("/rags/authoring-schema/");
+
+/** Request compilation without waiting for the hosted model in the HTTP request. */
+export const compileRAGInstruction = (id: number, revision: number) =>
+  request<RAGInstructions>(`/rags/${id}/compile/`, { method: "POST", body: JSON.stringify({ expected_revision: revision }) });
+
+export const previewRAGInstruction = (id: number, revision: number) =>
+  request<StatePreview>(`/rags/${id}/preview/`, { method: "POST", body: JSON.stringify({ expected_revision: revision }) });
+
+export const publishRAGInstruction = (id: number, revision: number) =>
+  request<RAGInstructions>(`/rags/${id}/publish/`, { method: "POST", body: JSON.stringify({ expected_revision: revision }) });

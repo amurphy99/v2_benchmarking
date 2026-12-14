@@ -9,6 +9,7 @@ Admins can:
  - View all instructions grouped (currently only memory_activity exists)
  - Create new instructions
  - Edit existing instructions
+ - Review generated specifications, edit goals/variables, and publish a draft
  - Delete instructions
 
 */
@@ -20,7 +21,7 @@ import { AdminCard     } from "./components/ui/AdminCard";
 import { SectionHeader } from "./components/ui/SectionHeader";
 
 import { RAGInstructions } from "@/api/models";
-import { listRAGInstructions, createRAGInstruction, updateRAGInstructions, deleteRAGInstruction } from "@/api";
+import { listRAGInstructions, deleteRAGInstruction } from "@/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toastMessage } from "@/utils/functions/toast_helper";
 import RAGInstructionModal from "@/components/modals/RAGInstructionModal";
@@ -35,6 +36,7 @@ export function AdminChatActivities() {
     const { data: instructions = [], isLoading } = useQuery({
         queryKey: ["ragInstructions"],
         queryFn : listRAGInstructions,
+        refetchInterval: (query) => query.state.data?.some((row) => ["queued", "running"].includes(row.compilation_status)) ? 2000 : false,
     });
 
     const refetch = useCallback(() => {
@@ -72,35 +74,10 @@ export function AdminChatActivities() {
         }
     };
 
-    const handleModalSubmit = async (values: {
-        name: string;
-        description: string;
-        instructions: string;
-        instruction_order: number;
-    }) => {
-        try {
-            if (modalMode === "create") {
-                if (existingNames.includes(values.name)) {
-                    toastMessage("An instruction with this name already exists.", false);
-                    return;
-                }
-                await createRAGInstruction(values);
-                toastMessage("Instruction created", true);
-            } else if (modalMode === "edit" && activeInstruction) {
-                await updateRAGInstructions(activeInstruction.id, {
-                    name             : activeInstruction.name, // name is not editable
-                    description      : values.description,
-                    instructions     : values.instructions,
-                    instruction_order: values.instruction_order,
-                });
-                toastMessage("Instruction updated", true);
-            }
-            setModalOpen(false);
-            setActiveInstruction(null);
-            refetch();
-        } catch {
-            toastMessage("Something went wrong while saving.", false);
-        }
+    const handleModalSaved = (instruction: RAGInstructions) => {
+        setActiveInstruction(instruction);
+        setModalMode("edit");
+        refetch();
     };
 
     return (
@@ -118,14 +95,14 @@ export function AdminChatActivities() {
                     
                     {/* Page header */}
                     <SectionHeader
-                        title    = "Activity Instructions"
-                        subtitle = "These instructions define the conversation states for the memory activity chat. Changes apply to all users."
+                        title    = "Activity States"
+                        subtitle = "Write instructions, review generated goals and variables, and publish states for future chats."
                         actions  = {
                             <button
                                 className="px-4 py-2 rounded-lg bg-admin-text text-white text-sm font-medium hover:opacity-90 transition-opacity"
                                 onClick={openCreateModal}
                             >
-                                + New Instruction
+                                + New State
                             </button>
                         }
                     />
@@ -139,7 +116,7 @@ export function AdminChatActivities() {
                         <p className="text-sm text-admin-subtext">
                             No instructions defined yet. Create instructions to customize how the AI
                             behaves during the memory activity chat. Each instruction represents a
-                            conversation state, e.g. "start_conversation", "initiate_smalltalk", or "end_session".
+                            conversation state, e.g. "start_conversation" or "initiate_smalltalk".
                         </p>
                     ) : (
                         <ul className="divide-y divide-admin-border">
@@ -154,10 +131,13 @@ export function AdminChatActivities() {
                                                 <span className="text-xs text-admin-subtext bg-admin-surface px-2 py-0.5 rounded-full">
                                                     order: {rag.instruction_order}
                                                 </span>
+                                                <span className="text-xs text-admin-subtext">{rag.published_revision ? `Published r${rag.published_revision}` : "Draft only"}</span>
+                                                {rag.revision !== rag.published_revision && <span className="text-xs text-amber-800">Unpublished changes</span>}
                                             </div>
                                             <p className="text-xs text-admin-subtext mt-0.5 truncate">
                                                 {rag.description || "No description"}
                                             </p>
+                                            <p className="mt-1 text-xs text-admin-subtext">Specification: {rag.compilation_status.replaceAll("_", " ")}{"goals" in rag.draft_spec ? ` · ${rag.draft_spec.goals.length} goals` : ""}</p>
                                         </div>
                                         <div className="flex gap-2 shrink-0">
                                             <button
@@ -186,18 +166,9 @@ export function AdminChatActivities() {
                 isOpen        = {modalOpen}
                 mode          = {modalMode}
                 existingNames = {existingNames}
-                initialValues = {
-                    modalMode === "edit" && activeInstruction
-                        ? {
-                            name             : activeInstruction.name,
-                            description      : activeInstruction.description,
-                            instructions     : activeInstruction.instructions,
-                            instruction_order: activeInstruction.instruction_order,
-                          }
-                        : undefined
-                }
+                initialValues = {modalMode === "edit" && activeInstruction ? activeInstruction : undefined}
                 onClose  = {() => { setModalOpen(false); setActiveInstruction(null); }}
-                onSubmit = {handleModalSubmit}
+                onSaved = {handleModalSaved}
             />
         </AdminPage>
     );

@@ -14,7 +14,7 @@ from chat_app.websocket.agents.responder import ResponseAgent
 from .closing import handle_closing_turn
 from .pipeline import generate_turn
 from .repository import load_definition
-from .state_specs import START_SCENARIO, STATE_SPECS
+from .state_specs import START_SCENARIO
 
 import logging
 logger = logging.getLogger(__name__)
@@ -224,7 +224,7 @@ class ActivityHarness(ChatHarness):
         plan = agents_data["planner_output"]
         transition = agents_data["transition"]
         current = llm_log["state_before"]
-        spec = STATE_SPECS[current]
+        spec = next(row["spec"] for row in self.definition if row["name"] == current)
         progress = agents_data["goal_progress"]
         previous = previous_progress.get(current, {})
 

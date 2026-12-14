@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from .history import ChatState, clean_llm_response
 from .runtime import assess_goals, choose_transition, Transition
-from .state_specs import CLOSE_SESSION_STATE, STATE_SPECS
+from .state_specs import CLOSE_SESSION_STATE
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ async def generate_turn(
     names = [row["name"] for row in definition]
     index = names.index(current)
     row = definition[index]
-    spec = STATE_SPECS[current]
+    spec = row["spec"]
 
     next_state = (
         names[index + 1]
@@ -240,7 +240,7 @@ async def generate_turn(
             "skipped_goals": list(transition.skipped_goals),
         })
 
-        if not transition.skipped_goals:
+        if transition.reason == "goals_met" or not transition.skipped_goals:
             rag_state.setdefault("_completed_states", set()).add(current)
 
     rag_state["current_scenario"] = transition.target

@@ -4,7 +4,7 @@ import json
 from django.http import HttpResponse
 
 from .models import Account, Profile, Reminder, UserSettings, Goal, AlbumImage, ChatSession, SessionAudio, ChatMessage, RAGInstructions, Activity, LLMTurnLog
-from .models import ProfileEntry, ProfileEvidence, ProfilingJob
+from .models import ProfileEntry, ProfileEvidence, ProfilingJob, InstructionCompilationJob
 
 # TODO: Maybe we should add custom admin view and export logic for other models (such as biomarkers) as well to easily export data after collection. 
 
@@ -116,9 +116,15 @@ class ChatSessionAdmin(admin.ModelAdmin):
 # RAG Instructions
 class RAGInstructionsInline(admin.TabularInline):
     model   = RAGInstructions
-    extra   = 1
+    extra   = 0
     fields  = ("instruction_order", "name", "description", "instructions")
     ordering = ("instruction_order", "name")
+    readonly_fields = fields
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        """Use the application editor so source edits always queue revision-bound work."""
+        return False
 
 @admin.register(Activity)
 class ActivityAdmin(admin.ModelAdmin):
@@ -131,7 +137,7 @@ class ActivityAdmin(admin.ModelAdmin):
         return obj.rag_instructions.count()
 
 @admin.register(RAGInstructions)
-class RAGInstructionsAdmin(admin.ModelAdmin):
+class RAGInstructionsAdmin(ProfileRecordAdmin):
     list_display  = ("activity", "instruction_order", "name", "description_short")
     list_filter   = ("activity",) # filtering based on specific fields
     search_fields = ("name", "activity__name")
@@ -141,6 +147,14 @@ class RAGInstructionsAdmin(admin.ModelAdmin):
     @admin.display(description="Description")
     def description_short(self, obj):
         return (obj.description or "")[:80]
+
+
+@admin.register(InstructionCompilationJob)
+class InstructionCompilationJobAdmin(ProfileRecordAdmin):
+    """Inspect compiler recovery/status without bypassing its lease/revision checks."""
+
+    list_display = ("id", "instruction", "source_revision", "status", "attempt_count", "created_at", "finished_at")
+    list_filter = ("status",)
 
 # LLMTurnLogs
 @admin.register(LLMTurnLog)
