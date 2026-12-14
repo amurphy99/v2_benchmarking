@@ -60,7 +60,7 @@
             "title" : "Sprachen",
             "items" : [
                 {
-                    "id"       : "german_native",
+                    "id"       : "english_native",
                     "type"     : "choice",
                     "text"     : "Ist Deutsch Ihre Muttersprache?",
                     "required" : false,
@@ -69,12 +69,12 @@
                         {"id": "non_native", "label": "Kein/e Muttersprachler/in"}
                     ]
                 },
-                {"id": "native_language", "type": "text", "text": "Was ist Ihre Muttersprache?", "show_if": {"item": "german_native", "any_of": ["non_native"]}, "required": false},
+                {"id": "native_language", "type": "text", "text": "Was ist Ihre Muttersprache?", "show_if": {"item": "english_native", "any_of": ["non_native"]}, "required": false},
                 {
-                    "id"       : "german_proficiency",
+                    "id"       : "english_proficiency",
                     "type"     : "choice",
                     "text"     : "Wie würden Sie Ihre eigenen Deutschkenntnisse beschreiben?",
-                    "show_if"  : {"item": "german_native", "any_of": ["non_native"]},
+                    "show_if"  : {"item": "english_native", "any_of": ["non_native"]},
                     "required" : false,
                     "options"  : [
                         {"id": "basic",        "label": "Grundkenntnisse (Ich kann einfache Gespräche führen)"},
@@ -149,7 +149,7 @@
                     "text"     : "In welchen Sprachen sprechen oder schreiben Sie mit dialogbasierter KI?",
                     "required" : false,
                     "options"  : [
-                        {"id": "german",  "label": "Deutsch"},
+                        {"id": "english",  "label": "Deutsch"},
                         {"id": "other",    "label": "Andere (bitte angeben)"},
                         {"id": "dont_use", "label": "Ich nutze sie nicht"}
                     ]
