@@ -2,7 +2,7 @@
 import asyncio
 import json
 
-from ...activity_schema import StateDefinition, validate_placeholders
+from ...services.activity_services.schema import StateDefinition, validate_placeholders
 
 SYSTEM_PROMPT = """
 You compile activity state instructions into an editable specification for researchers.

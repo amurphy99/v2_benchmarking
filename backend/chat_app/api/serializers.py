@@ -13,9 +13,12 @@ from rest_framework            import serializers
 from rest_framework.exceptions import PermissionDenied
 from ..models import (ChatSession, SessionAudio, ChatMessage, ChatBiomarkerScore, ChatWord, Account, Profile, Access, UserSettings, Reminder, Goal, 
                       AlbumImage, RAGInstructions, ProfileEntry, ProfileEvidence, ProfilingJob)
-from ..profile_schema import PROFILE_TAG_CHOICES
-from ..activity_schema import StateDefinition, validate_placeholders
-from ..services.activity_definitions import create_instruction, update_instruction, DefinitionConflict
+from ..services.activity_services.profile_schema import PROFILE_TAG_CHOICES
+from ..services.activity_services.schema import StateDefinition, validate_placeholders
+from ..services.activity_services.activity_definitions import create_instruction, update_instruction, DefinitionConflict
+from ..services.activity_services.composition import MAX_ACTIVITY_STATES
+from ..models import Activity
+from ..services.activity_services.activity_composer import save_activity
 from ..helpers.downloadHelpers import get_download_data
 
 from django.conf                             import settings as django_settings
@@ -23,6 +26,7 @@ from django.contrib.auth                     import get_user_model
 from django.contrib.auth.password_validation import validate_password as check_password_rules
 from django.contrib.auth.validators          import UnicodeUsernameValidator
 from django.db                               import transaction
+from django.db                               import IntegrityError
 
 # ================================================================================
 # Profiles and Profile-related Data
@@ -90,6 +94,8 @@ class RAGInstructionsSerializer(serializers.ModelSerializer):
         validated_data.pop("expected_revision", None)
         try:
             return create_instruction(validated_data)
+        except IntegrityError as error:
+            raise serializers.ValidationError({"name": "A shared state with this identifier already exists."}) from error
         except ValueError as error:
             raise serializers.ValidationError(str(error)) from error
 
@@ -115,6 +121,67 @@ class InstructionRevisionSerializer(serializers.Serializer):
     """Require the draft revision for compile, preview, and publish actions."""
 
     expected_revision = serializers.IntegerField(min_value=1)
+
+
+class ActivityStateBindingSerializer(serializers.Serializer):
+    """Expose an ordered reference to a shared state, never an editable copy of it."""
+
+    instruction_id = serializers.IntegerField(min_value=1)
+    key = serializers.RegexField(r"^[a-z][a-z0-9_]*$", max_length=100)
+    enabled = serializers.BooleanField(default=True)
+    variable_values = serializers.JSONField(default=dict)
+
+
+class ActivitySerializer(serializers.ModelSerializer):
+    """Save a complete ordered draft through the shared composition service."""
+
+    name = serializers.RegexField(r"^[a-z][a-z0-9_]*$", max_length=100)
+    title = serializers.CharField(max_length=200, allow_blank=True, required=False)
+    description = serializers.CharField(max_length=4000, allow_blank=True, required=False)
+    bindings = ActivityStateBindingSerializer(source="state_bindings", many=True, required=False)
+    expected_revision = serializers.IntegerField(write_only=True, required=False, min_value=1)
+
+    class Meta:
+        model = Activity
+        fields = ("id", "name", "title", "description", "variable_values", "bindings", "revision",
+                  "published_revision", "published_definition", "published_at", "expected_revision")
+        read_only_fields = ("id", "revision", "published_revision", "published_definition", "published_at")
+
+    def validate(self, attrs):
+        """Keep malformed drafts out of storage and require optimistic revisions on updates."""
+        if self.instance and "expected_revision" not in attrs:
+            raise serializers.ValidationError({"expected_revision": "Reload the activity and supply its revision."})
+        if len(attrs.get("state_bindings", [])) > MAX_ACTIVITY_STATES:
+            raise serializers.ValidationError({"bindings": f"Choose at most {MAX_ACTIVITY_STATES} states."})
+        return attrs
+
+    def _save_draft(self, data, instance=None):
+        """Translate nested serializer input into the transactional writer's shape."""
+        expected = data.pop("expected_revision", None)
+        if "state_bindings" in data:
+            data["bindings"] = data.pop("state_bindings")
+        try:
+            return save_activity(data, activity_id=instance.pk if instance else None, expected_revision=expected)
+        except IntegrityError as error:
+            raise serializers.ValidationError({"name": "An activity with this identifier already exists."}) from error
+        except DefinitionConflict as error:
+            raise InstructionRevisionConflict(str(error)) from error
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from error
+
+    def create(self, validated_data):
+        """Create a draft activity without affecting live selection."""
+        return self._save_draft(validated_data)
+
+    def update(self, instance, validated_data):
+        """Replace draft bindings while preserving the last publication."""
+        return self._save_draft(validated_data, instance)
+
+
+class ActivityPublicationSerializer(InstructionRevisionSerializer):
+    """Require the state revisions shown by the activity preview before publication."""
+
+    source_revisions = serializers.DictField(child=serializers.IntegerField(min_value=1), allow_empty=False)
     
 class UserSerializer(serializers.ModelSerializer):
     class Meta:

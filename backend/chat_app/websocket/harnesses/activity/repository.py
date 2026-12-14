@@ -24,6 +24,17 @@ def load_definition(activity_name: str) -> list[dict]:
     """
     activity = Activity.objects.get(name=activity_name)
 
+    if activity.published_revision:
+        # An activity publication pins rendered states as one unit. Never resolve
+        # its shared templates again here: newer state publications need review.
+        states = activity.published_definition.get("states", [])
+        if not states:
+            raise ValueError("The published activity has no states.")
+        return [{**row, "spec": state_spec(row["spec"])} for row in states]
+    if activity.state_bindings.exists():
+        raise ValueError("Publish the composed activity before opening a chat.")
+
+    # Keep already-configured memory activities usable while researchers adopt bindings.
     publications = list(
         RAGInstructions.objects
         .filter(activity=activity)

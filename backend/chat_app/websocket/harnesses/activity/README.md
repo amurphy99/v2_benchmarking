@@ -15,11 +15,22 @@ The implementation roadmap and progress history are in
 | `pipeline.py` | Coordinate planner/responder calls, validate proposals, and prepare history and logs |
 | `runtime.py` | Validate goal IDs, message roles, quotes, and transition eligibility |
 | `state_specs.py` | Convert validated database specifications into runtime goal/reply-limit views |
-| `repository.py` | Read ordered published instructions/specifications from the main database |
+| `repository.py` | Load a composed activity snapshot, with existing activity-owned states as a compatibility path |
 | `history.py` | Group history, format conversations for summaries, and clean response text |
 | `closing.py` | Handle summary offers, summary choices, final questions, and farewells |
 | `../../agents/planner.py` | Define `PlannerMemory`, `ResponsePlan`, and the planner prompt/model call |
 | `../../agents/responder.py` | Define the spoken-response prompt/model call |
+
+Activity contracts and services live in `chat_app/services/activity_services/`:
+`schema.py` owns state specifications and variable rendering, `composition.py`
+resolves activity bindings, and `profile_schema.py` owns profile tags/validators.
+The same package contains `activity_definitions.py`, `activity_composer.py`,
+`activity_compilation_runner.py`, `profiling.py`, and `profiling_runner.py`.
+Importing its package initializer or schema modules does not load the models,
+agents, or runners; service modules are imported explicitly by their callers.
+Application code and existing profiling migrations import this package directly;
+there is no root-level profile-schema compatibility module. The migration updates
+change Python import paths without changing migration names or database operations.
 
 The harness selects `memory_activity`. Clients use `chat_type=activity` or the
 existing `ws/chat/activity/` route. State instructions come from the main database,
@@ -31,8 +42,9 @@ constructor injection and use the existing configured IU-compatible clients.
 1. The harness deep-copies `rag_state`, including nested history, goal progress,
    planner memory, counters, and closing flags.
 2. On first normal generation, it loads the activity's published instructions and
-   specifications together and caches them for the connection. Draft-only rows are
-   excluded. The published sequence must start with `start_conversation`.
+   specifications together and caches them for the connection. A composed activity
+   starts at its first included state. Existing activity-owned sequences still start
+   with `start_conversation`. Draft-only rows are excluded.
 3. The planner receives the current state, goals, progress, recent context,
    saved-turn counts, current finalized user text, and working memory.
 4. Its `ResponsePlan` proposes concrete reply guidance, quoted goal evidence,
@@ -97,16 +109,19 @@ goal execution and graph prerequisites are not implemented.
 
 ## Authoring and publishing state specifications
 
-Staff use **Admin → Activity States** (`/admin/chat/activities`) to write plain-language
+Staff use **Admin → Chat Activities → State library** (`/admin/chat/activities`) to write plain-language
 instructions. Creating a state or changing its instructions/description queues a
 durable `InstructionCompilationJob`. A dedicated agent proposes goals, variable
 declarations, compatible reply limits, and duration defaults. Its JSON schema comes
-from `chat_app/activity_schema.py`, which also validates manual edits and publications.
+from `chat_app/services/activity_services/schema.py`, which also validates manual edits and publications.
 
 The editor provides Instructions, Goals & timing, Variables, and Preview views.
 Researchers can edit generated goals and declarations using form controls, save a
 manual specification, preview substituted instructions/goals, and explicitly publish
-the reviewed draft. Source edits and compilation failures retain the last publication.
+the reviewed draft. New states belong to the shared library rather than being assigned
+to `memory_activity`. Shared templates can be published without values for required
+variables; the activity supplies those values before its own preview/publication.
+Source edits and compilation failures retain the last publication.
 Concurrent editor revisions and stale/expired compiler leases cannot overwrite newer
 work. The Django admin is read-only for instruction/job inspection; use the application
 editor for writes so revision checks and compilation are preserved.
@@ -121,8 +136,45 @@ code or treating replacement text as another template.
 
 For example, instructions `Ask about {{topic}}.` and a goal `The participant shares
 a detail about {{topic}}.` both use the same saved topic value. Values are currently
-configured per instruction. Reusable activity/state bindings and per-day overrides
-are a subsequent authoring slice; the live harness still selects `memory_activity`.
+configured as state defaults, activity values, or overrides for one state binding.
+The live harness still selects `memory_activity`; automatic selection of other
+published activities belongs to study scheduling.
+
+## Composing activities from shared states
+
+The **Activities** tab creates, edits, duplicates, previews, and publishes activity
+definitions. Add published states from the library, arrange them with the move
+buttons, and give each occurrence a unique state key. A shared state can appear in
+several activities or more than once in one activity with different keys. Progress
+is independent because the runtime uses those activity-local keys.
+
+Activity values supply common variables such as `topic` once across all states that
+declare them. A state-only override takes precedence over the activity value. The
+complete precedence is declared default, published state value, activity value, then
+binding override. The same values render instructions and goal descriptions.
+Missing required values, unknown names, invalid types, duplicate/reserved keys, and
+unpublished included templates prevent preview/publication.
+
+The Include state checkbox omits a beat entirely, for example Day 1's callback or
+Day 5's optional fun beat. Save the draft before previewing. The preview shows the
+resolved text, goals, reply limits, duration defaults, and source state revisions.
+Publication checks those reviewed revisions again; a newly published shared state
+requires another preview. Publishing an activity pins all resolved states as one
+snapshot, so library edits do not silently alter an existing publication. Adopting
+new state versions creates a new activity publication revision.
+
+To reuse a Week 1 structure, configure `week1_day1`, then choose **Duplicate saved
+activity**, change its identifier/title and topic values for Day 2, and preview it.
+Both activities reference the same state IDs; neither copies or modifies the shared
+instructions. These activities are authored by researchers, not seeded automatically.
+
+Existing activity-owned states remain available in the library. An existing activity
+without bindings offers **Use this activity's existing published states** to copy
+their references/order into a draft. Its current runtime behavior remains on the
+compatibility path until a composed activity is published. Composed activities may
+start with any included state key, while `close_session` remains reserved for the
+Python-controlled closing workflow. The composer does not schedule participants or
+add in-session activity switching.
 
 The existing backend starts the compiler processor on HTTP/WebSocket traffic through
 its ASGI wrapper. Database jobs survive process restarts, with bounded retries and
@@ -141,9 +193,14 @@ Staff-only endpoints supplement the existing `/api/rags/` CRUD routes:
 | `POST /api/rags/{id}/compile/` | Queue a replacement compiler draft |
 | `POST /api/rags/{id}/preview/` | Render the saved draft and its variable values |
 | `POST /api/rags/{id}/publish/` | Publish the reviewed draft for future connections |
+| `GET/POST /api/activities/` | List/create activity drafts |
+| `GET/PUT/PATCH /api/activities/{id}/` | Inspect/update a draft with its ordered bindings |
+| `POST /api/activities/{id}/preview/` | Resolve published states with activity/binding values |
+| `POST /api/activities/{id}/publish/` | Pin the reviewed resolved activity |
 
 Update/action requests require `expected_revision` from the fetched instruction.
-Stale edits return HTTP 409. New unpublished states do not affect live activity order.
+Activity publication also requires the preview's `source_revisions`. Stale edits or
+changed source versions return HTTP 409. New unpublished states do not affect live activity order.
 Published instructions, goals, values, and order are frozen together for each connection;
 publishing a revision does not refresh an existing conversation.
 
@@ -153,14 +210,17 @@ schema migration from the model changes; there is no handwritten migration or le
 state-specification catalog to copy into the database.
 
 Existing instruction rows receive the new fields' defaults and remain unpublished.
-In Activity States, generate a specification for each state you want to use, review
-its goals/variables, and publish it. Publish `start_conversation` first, then the
-remaining states in the intended order before starting an activity chat. Schema
+In the state library, generate a specification for each state you want to use, review
+its goals/variables, and publish it. Then compose and publish the activity. Existing
+activity-owned sequences still require `start_conversation` first. Schema
 migration itself makes no LLM calls, deletes no saved instructions, and publishes
 no activity definitions.
 
-Focused authoring checks are `chat_app.tests.test_activity_schema` (pure contracts,
-rendering, optional-goal transitions, and a mocked compiler call) and
+Focused authoring checks are `chat_app.tests.test_activity_imports` (lightweight
+feature imports and canonical migration validator references), `chat_app.tests.test_activity_schema` (pure contracts,
+rendering, optional-goal transitions, and a mocked compiler call),
+`chat_app.tests.test_activity_composition` (pure reuse/override/omission checks),
+`chat_app.tests.test_activity_composer` (database/API composition and publication), and
 `chat_app.tests.test_activity_definitions` (database leases/revisions, publication,
 staff API permissions, and published loading). Run them with the configured Django
 test environment; hosted-model quality requires a separate real compilation review.

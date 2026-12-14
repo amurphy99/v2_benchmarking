@@ -112,6 +112,19 @@ def validate_placeholders(instructions: str, spec: StateDefinition) -> None:
         raise ValueError(f"Variable declarations must match placeholders. Undeclared: {sorted(used - declared)}; unused: {sorted(declared - used)}.")
 
 
+def validate_variable_overrides(spec: StateDefinition, values: dict) -> None:
+    """Validate provided overrides while allowing required values to be supplied by an activity."""
+    declared = {variable.name: variable for variable in spec.variables}
+    if not isinstance(values, dict) or set(values) - declared.keys():
+        raise ValueError("Values must be an object containing only declared variable names.")
+    for name, value in values.items():
+        if value is None:
+            if declared[name].required:
+                raise ValueError(f"{name}: a required override cannot be null. Omit it to use the default.")
+        else:
+            validate_variable_value(declared[name], value)
+
+
 def render_definition(instructions: str, spec_data: dict, values: dict) -> dict:
     """Render one preview/publication with a single pass of literal substitution.
 
@@ -120,8 +133,7 @@ def render_definition(instructions: str, spec_data: dict, values: dict) -> dict:
     """
     spec = StateDefinition.model_validate(spec_data)
     validate_placeholders(instructions, spec)
-    if not isinstance(values, dict) or set(values) - {item.name for item in spec.variables}:
-        raise ValueError("Values must be an object containing only declared variable names.")
+    validate_variable_overrides(spec, values)
     resolved = {}
     for variable in spec.variables:
         value = values.get(variable.name, variable.default)

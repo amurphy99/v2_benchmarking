@@ -3,7 +3,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GinIndex
 from django.utils import timezone
 from pgvector.django import VectorField
-from chat_app.profile_schema import PROFILE_TAG_CHOICES, PROFILE_TAGS, SHA256_VALIDATOR, validate_profile_tags
+from chat_app.services.activity_services.profile_schema import PROFILE_TAG_CHOICES, PROFILE_TAGS, SHA256_VALIDATOR, validate_profile_tags
 from .config import EMBED_DIM, PROFILE_EMBED_DIM, PROFILE_EMBED_MODEL_NAME
 
 

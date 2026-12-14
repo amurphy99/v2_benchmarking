@@ -2,19 +2,21 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from chat_app.activity_schema import StateDefinition
+from chat_app.services.activity_services.schema import StateDefinition
 from chat_app.models import Activity, InstructionCompilationJob, RAGInstructions
-from chat_app.services.activity_definitions import (DefinitionConflict, claim_compilation, create_instruction,
+from chat_app.services.activity_services.activity_definitions import (DefinitionConflict, claim_compilation, create_instruction,
     finish_compilation, preview_instruction, publish_instruction, request_compilation, update_instruction)
 
 
 @override_settings(ACTIVITY_COMPILER_MAX_ATTEMPTS=2, ACTIVITY_COMPILER_MODEL="test-model",
                    ACTIVITY_COMPILER_LEASE_SEC=600, ACTIVITY_COMPILER_RETRY_SEC=0)
-class ActivityDefinitionTests(TestCase):
+class ActivityDefinitionTests(TransactionTestCase):
+    # Async database helpers close old connections, so their reads need committed
+    # fixtures rather than TestCase's outer, uncommitted atomic transaction.
     def setUp(self):
         self.user = get_user_model().objects.create_user(username="state_editor", is_staff=True)
         Activity.objects.create(name="memory_activity")
@@ -134,6 +136,8 @@ class ActivityDefinitionTests(TestCase):
         from asgiref.sync import async_to_sync
         from chat_app.websocket.harnesses.activity.repository import load_definition
 
+        # Cover the existing activity-owned loading path alongside the new library workflow.
+        RAGInstructions.objects.filter(pk=self.instruction.pk).update(activity=Activity.objects.get(name="memory_activity"))
         self.compile()
         publish_instruction(self.instruction.pk, 1, self.user)
         update_instruction(self.instruction.pk, {"instructions": "Unreviewed new instructions"}, 1)
@@ -143,9 +147,12 @@ class ActivityDefinitionTests(TestCase):
         self.assertEqual(rows[0]["revision"], 1)
 
     def test_publication_cannot_move_the_entry_state_behind_another_state(self):
+        memory = Activity.objects.get(name="memory_activity")
+        RAGInstructions.objects.filter(pk=self.instruction.pk).update(activity=memory)
         self.compile()
         publish_instruction(self.instruction.pk, 1, self.user)
         another = create_instruction({"name": "main_topic", "description": "Topic", "instructions": "Discuss a topic.", "instruction_order": 2})
+        RAGInstructions.objects.filter(pk=another.pk).update(activity=memory)
         another = update_instruction(another.pk, {"draft_spec": self.spec}, another.revision)
         publish_instruction(another.pk, another.revision, self.user)
         entry = update_instruction(self.instruction.pk, {"instruction_order": 3}, 1)

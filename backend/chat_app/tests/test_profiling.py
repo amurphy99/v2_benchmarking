@@ -20,10 +20,10 @@ from openai import AsyncOpenAI
 
 from chat_app.management.commands.process_profiling_jobs import retry_job
 from chat_app.models import Account, ChatMessage, ChatSession, Profile, ProfileEntry, ProfileEvidence, ProfilingJob
-from chat_app.profile_schema import ProfileTag, PROFILE_TAG_CHOICES, PROFILE_TAGS, PROFILE_TAG_GUIDE, validate_profile_tags
+from chat_app.services.activity_services.profile_schema import ProfileTag, PROFILE_TAG_CHOICES, PROFILE_TAGS, PROFILE_TAG_GUIDE, validate_profile_tags
 from chat_app.services.db_services import ChatService
-from chat_app.services import profiling_runner
-from chat_app.services.profiling import agent_payload, claim_job, enqueue_session_profiling, process_job, prune_profile_embeddings
+from chat_app.services.activity_services import profiling_runner
+from chat_app.services.activity_services.profiling import agent_payload, claim_job, enqueue_session_profiling, process_job, prune_profile_embeddings
 from chat_app.websocket.agents.profiling import EntryProposal, ProfileExtraction, ProfileReconciliation, ProfilingAgent, ProfilingOutputLimit, SYSTEM_PROMPT
 from rag_vectorstore.models import ProfileEntryEmbedding
 from rag_vectorstore.services.profile_embeddings import ProfileEmbeddingProvider
@@ -163,7 +163,7 @@ class ProfilingIntegrationTests(TransactionTestCase):
     def test_end_to_end_persists_grounded_raw_entries_and_separate_vectors(self):
         job = self.queue()
         agent = self.agent()
-        with self.assertLogs("chat_app.services.profiling", level="INFO") as logs:
+        with self.assertLogs("chat_app.services.activity_services.profiling", level="INFO") as logs:
             self.assertTrue(self.run_job(job, agent))
         job.refresh_from_db()
         entry = ProfileEntry.objects.with_mention_stats().get()
@@ -202,7 +202,7 @@ class ProfilingIntegrationTests(TransactionTestCase):
         self.assertEqual(ProfileEntry.objects.count(), 1)
         self.assertEqual(ProfileEntryEmbedding.objects.count(), 0)
         agent = self.agent()
-        with self.assertLogs("chat_app.services.profiling", level="INFO") as logs:
+        with self.assertLogs("chat_app.services.activity_services.profiling", level="INFO") as logs:
             self.assertTrue(self.run_job(job, agent))
         agent.extract.assert_not_awaited()
         agent.review.assert_not_awaited()
@@ -318,7 +318,7 @@ class ProfilingIntegrationTests(TransactionTestCase):
         proposal.evidence[0].temporal_expression = ""
         agent = self.agent(proposal)
         agent.reconcile.return_value = ProfileReconciliation.model_validate({"decisions": [{"candidate_index": 0, "action": "supersedes", "target_entry_id": original.id}]})
-        with self.assertLogs("chat_app.services.profiling", level="INFO") as logs:
+        with self.assertLogs("chat_app.services.activity_services.profiling", level="INFO") as logs:
             self.assertFalse(self.run_job(enqueue_session_profiling(session), agent))
         self.assertFalse(any("Database insertion committed" in record.getMessage() for record in logs.records))
         self.assertFalse(any("Completed:" in record.getMessage() for record in logs.records))

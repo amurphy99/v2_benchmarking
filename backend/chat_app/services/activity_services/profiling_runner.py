@@ -9,11 +9,11 @@ from django.conf import settings
 from django.db import DatabaseError
 from openai import AsyncOpenAI
 
-from . import logging_utils as lu
-from .llm.endpoint import API_KEY, LLM_URL
+from .. import logging_utils as lu
+from ..llm.endpoint import API_KEY, LLM_URL
 from .profiling import claim_job, process_job, prune_profile_embeddings
-from ..websocket.agents.profiling import ProfilingAgent
-from ..websocket.services.bg_helpers import fire_and_log
+from ...websocket.agents.profiling import ProfilingAgent
+from ...websocket.services.bg_helpers import fire_and_log
 from rag_vectorstore.services.profile_embeddings import ProfileEmbeddingProvider
 
 logger = logging.getLogger(__name__)

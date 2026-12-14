@@ -1,7 +1,7 @@
 # Database schema
 
-Updated December 12, 2026. This describes the Django model definitions, including
-profiling and state authoring. A deployed database changes only when migrations run.
+Updated December 14, 2026. This describes the Django model definitions, including
+profiling, state authoring, and activity composition. A deployed database changes only when migrations run.
 
 The **main database** (`default`, models in `chat_app/models.py`) owns the source
 data. The **vector database** (`vector`, models in `rag_vectorstore/models.py`)
@@ -21,28 +21,53 @@ holds search indexes that can be rebuilt. The database router keeps them separat
 | `ChatBiomarkerScore` | A session's biomarker measurement, score type, and optional message/time interval. |
 | `AlbumImage` | Topic image URL and photographer credit; sessions may reference one. These are not participant photo uploads. |
 | `UserSettings`, `Goal`, `Reminder` | One settings row and conversation goal per participant; any number of calendar reminders. |
-| `Activity`, `RAGInstructions` | Ordered state drafts and their last published instructions/specifications/values. State names are unique within each activity. |
+| `Activity`, `RAGInstructions` | Activity drafts/publications and reusable state templates. New library state names are unique; existing activity-owned state names remain unique within their activity. |
+| `ActivityStateBinding` | Ordered reference to a shared state, with an activity-local key, inclusion flag, and variable overrides. |
 | `InstructionCompilationJob` | Durable, source-revision-bound instruction compilation with leases/retries. |
 | `LLMTurnLog` | Session/user, activity/state progress, latency, and structured planner/responder logs for a saved turn. |
 
 ## Activity authoring records
 
 `RAGInstructions` retains its existing activity, identifier, description, source text,
-and order. New fields separate researcher drafts from live publications:
+and order for compatibility. New states have no owning activity and are reusable
+library templates. Fields separate researcher drafts from live publications:
 
 | Fields | Meaning |
 |---|---|
 | `revision`, `draft_spec`, `spec_revision` | Optimistic editor revision, validated structured draft, and the revision the specification matches. A stale specification cannot be published. |
 | `variable_values` | Current draft's typed variable overrides; absent values use declared defaults. |
 | `compilation_status`, `compilation_error` | Queued/running/ready/failed status and concise diagnostic information. |
-| `published_definition`, `published_revision` | Last reviewed snapshot: source/rendered instructions and goals, declarations, values, description, and order. Draft-only rows are excluded from live loading. |
+| `published_definition`, `published_revision` | Last reviewed state snapshot: source instructions/specification, declared variables, defaults, description, and order. Library publications may contain unresolved placeholders; activity-owned publications remain rendered for compatibility. |
 | `published_at`, `published_by` | Publication timestamp and optional staff reviewer. Deleting the reviewer retains the publication. |
 
-Specifications are versioned JSON validated by `activity_schema.StateDefinition`.
+Specifications are versioned JSON validated by `services.activity_services.schema.StateDefinition`.
 Goals include stable IDs, descriptions, evidence actors, and required/optional flags.
 Variables support text, text lists, integers, and booleans. Reply limits currently
 control progression; minimum/target/maximum duration fields are metadata for timed
 pacing. There is one retained publication per row, not a complete revision archive.
+
+`Activity` adds `title`, `description`, and activity-wide `variable_values`, plus
+`revision`, `published_definition`, `published_revision`, `published_at`, and
+`published_by`. New fields have defaults or allow nulls for unattended generated
+migrations. A publication freezes the complete ordered, rendered states and their
+source IDs/revisions, values, goals, and timing metadata. State edits do not update
+that snapshot automatically; adopting newly published state versions produces a new
+activity revision. The reviewer foreign key uses SET_NULL.
+
+`ActivityStateBinding` has an activity foreign key (CASCADE), instruction foreign key
+(PROTECT), `key`, `instruction_order`, `enabled`, and `variable_values`. Keys and
+orders are each unique per activity. Bindings are ordered draft data; disabled states
+are omitted from the activity publication. Deleting a referenced state is blocked
+until its bindings are removed. An old activity owning a state reused elsewhere is
+also protected from cascading that deletion.
+
+Values resolve in this order: declared state default, published state value,
+activity-wide value, and binding override. Validation and literal rendering happen
+before publication. A state can be referenced by several activities, and the same
+state can appear twice within an activity with different keys and values. Bindings
+store no participant progress. Existing activities without a composed publication
+retain their activity-owned loading path; publishing a composed definition adopts
+the new snapshot path. Study enrollment, scheduling, and durable runs are separate work.
 
 `InstructionCompilationJob` belongs to an instruction with a unique
 `(instruction, source_revision)` pair. `source` freezes the name, source instructions,
@@ -91,10 +116,17 @@ Example: participant 7 has summary **“Plans to attend a wedding on December 15
 timezone `America/Chicago`, precision `day`, and status `planned`. After that date,
 the status remains planned until new evidence says otherwise.
 
-The tag catalog is defined once in [profile_schema.ProfileTag](profile_schema.py).
+The tag catalog is defined once in [activity_services.profile_schema.ProfileTag](services/activity_services/profile_schema.py).
 It supplies the model choices, agent schema, prompt descriptions, and validation.
 Each definition includes the stored value, display name, and meaning. One entry
 can have several tags without being duplicated.
+
+Activity contracts, literal rendering, composition, and profile-tag definitions live
+under `chat_app/services/activity_services/`, alongside the activity authoring and
+profiling services/runners. Application code and both database applications' existing
+profiling migrations import validators directly from that package. Migration names,
+dependencies, and database operations are unchanged; only the Python import paths
+were updated. Generated validator references use the same canonical module.
 
 ### ProfileEvidence — the original supporting passage
 
@@ -219,7 +251,7 @@ of saved instructions.
 Changing the catalog's stored tag values requires a new migration for the database
 tag constraints; the existing migration files remain historical snapshots.
 Completed live activity sessions now queue extraction/review/reconciliation and
-vector indexing in the existing backend. `services/profiling_runner.py` starts the
+vector indexing in the existing backend. `services/activity_services/profiling_runner.py` starts the
 processor automatically on HTTP/WebSocket traffic and session closing. Agent prompts
 are in `websocket/agents/profiling.py`; validated writes/recovery are in
-`services/profiling.py`. Conversational retrieval comes later.
+`services/activity_services/profiling.py`. Conversational retrieval comes later.

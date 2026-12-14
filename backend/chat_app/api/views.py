@@ -23,6 +23,7 @@ from rest_framework.exceptions            import ValidationError
 from django.contrib.auth import get_user_model
 from django.db.models    import Count, F, Max, Q, QuerySet, Prefetch
 from django.shortcuts    import get_object_or_404
+from django.db.models.deletion import ProtectedError
 
 # Can I move the serializers.py file into this folder ?
 from ..models      import Account, Profile, Access, Goal, UserSettings, Reminder, ChatSession, RAGInstructions, Activity, ProfileEntry, ProfileEvidence, ProfilingJob
@@ -33,8 +34,11 @@ from  .serializers import InstructionRevisionSerializer, InstructionRevisionConf
 from  .mixins      import ProfileMixin, accessible_chat_sessions, accessible_profiles, monitored_profiles
 from ..helpers.downloadHelpers             import get_download_data
 from ..services.session_audio_storage      import create_recording_playback_url
-from ..services.activity_definitions import DefinitionConflict, request_compilation, preview_instruction, publish_instruction
-from ..activity_schema import StateDefinition, GoalDefinition
+from ..services.activity_services.activity_definitions import DefinitionConflict, request_compilation, preview_instruction, publish_instruction
+from ..services.activity_services.schema import StateDefinition, GoalDefinition
+from ..services.activity_services.composition import MAX_ACTIVITY_STATES
+from .serializers import ActivitySerializer, ActivityPublicationSerializer
+from ..services.activity_services.activity_composer import preview_activity, publish_activity
 
 # ======================================================================= ===================================
 # Single-object endpoints (no list, one-to-one)
@@ -150,12 +154,20 @@ class RAGInstructionsViewSet(viewsets.ModelViewSet):
         # Instructions are now global; return all ordered for display
         return RAGInstructions.objects.order_by("instruction_order", "name")
 
+    def perform_destroy(self, instance):
+        """Explain shared-state references instead of failing a protected deletion with HTTP 500."""
+        try:
+            instance.delete()
+        except ProtectedError as error:
+            raise ValidationError("This state is used by an activity. Remove its activity bindings before deleting it.") from error
+
     @action(detail=False, methods=["get"], url_path="authoring-schema")
     def authoring_schema(self, request):
         """Derive editor choices/defaults from the compiler's shared schema."""
         schema = StateDefinition.model_json_schema()
         return Response({"schema": schema,
                          "variable_types": schema["$defs"]["VariableDefinition"]["properties"]["type"]["enum"],
+                         "max_activity_states": MAX_ACTIVITY_STATES,
                          "default_spec": StateDefinition(goals=[GoalDefinition(id="engaged", description="The participant shares something about this topic.", actor="user")]).model_dump()})
 
     def _definition_action(self, request, operation):
@@ -191,6 +203,50 @@ class RAGInstructionsViewSet(viewsets.ModelViewSet):
     def publish(self, request, pk=None):
         """Publish the reviewed draft for future activity connections."""
         return self._definition_action(request, "publish")
+
+
+class ActivityViewSet(viewsets.ModelViewSet):
+    """Staff-only activity composition; participant scheduling is a separate stage."""
+
+    serializer_class = ActivitySerializer
+    permission_classes = [permissions.IsAuthenticated, permissions.IsAdminUser]
+
+    def get_queryset(self):
+        """Load ordered draft bindings without one query per activity card."""
+        return Activity.objects.prefetch_related("state_bindings").order_by("name")
+
+    def perform_destroy(self, instance):
+        """Protect old activity-owned states that another composed activity still uses."""
+        try:
+            instance.delete()
+        except ProtectedError as error:
+            raise ValidationError("This activity owns states referenced by activity bindings. Remove those bindings before deleting it.") from error
+
+    def _review_action(self, request, publish=False):
+        """Validate the reviewed draft/source versions for preview or publication."""
+        activity = self.get_object()
+        data = (ActivityPublicationSerializer if publish else InstructionRevisionSerializer)(data=request.data)
+        data.is_valid(raise_exception=True)
+        expected = data.validated_data["expected_revision"]
+        try:
+            if not publish:
+                return Response(preview_activity(activity, expected))
+            activity = publish_activity(activity.pk, expected, data.validated_data["source_revisions"], request.user)
+        except DefinitionConflict as error:
+            raise InstructionRevisionConflict(str(error)) from error
+        except ValueError as error:
+            raise ValidationError(str(error)) from error
+        return Response(self.get_serializer(activity).data)
+
+    @action(detail=True, methods=["post"])
+    def preview(self, request, pk=None):
+        """Render all included states using published templates and draft activity values."""
+        return self._review_action(request)
+
+    @action(detail=True, methods=["post"])
+    def publish(self, request, pk=None):
+        """Pin the reviewed activity content for future runtime loading."""
+        return self._review_action(request, publish=True)
 
 
 # ================================================================================

@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from chat_app.activity_schema import StateDefinition, render_definition, validate_placeholders
+from chat_app.services.activity_services.schema import StateDefinition, render_definition, validate_placeholders
 from chat_app.websocket.agents.activity_compiler import ActivityCompilerAgent
 from chat_app.websocket.harnesses.activity.runtime import choose_transition
 from chat_app.websocket.harnesses.activity.state_specs import state_spec

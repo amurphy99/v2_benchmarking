@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from ...profile_schema import ProfileTag, PROFILE_TAG_GUIDE
+from ...services.activity_services.profile_schema import ProfileTag, PROFILE_TAG_GUIDE
 
 
 class EvidenceProposal(BaseModel):

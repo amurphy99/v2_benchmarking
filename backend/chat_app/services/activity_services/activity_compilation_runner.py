@@ -10,11 +10,11 @@ from django.conf import settings
 from django.db import DatabaseError
 from openai import AsyncOpenAI
 
-from . import logging_utils as lu
+from .. import logging_utils as lu
 from .activity_definitions import claim_compilation, finish_compilation
-from .llm.endpoint import API_KEY, LLM_URL
-from ..websocket.agents.activity_compiler import ActivityCompilerAgent
-from ..websocket.services.bg_helpers import fire_and_log
+from ..llm.endpoint import API_KEY, LLM_URL
+from ...websocket.agents.activity_compiler import ActivityCompilerAgent
+from ...websocket.services.bg_helpers import fire_and_log
 
 logger = logging.getLogger(__name__)
 _compiler_task: asyncio.Task | None = None

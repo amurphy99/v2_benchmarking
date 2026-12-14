@@ -34,8 +34,8 @@ from  .chat_info.imageHelpers   import get_image_for_topics
 # Utilities for conducting the post-chat analysis via LLMs
 from .llm.chat_utilities              import normalize_text
 from .llm.non_chat.post_chat_analysis import post_chat_analysis
-from .profiling import enqueue_session_profiling, profile_timezone
-from .profiling_runner import start_background_profiling
+from .activity_services.profiling import enqueue_session_profiling, profile_timezone
+from .activity_services.profiling_runner import start_background_profiling
 
 
 # ================================================================================

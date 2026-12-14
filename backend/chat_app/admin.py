@@ -4,7 +4,7 @@ import json
 from django.http import HttpResponse
 
 from .models import Account, Profile, Reminder, UserSettings, Goal, AlbumImage, ChatSession, SessionAudio, ChatMessage, RAGInstructions, Activity, LLMTurnLog
-from .models import ProfileEntry, ProfileEvidence, ProfilingJob, InstructionCompilationJob
+from .models import ProfileEntry, ProfileEvidence, ProfilingJob, InstructionCompilationJob, ActivityStateBinding
 
 # TODO: Maybe we should add custom admin view and export logic for other models (such as biomarkers) as well to easily export data after collection. 
 
@@ -127,7 +127,7 @@ class RAGInstructionsInline(admin.TabularInline):
         return False
 
 @admin.register(Activity)
-class ActivityAdmin(admin.ModelAdmin):
+class ActivityAdmin(ProfileRecordAdmin):
     list_display = ("name", "instruction_count")
     search_fields = ("name",)
     inlines      = [RAGInstructionsInline]
@@ -135,6 +135,13 @@ class ActivityAdmin(admin.ModelAdmin):
     @admin.display(description="# Instructions")
     def instruction_count(self, obj):
         return obj.rag_instructions.count()
+
+
+@admin.register(ActivityStateBinding)
+class ActivityStateBindingAdmin(ProfileRecordAdmin):
+    """Inspect bindings without bypassing the composer revision/publication service."""
+
+    list_display = ("activity", "key", "instruction", "instruction_order", "enabled")
 
 @admin.register(RAGInstructions)
 class RAGInstructionsAdmin(ProfileRecordAdmin):

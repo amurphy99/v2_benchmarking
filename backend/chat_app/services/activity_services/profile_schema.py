@@ -1,4 +1,4 @@
-"""Shared profile labels and validation, used by both database applications."""
+"""Activity-profile labels and validation, shared by both database applications."""
 from enum import Enum
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 

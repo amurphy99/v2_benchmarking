@@ -8,9 +8,9 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from ..activity_schema import START_SCENARIO, CLOSE_SESSION_STATE, StateDefinition, render_definition, validate_placeholders
-from ..models import Activity, InstructionCompilationJob, RAGInstructions
-from . import logging_utils as lu
+from .schema import START_SCENARIO, CLOSE_SESSION_STATE, StateDefinition, render_definition, validate_placeholders, validate_variable_overrides
+from ...models import Activity, InstructionCompilationJob, RAGInstructions
+from .. import logging_utils as lu
 
 logger = logging.getLogger(__name__)
 
@@ -41,12 +41,10 @@ def queue_compilation(instruction):
 
 @transaction.atomic
 def create_instruction(data):
-    """Create a memory-activity draft and durable compiler work in one transaction."""
-    # Activity composition will remove this existing selection in the next 4.1 slice.
-    activity = Activity.objects.select_for_update().get(name="memory_activity")
-    if RAGInstructions.objects.filter(activity=activity, name=data["name"]).exists():
-        raise ValueError("An instruction with this identifier already exists in this activity.")
-    instruction = RAGInstructions.objects.create(activity=activity, **data)
+    """Create a shared library state and durable compiler work in one transaction."""
+    if RAGInstructions.objects.filter(activity__isnull=True, name=data["name"]).exists():
+        raise ValueError("A shared state with this identifier already exists.")
+    instruction = RAGInstructions.objects.create(**data)
     queue_compilation(instruction)
     instruction.save()
     return instruction
@@ -103,20 +101,36 @@ def preview_instruction(instruction, expected_revision):
 
 @transaction.atomic
 def publish_instruction(instruction_id, expected_revision, user):
-    """Atomically publish a matching source/spec/value snapshot after researcher review."""
+    """Publish a reusable template or preserve the existing activity-owned state workflow.
+
+    Library templates may leave required values for their activity bindings. Existing
+    activity-owned states still need a fully rendered publication for legacy loading.
+    """
+    owner_id = RAGInstructions.objects.values_list("activity_id", flat=True).get(pk=instruction_id)
+    if owner_id is not None:
+        # Match the composer's activity-before-state lock order when old owned
+        # states are reused, avoiding a publication/save deadlock on foreign keys.
+        Activity.objects.select_for_update().get(pk=owner_id)
     instruction = RAGInstructions.objects.select_for_update().get(pk=instruction_id)
-    rendered = preview_instruction(instruction, expected_revision)
-    if instruction.name == CLOSE_SESSION_STATE or instruction.activity_id is None:
-        raise ValueError("Publish a state belonging to an activity; close_session is reserved for the closing workflow.")
-    # Serialize publications within an activity so two editors cannot jointly
-    # produce a sequence whose first state no longer matches the harness entry.
-    Activity.objects.select_for_update().get(pk=instruction.activity_id)
-    sequence = list(RAGInstructions.objects.filter(activity_id=instruction.activity_id).exclude(pk=instruction.pk)
-                    .exclude(published_revision=0).values_list("published_definition", flat=True))
-    sequence.append({"name": instruction.name, "instruction_order": instruction.instruction_order})
-    sequence.sort(key=lambda item: (item["instruction_order"], item["name"]))
-    if sequence[0]["name"] != START_SCENARIO:
-        raise ValueError("The published activity must begin with start_conversation. Adjust its order before publishing.")
+    check_revision(instruction, expected_revision)
+    if instruction.spec_revision != instruction.revision:
+        raise ValueError("Generate or save a specification for the current instructions before publishing.")
+    if instruction.name == CLOSE_SESSION_STATE:
+        raise ValueError("close_session is reserved for the closing workflow.")
+    spec = StateDefinition.model_validate(instruction.draft_spec)
+    validate_placeholders(instruction.instructions, spec)
+    validate_variable_overrides(spec, instruction.variable_values)
+    if instruction.activity_id is None:
+        rendered = {"instructions": instruction.instructions, "spec": spec.model_dump()}
+    else:
+        rendered = preview_instruction(instruction, expected_revision)
+        # Preserve existing activity-owned publications until their activity is composed.
+        sequence = list(RAGInstructions.objects.filter(activity_id=instruction.activity_id).exclude(pk=instruction.pk)
+                        .exclude(published_revision=0).values_list("published_definition", flat=True))
+        sequence.append({"name": instruction.name, "instruction_order": instruction.instruction_order})
+        sequence.sort(key=lambda item: (item["instruction_order"], item["name"]))
+        if sequence[0]["name"] != START_SCENARIO:
+            raise ValueError("The published activity must begin with start_conversation. Adjust its order before publishing.")
     instruction.published_definition = {
         "name": instruction.name, "description": instruction.description,
         "instruction_order": instruction.instruction_order,

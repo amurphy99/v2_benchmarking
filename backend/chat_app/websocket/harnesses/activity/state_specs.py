@@ -1,6 +1,6 @@
 """Runtime views of validated database specifications; no activity-specific goals."""
 from dataclasses import dataclass
-from chat_app.activity_schema import START_SCENARIO, CLOSE_SESSION_STATE, GoalActor
+from chat_app.services.activity_services.schema import START_SCENARIO, CLOSE_SESSION_STATE, GoalActor
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ class StateSpec:
 
 def state_spec(data: dict) -> StateSpec:
     """Convert one validated, published database contract into the runtime view."""
-    from chat_app.activity_schema import StateDefinition
+    from chat_app.services.activity_services.schema import StateDefinition
 
     definition = StateDefinition.model_validate(data)
     return StateSpec(tuple(GoalSpec(**goal.model_dump()) for goal in definition.goals),

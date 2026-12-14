@@ -113,6 +113,11 @@ class ActivityHarness(ChatHarness):
                 " -> ".join(row["name"] for row in self.definition),
             )
 
+        if self.definition and not working_state.get("_turn_index"):
+            # Composed activities can start with any configured state key. Keep
+            # this choice provisional until the first exchange is saved as usual.
+            working_state["current_scenario"] = self.definition[0]["name"]
+
         text, llm_log = await generate_turn(
             definition=self.definition,
             rag_state=working_state,

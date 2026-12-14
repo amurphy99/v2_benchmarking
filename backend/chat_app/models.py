@@ -17,8 +17,8 @@ from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.fields import ArrayField
 from rest_framework.exceptions import NotFound
 
-from .profile_schema import PROFILE_TAG_CHOICES, PROFILE_TAGS, SHA256_VALIDATOR, validate_profile_tags, validate_timezone_name
-from .activity_schema import COMPILATION_CHOICES, COMPILER_VERSION
+from .services.activity_services.profile_schema import PROFILE_TAG_CHOICES, PROFILE_TAGS, SHA256_VALIDATOR, validate_profile_tags, validate_timezone_name
+from .services.activity_services.schema import COMPILATION_CHOICES, COMPILER_VERSION
 
 from datetime import date, timedelta
 
@@ -668,6 +668,14 @@ def get_profile(user):
 
 class Activity(models.Model):
     name = models.CharField(max_length=100, unique=True)
+    title = models.CharField(max_length=200, blank=True, default="")
+    description = models.TextField(blank=True, default="")
+    variable_values = models.JSONField(default=dict, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+    published_definition = models.JSONField(default=dict, blank=True)
+    published_revision = models.PositiveIntegerField(default=0)
+    published_at = models.DateTimeField(null=True, blank=True)
+    published_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="published_activities")
 
     def __str__(self):
         return self.name
@@ -701,12 +709,31 @@ class RAGInstructions(models.Model):
             models.UniqueConstraint(
                 fields=["name", "activity"],
                 name="unique_rag_instruction_per_activity_name",
-            )
+            ),
+            models.UniqueConstraint(fields=["name"], condition=Q(activity__isnull=True), name="unique_library_state_name"),
         ]
 
     def __str__(self):
         activity_part = getattr(self.activity, "name", "NO_ACTIVITY")
         return f"GLOBAL / {activity_part} / {self.name}: {self.description}"
+
+
+class ActivityStateBinding(models.Model):
+    """Place a shared state in an activity without sharing its values or progress."""
+
+    activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name="state_bindings")
+    instruction = models.ForeignKey(RAGInstructions, on_delete=models.PROTECT, related_name="activity_bindings")
+    key = models.CharField(max_length=100)
+    instruction_order = models.PositiveIntegerField(default=1)
+    enabled = models.BooleanField(default=True)
+    variable_values = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ("instruction_order", "id")
+        constraints = [
+            models.UniqueConstraint(fields=["activity", "key"], name="unique_activity_binding_key"),
+            models.UniqueConstraint(fields=["activity", "instruction_order"], name="unique_activity_binding_order"),
+        ]
 
 
 class InstructionCompilationJob(models.Model):

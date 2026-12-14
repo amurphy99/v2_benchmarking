@@ -15,7 +15,7 @@ from django.utils                import timezone
 
 # From this project
 from chat_app.models           import ChatSession
-from chat_app.services.profiling import enqueue_session_profiling
+from chat_app.services.activity_services.profiling import enqueue_session_profiling
 from ...services.logging_utils import RESET, SEED_DATA, SD_H, SD_R
 
 
