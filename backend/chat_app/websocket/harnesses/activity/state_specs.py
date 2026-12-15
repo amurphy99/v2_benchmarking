@@ -38,8 +38,9 @@ class StateSpec:
 
 def state_spec(data: dict) -> StateSpec:
     """Convert one validated, published database contract into the runtime view."""
-    from chat_app.services.activity_services.schema import StateDefinition
+    from chat_app.services.activity_services.schema import StateDefinition, normalize_saved_definition
 
-    definition = StateDefinition.model_validate(data)
+    normalized, _ = normalize_saved_definition(data, {})
+    definition = StateDefinition.model_validate(normalized)
     return StateSpec(tuple(GoalSpec(**goal.model_dump()) for goal in definition.goals),
                      definition.min_turns, definition.max_turns)

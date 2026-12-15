@@ -111,48 +111,65 @@ goal execution and graph prerequisites are not implemented.
 
 Staff use **Admin → Chat Activities → State library** (`/admin/chat/activities`) to write plain-language
 instructions. Creating a state or changing its instructions/description queues a
-durable `InstructionCompilationJob`. A dedicated agent proposes goals, variable
-declarations, compatible reply limits, and duration defaults. Its JSON schema comes
+durable `InstructionCompilationJob`. A dedicated agent proposes goals,
+compatible reply limits, and duration defaults. Its JSON schema comes
 from `chat_app/services/activity_services/schema.py`, which also validates manual edits and publications.
 
 The editor provides Instructions, Goals & timing, Variables, and Preview views.
-Researchers can edit generated goals and declarations using form controls, save a
+Researchers can edit generated goals and placeholder values using form controls, save a
 manual specification, preview substituted instructions/goals, and explicitly publish
 the reviewed draft. New states belong to the shared library rather than being assigned
-to `memory_activity`. Shared templates can be published without values for required
-variables; the activity supplies those values before its own preview/publication.
+to `memory_activity`. The Variables tab is available before the first save. Opening
+it fills in placeholder names from the instructions, leaving their text values for
+the researcher to enter. Empty text is allowed; activities can replace those values.
 Source edits and compilation failures retain the last publication.
 Concurrent editor revisions and stale/expired compiler leases cannot overwrite newer
 work. The Django admin is read-only for instruction/job inspection; use the application
 editor for writes so revision checks and compilation are preserved.
 
-Variables use literal placeholders such as `{{topic}}`. Supported types are text,
-text lists, whole numbers, and booleans. The compiler proposes declarations only for
-explicit placeholders; researchers choose types, defaults, and values. Unknown or
-missing required values, mismatched declarations, and expressions such as
-`{{topic.upper()}}` prevent preview/publication. List values render as one bullet per
-item; booleans render as `true`/`false`. Substitution is one pass, without executing
-code or treating replacement text as another template.
+Variables contain only a placeholder name and text value. Write `{{topic}}` in the
+instructions, then define `topic` with a value such as `childhood memories`. Enter
+numbers as text and lists as multiline text. There are no variable types, display
+labels, descriptions, required flags, or separate defaults. Before saving, the
+backend checks that each placeholder has a matching name/text pair and rejects
+unused definitions, invalid names, and expressions such as `{{topic.upper()}}`.
+Reviewed/generated goals use the same validation. Substitution is one pass, without
+executing code or treating replacement text as another template. A state supports
+up to 20 variables, with at most 8,000 characters per value.
 
 For example, instructions `Ask about {{topic}}.` and a goal `The participant shares
 a detail about {{topic}}.` both use the same saved topic value. Values are currently
-configured as state defaults, activity values, or overrides for one state binding.
+configured as state values, activity values, or overrides for one state binding.
 The live harness still selects `memory_activity`; automatic selection of other
 published activities belongs to study scheduling.
 
+Previously saved variable metadata is normalized when read. Existing explicit values
+are retained; old defaults become the single saved value, and old numbers, booleans,
+and lists retain their rendered text. Saving a draft removes its old metadata.
+Already published rendered conversation text is preserved.
+
 ## Composing activities from shared states
 
-The **Activities** tab creates, edits, duplicates, previews, and publishes activity
-definitions. Add published states from the library, arrange them with the move
-buttons, and give each occurrence a unique state key. A shared state can appear in
-several activities or more than once in one activity with different keys. Progress
-is independent because the runtime uses those activity-local keys.
+The **Activities** tab displays activities as a grid of tiles. Select a tile to edit
+an activity or choose **Create activity** to open a new draft in a modal. The editor
+creates, duplicates, previews, and publishes activity definitions, with a scrolling
+form and fixed action buttons. Add published states from the library, arrange them
+with the move buttons, and give each occurrence a unique state key. A shared state
+can appear in several activities or more than once in one activity with different
+keys. Progress is independent because the runtime uses those activity-local keys.
+
+Shared library identifiers are unique across the library; state keys are unique
+only within an activity. For example, a `week1_greeting` template and a different
+memory-activity greeting can both use `start_conversation` in their respective
+activities. Creating a separate template preserves both sets of instructions.
+Existing activity-owned instruction names are scoped to their owning activity;
+the state selector shows that owner to distinguish matching names.
 
 Activity values supply common variables such as `topic` once across all states that
-declare them. A state-only override takes precedence over the activity value. The
-complete precedence is declared default, published state value, activity value, then
+define them. A state-only override takes precedence over the activity value. The
+complete precedence is published state value, activity value, then
 binding override. The same values render instructions and goal descriptions.
-Missing required values, unknown names, invalid types, duplicate/reserved keys, and
+Missing variables, unknown names, non-text values, duplicate/reserved keys, and
 unpublished included templates prevent preview/publication.
 
 The Include state checkbox omits a beat entirely, for example Day 1's callback or

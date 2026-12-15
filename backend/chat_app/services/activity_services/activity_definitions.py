@@ -8,7 +8,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .schema import START_SCENARIO, CLOSE_SESSION_STATE, StateDefinition, render_definition, validate_placeholders, validate_variable_overrides
+from .schema import (START_SCENARIO, CLOSE_SESSION_STATE, StateDefinition, render_definition,
+                     validate_placeholders, normalize_saved_definition)
 from ...models import Activity, InstructionCompilationJob, RAGInstructions
 from .. import logging_utils as lu
 
@@ -31,7 +32,8 @@ def queue_compilation(instruction):
         instruction=instruction,
         source_revision=instruction.revision,
         source={"name": instruction.name, "description": instruction.description,
-                "instructions": instruction.instructions, "previous_spec": instruction.draft_spec},
+                "instructions": instruction.instructions, "previous_spec": instruction.draft_spec,
+                "variable_names": list(instruction.variable_values)},
     )
     instruction.spec_revision = 0
     instruction.compilation_status = "queued"
@@ -41,7 +43,9 @@ def queue_compilation(instruction):
 
 @transaction.atomic
 def create_instruction(data):
-    """Create a shared library state and durable compiler work in one transaction."""
+    """Validate name/text pairs before creating a shared state and compiler job."""
+    data = {**data, "variable_values": data.get("variable_values", {})}
+    validate_placeholders(data["instructions"], data["variable_values"])
     if RAGInstructions.objects.filter(activity__isnull=True, name=data["name"]).exists():
         raise ValueError("A shared state with this identifier already exists.")
     instruction = RAGInstructions.objects.create(**data)
@@ -55,18 +59,24 @@ def update_instruction(instruction_id, data, expected_revision):
     """Save source/specification edits, invalidating compiler work for older revisions."""
     instruction = RAGInstructions.objects.select_for_update().get(pk=instruction_id)
     check_revision(instruction, expected_revision)
+    instruction.draft_spec, instruction.variable_values = normalize_saved_definition(instruction.draft_spec, instruction.variable_values)
     source_changed = any(data.get(key, getattr(instruction, key)) != getattr(instruction, key) for key in ("instructions", "description"))
     spec_was_current = instruction.spec_revision == instruction.revision
     instruction.revision += 1
     for key, value in data.items():
         setattr(instruction, key, value)
 
+    # Source edits can make old generated goals stale. Check the new source now;
+    # check generated/manual goals as well whenever they belong to this revision.
+    reviewed_spec = None
+    if "draft_spec" in data or (spec_was_current and not source_changed):
+        reviewed_spec = StateDefinition.model_validate(instruction.draft_spec)
+    validate_placeholders(instruction.instructions, instruction.variable_values, reviewed_spec)
+
     # A researcher-supplied spec is a deliberate replacement, never compiler output.
     # Saving source text alone automatically requests a fresh high-reasoning draft.
     if "draft_spec" in data:
-        spec = StateDefinition.model_validate(instruction.draft_spec)
-        validate_placeholders(instruction.instructions, spec)
-        instruction.draft_spec = spec.model_dump()
+        instruction.draft_spec = reviewed_spec.model_dump()
         instruction.spec_revision = instruction.revision
         instruction.compilation_status = "ready"
         instruction.compilation_error = ""
@@ -85,6 +95,8 @@ def request_compilation(instruction_id, expected_revision):
     """Explicitly regenerate a draft without overwriting a published definition."""
     instruction = RAGInstructions.objects.select_for_update().get(pk=instruction_id)
     check_revision(instruction, expected_revision)
+    instruction.draft_spec, instruction.variable_values = normalize_saved_definition(instruction.draft_spec, instruction.variable_values)
+    validate_placeholders(instruction.instructions, instruction.variable_values)
     instruction.revision += 1
     queue_compilation(instruction)
     instruction.save()
@@ -96,16 +108,13 @@ def preview_instruction(instruction, expected_revision):
     check_revision(instruction, expected_revision)
     if instruction.spec_revision != instruction.revision:
         raise ValueError("Generate or save a specification for the current instructions before previewing or publishing.")
-    return render_definition(instruction.instructions, instruction.draft_spec, instruction.variable_values)
+    spec, values = normalize_saved_definition(instruction.draft_spec, instruction.variable_values)
+    return render_definition(instruction.instructions, spec, values)
 
 
 @transaction.atomic
 def publish_instruction(instruction_id, expected_revision, user):
-    """Publish a reusable template or preserve the existing activity-owned state workflow.
-
-    Library templates may leave required values for their activity bindings. Existing
-    activity-owned states still need a fully rendered publication for legacy loading.
-    """
+    """Publish name/text pairs with a reusable template or an activity-owned state."""
     owner_id = RAGInstructions.objects.values_list("activity_id", flat=True).get(pk=instruction_id)
     if owner_id is not None:
         # Match the composer's activity-before-state lock order when old owned
@@ -117,9 +126,9 @@ def publish_instruction(instruction_id, expected_revision, user):
         raise ValueError("Generate or save a specification for the current instructions before publishing.")
     if instruction.name == CLOSE_SESSION_STATE:
         raise ValueError("close_session is reserved for the closing workflow.")
+    instruction.draft_spec, instruction.variable_values = normalize_saved_definition(instruction.draft_spec, instruction.variable_values)
     spec = StateDefinition.model_validate(instruction.draft_spec)
-    validate_placeholders(instruction.instructions, spec)
-    validate_variable_overrides(spec, instruction.variable_values)
+    validate_placeholders(instruction.instructions, instruction.variable_values, spec)
     if instruction.activity_id is None:
         rendered = {"instructions": instruction.instructions, "spec": spec.model_dump()}
     else:
@@ -140,7 +149,7 @@ def publish_instruction(instruction_id, expected_revision, user):
     instruction.published_revision = instruction.revision
     instruction.published_at = timezone.now()
     instruction.published_by = user
-    instruction.save(update_fields=["published_definition", "published_revision", "published_at", "published_by"])
+    instruction.save(update_fields=["draft_spec", "variable_values", "published_definition", "published_revision", "published_at", "published_by"])
     logger.info(f"{lu.CYAN}[ActivityCompiler] Published instruction=%s revision=%s goals=%s.{lu.RESET}", instruction.pk, instruction.revision, len(instruction.draft_spec["goals"]))
     return instruction
 
@@ -194,9 +203,10 @@ def finish_compilation(job_id, token, *, spec=None, error=""):
         instruction.compilation_status = job.status
     else:
         parsed = StateDefinition.model_validate(spec)
-        validate_placeholders(job.source["instructions"], parsed)
+        _, values = normalize_saved_definition(instruction.draft_spec, instruction.variable_values)
+        validate_placeholders(job.source["instructions"], values, parsed)
         instruction.draft_spec = parsed.model_dump()
-        instruction.variable_values = {key: value for key, value in instruction.variable_values.items() if key in {item.name for item in parsed.variables}}
+        instruction.variable_values = values
         instruction.spec_revision = instruction.revision
         instruction.compilation_status = job.status = "ready"
         instruction.compilation_error = ""

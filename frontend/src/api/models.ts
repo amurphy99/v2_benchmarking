@@ -61,21 +61,18 @@ export interface RAGInstructions {
     name             : string;
     instructions     : string;
     description      : string;
-    activity         : number; // PK of Activity
+    activity         : number | null; // Shared library states have no owning activity
     instruction_order: number;
     revision         : number;
     draft_spec       : StateDefinition | Record<string, never>;
     spec_revision    : number;
-    variable_values  : Record<string, VariableValue>;
+    variable_values  : Record<string, string>;
     compilation_status: "not_requested" | "queued" | "running" | "ready" | "failed" | "superseded";
     compilation_error: string;
-    published_definition: Partial<StatePreview>;
+    published_definition: Partial<PublishedStateDefinition>;
     published_revision: number;
     published_at     : string | null;
 }
-
-export type VariableType = "text" | "text_list" | "integer" | "boolean";
-export type VariableValue = string | string[] | number | boolean | null;
 
 export interface StateGoal {
     id: string;
@@ -84,20 +81,10 @@ export interface StateGoal {
     required: boolean;
 }
 
-export interface StateVariable {
-    name: string;
-    label: string;
-    description: string;
-    type: VariableType;
-    required: boolean;
-    default: VariableValue;
-}
-
-// These mirror activity_schema.py; editor choices/defaults come from its schema endpoint.
+// These mirror chat_app/services/activity_services/schema.py; editor choices/defaults come from its schema endpoint.
 export interface StateDefinition {
-    schema_version: 1;
+    schema_version: 2;
     goals: StateGoal[];
-    variables: StateVariable[];
     min_turns: number;
     max_turns: number;
     min_duration_seconds: number;
@@ -110,9 +97,64 @@ export interface StatePreview {
     spec: StateDefinition;
 }
 
+export interface PublishedStateDefinition extends StatePreview {
+    name: string;
+    description: string;
+    instruction_order: number;
+    source_instructions: string;
+    source_spec: StateDefinition;
+    variable_values: Record<string, string>;
+}
+
+export interface ActivityBinding {
+    instruction_id: number;
+    key: string;
+    enabled: boolean;
+    variable_values: Record<string, string>;
+}
+
+export interface ActivityDraft {
+    name: string;
+    title: string;
+    description: string;
+    variable_values: Record<string, string>;
+    bindings: ActivityBinding[];
+}
+
+export interface ActivityStatePreview extends StatePreview {
+    name: string;
+    description: string;
+    instruction_order: number;
+    instruction_id: number;
+    revision: number;
+    template_name: string;
+    variable_values: Record<string, string>;
+}
+
+export interface ActivityPreview {
+    activity_revision: number;
+    name: string;
+    title: string;
+    description: string;
+    variable_values: Record<string, string>;
+    source_revisions: Record<string, number>;
+    states: ActivityStatePreview[];
+}
+
+export interface ChatActivity extends ActivityDraft {
+    id: number;
+    revision: number;
+    published_revision: number;
+    published_definition: Partial<ActivityPreview>;
+    published_at: string | null;
+}
+
 export interface StateAuthoringSchema {
-    variable_types: VariableType[];
+    variable_name_pattern: string;
+    max_variables: number;
+    max_variable_value_length: number;
     default_spec: StateDefinition;
+    max_activity_states: number;
 }
 
 export interface CreateRAGInstructionsPayload {
@@ -120,6 +162,7 @@ export interface CreateRAGInstructionsPayload {
     instructions     : string;
     description      : string;
     instruction_order?: number;
+    variable_values?: Record<string, string>;
 }
 
 export interface UpdateRAGInstructionsPayload {
@@ -129,7 +172,7 @@ export interface UpdateRAGInstructionsPayload {
     instruction_order?: number;
     expected_revision: number;
     draft_spec?: StateDefinition;
-    variable_values?: Record<string, VariableValue>;
+    variable_values?: Record<string, string>;
 }
 
 // =======================================================================

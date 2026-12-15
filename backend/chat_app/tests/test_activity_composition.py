@@ -1,4 +1,4 @@
-"""Pure regressions for shared-state reuse, typed overrides, and immutable previews."""
+"""Pure regressions for shared-state reuse, text values, and immutable previews."""
 from copy import deepcopy
 import unittest
 
@@ -8,11 +8,10 @@ from chat_app.services.activity_services.schema import StateDefinition
 
 def published_binding(key="main_topic", instruction_id=1, **changes):
     """Build a published topic template, separate from either activity's chosen values."""
-    spec = StateDefinition(goals=[{"id": "detail", "description": "Shares a detail about {{topic}}", "actor": "user"}],
-        variables=[{"name": "topic", "label": "Topic", "type": "text", "default": "a favorite place"}]).model_dump()
+    spec = StateDefinition(goals=[{"id": "detail", "description": "Shares a detail about {{topic}}", "actor": "user"}]).model_dump()
     binding = {"key": key, "instruction_id": instruction_id, "enabled": True, "variable_values": {}, "published_revision": 2,
         "publication": {"name": key, "description": "Shared state", "source_instructions": "Ask about {{topic}}.",
-                        "source_spec": spec, "variable_values": {}}}
+                        "source_spec": spec, "variable_values": {"topic": "a favorite place"}}}
     binding.update(changes)
     return binding
 
@@ -62,11 +61,29 @@ class ActivityCompositionTests(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 compose_activity([published_binding()], values)
 
-    def test_missing_required_value_identifies_its_state(self):
+    def test_missing_variable_identifies_its_state(self):
         binding = published_binding()
-        binding["publication"]["source_spec"]["variables"][0]["default"] = None
+        binding["publication"]["variable_values"] = {}
         with self.assertRaisesRegex(ValueError, "main_topic"):
             compose_activity([binding], {})
+
+    def test_empty_activity_value_replaces_the_shared_text(self):
+        self.assertEqual(compose_activity([published_binding()], {"topic": ""})[0]["instructions"], "Ask about .")
+
+    def test_activity_values_can_span_more_than_one_states_variable_limit(self):
+        bindings = []
+        values = {}
+        for index in range(21):
+            name = f"topic_{index}"
+            binding = published_binding(name, index + 1)
+            binding["publication"]["source_instructions"] = "Ask about {{" + name + "}}."
+            binding["publication"]["source_spec"]["goals"][0]["description"] = "Shares a detail"
+            binding["publication"]["variable_values"] = {name: "original"}
+            bindings.append(binding)
+            values[name] = f"theme {index}"
+        rows = compose_activity(bindings, values)
+        self.assertEqual(len(rows), 21)
+        self.assertEqual(rows[-1]["instructions"], "Ask about theme 20.")
 
     def test_reserved_closing_key_cannot_replace_the_controlled_workflow(self):
         with self.assertRaises(ValueError):

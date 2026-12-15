@@ -6,7 +6,8 @@ Accessible at /admin/chat/activities. The instructions are shared by every user,
 so caregivers who are not staff never see this page.
 
 Admins can:
- - View all instructions grouped (currently only memory_activity exists)
+ - Compose activities from shared published states and independent variable values
+ - View the shared instruction library and existing activity-owned instructions
  - Create new instructions
  - Edit existing instructions
  - Review generated specifications, edit goals/variables, and publish a draft
@@ -25,12 +26,14 @@ import { listRAGInstructions, deleteRAGInstruction } from "@/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toastMessage } from "@/utils/functions/toast_helper";
 import RAGInstructionModal from "@/components/modals/RAGInstructionModal";
+import { ActivityComposer } from "./components/ActivityComposer";
 
 type Mode = "create" | "edit";
 
 export function AdminChatActivities() {
     const navigate     = useNavigate();
     const queryClient  = useQueryClient();
+    const [tab, setTab] = useState<"activities" | "states">("activities");
 
     // Fetch all global instructions
     const { data: instructions = [], isLoading } = useQuery({
@@ -48,7 +51,7 @@ export function AdminChatActivities() {
     const [modalMode,          setModalMode         ] = useState<Mode>("create");
     const [activeInstruction,  setActiveInstruction ] = useState<RAGInstructions | null>(null);
 
-    const existingNames = (instructions as RAGInstructions[]).map((r) => r.name);
+    const existingNames = (instructions as RAGInstructions[]).filter((r) => r.activity === null).map((r) => r.name);
 
     const openCreateModal = () => {
         setModalMode("create");
@@ -95,28 +98,38 @@ export function AdminChatActivities() {
                     
                     {/* Page header */}
                     <SectionHeader
-                        title    = "Activity States"
-                        subtitle = "Write instructions, review generated goals and variables, and publish states for future chats."
+                        title    = "Chat Activities"
+                        subtitle = "Compose conversations from shared states, with separate topics and values for each activity."
                         actions  = {
+                            tab === "states" ?
                             <button
                                 className="px-4 py-2 rounded-lg bg-admin-text text-white text-sm font-medium hover:opacity-90 transition-opacity"
                                 onClick={openCreateModal}
                             >
                                 + New State
                             </button>
+                            : undefined
                         }
                     />
                 </div>
 
+                <nav aria-label="Activity administration" className="flex gap-2">
+                    <button type="button" className={`rounded-lg border border-admin-border px-4 py-2 text-sm ${tab === "activities" ? "bg-admin-text text-white" : "bg-white"}`} aria-pressed={tab === "activities"} onClick={() => setTab("activities")}>Activities</button>
+                    <button type="button" className={`rounded-lg border border-admin-border px-4 py-2 text-sm ${tab === "states" ? "bg-admin-text text-white" : "bg-white"}`} aria-pressed={tab === "states"} onClick={() => setTab("states")}>State library</button>
+                </nav>
+
+                {/* Keep the composer mounted when switching tabs so unsaved activity edits survive. */}
+                <div hidden={tab !== "activities"}><ActivityComposer instructions={instructions} onEditState={openEditModal} stateEditorOpen={modalOpen} /></div>
+
                 {/* Instructions list */}
+                <div hidden={tab !== "states"}>
                 <AdminCard>
                     {isLoading ? (
                         <p className="text-sm text-admin-subtext">Loading instructions...</p>
                     ) : (instructions as RAGInstructions[]).length === 0 ? (
                         <p className="text-sm text-admin-subtext">
-                            No instructions defined yet. Create instructions to customize how the AI
-                            behaves during the memory activity chat. Each instruction represents a
-                            conversation state, e.g. "start_conversation" or "initiate_smalltalk".
+                            No instructions defined yet. Create shared instructions for a
+                            conversation state, then generate, review, and publish its goals.
                         </p>
                     ) : (
                         <ul className="divide-y divide-admin-border">
@@ -128,9 +141,7 @@ export function AdminChatActivities() {
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2">
                                                 <span className="text-sm font-semibold text-admin-text">{rag.name}</span>
-                                                <span className="text-xs text-admin-subtext bg-admin-surface px-2 py-0.5 rounded-full">
-                                                    order: {rag.instruction_order}
-                                                </span>
+                                                <span className="text-xs text-admin-subtext bg-admin-surface px-2 py-0.5 rounded-full">{rag.activity === null ? "Shared state" : "Existing activity state"}</span>
                                                 <span className="text-xs text-admin-subtext">{rag.published_revision ? `Published r${rag.published_revision}` : "Draft only"}</span>
                                                 {rag.revision !== rag.published_revision && <span className="text-xs text-amber-800">Unpublished changes</span>}
                                             </div>
@@ -158,6 +169,7 @@ export function AdminChatActivities() {
                         </ul>
                     )}
                 </AdminCard>
+                </div>
 
             </div>
 

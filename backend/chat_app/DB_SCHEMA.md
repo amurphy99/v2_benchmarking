@@ -1,6 +1,6 @@
 # Database schema
 
-Updated December 14, 2026. This describes the Django model definitions, including
+Updated December 15, 2026. This describes the Django model definitions, including
 profiling, state authoring, and activity composition. A deployed database changes only when migrations run.
 
 The **main database** (`default`, models in `chat_app/models.py`) owns the source
@@ -35,16 +35,27 @@ library templates. Fields separate researcher drafts from live publications:
 | Fields | Meaning |
 |---|---|
 | `revision`, `draft_spec`, `spec_revision` | Optimistic editor revision, validated structured draft, and the revision the specification matches. A stale specification cannot be published. |
-| `variable_values` | Current draft's typed variable overrides; absent values use declared defaults. |
+| `variable_values` | Current draft's placeholder-name/text pairs, such as `{"topic": "childhood memories"}`. Empty text is allowed. |
 | `compilation_status`, `compilation_error` | Queued/running/ready/failed status and concise diagnostic information. |
-| `published_definition`, `published_revision` | Last reviewed state snapshot: source instructions/specification, declared variables, defaults, description, and order. Library publications may contain unresolved placeholders; activity-owned publications remain rendered for compatibility. |
+| `published_definition`, `published_revision` | Last reviewed state snapshot: source instructions/specification, name/text pairs, description, and order. Library publications retain placeholders for activity composition; activity-owned publications remain rendered for compatibility. |
 | `published_at`, `published_by` | Publication timestamp and optional staff reviewer. Deleting the reviewer retains the publication. |
 
 Specifications are versioned JSON validated by `services.activity_services.schema.StateDefinition`.
-Goals include stable IDs, descriptions, evidence actors, and required/optional flags.
-Variables support text, text lists, integers, and booleans. Reply limits currently
+Version 2 contains goals and pacing settings; variable declarations are not part of
+the specification. Goals include stable IDs, descriptions, evidence actors, and
+required/optional flags. Variables live only in the `variable_values` name/text map.
+Every placeholder in source instructions and reviewed goals must have a matching
+entry before saving. Values are literal text, including numbers written as text and
+multiline content. There are no variable types, labels, descriptions, required flags,
+or separate defaults. Reply limits currently
 control progression; minimum/target/maximum duration fields are metadata for timed
 pacing. There is one retained publication per row, not a complete revision archive.
+
+Older JSON definitions are normalized on read: previous explicit values take
+precedence over old defaults, and previously stored numbers/booleans/lists become
+their original rendered text. Old declaration metadata is omitted from API results
+and removed from the draft when it is saved. Existing rendered publications retain
+their text. This JSON contract change adds no model fields or migration files.
 
 `Activity` adds `title`, `description`, and activity-wide `variable_values`, plus
 `revision`, `published_definition`, `published_revision`, `published_at`, and
@@ -61,8 +72,8 @@ are omitted from the activity publication. Deleting a referenced state is blocke
 until its bindings are removed. An old activity owning a state reused elsewhere is
 also protected from cascading that deletion.
 
-Values resolve in this order: declared state default, published state value,
-activity-wide value, and binding override. Validation and literal rendering happen
+Values resolve in this order: published state value, activity-wide value, and
+binding override. Validation and literal rendering happen
 before publication. A state can be referenced by several activities, and the same
 state can appear twice within an activity with different keys and values. Bindings
 store no participant progress. Existing activities without a composed publication
@@ -71,7 +82,8 @@ the new snapshot path. Study enrollment, scheduling, and durable runs are separa
 
 `InstructionCompilationJob` belongs to an instruction with a unique
 `(instruction, source_revision)` pair. `source` freezes the name, source instructions,
-description, and previous specification. `compiler_version`/`model_name` identify the
+description, previous specification, and placeholder names. Actual variable values
+are not needed by the compiler. `compiler_version`/`model_name` identify the
 compiler. `status`, `attempt_count`, `available_at`, `lease_token`, and
 `lease_expires_at` support retries/recovery; `error`, `created_at`, and `finished_at`
 record diagnostics. Deleting an instruction cascades its jobs. Compilers never publish

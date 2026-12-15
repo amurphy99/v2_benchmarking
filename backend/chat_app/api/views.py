@@ -35,7 +35,8 @@ from  .mixins      import ProfileMixin, accessible_chat_sessions, accessible_pro
 from ..helpers.downloadHelpers             import get_download_data
 from ..services.session_audio_storage      import create_recording_playback_url
 from ..services.activity_services.activity_definitions import DefinitionConflict, request_compilation, preview_instruction, publish_instruction
-from ..services.activity_services.schema import StateDefinition, GoalDefinition
+from ..services.activity_services.schema import (StateDefinition, GoalDefinition, VARIABLE_NAME_PATTERN,
+                                               MAX_VARIABLES, MAX_VARIABLE_VALUE_LENGTH)
 from ..services.activity_services.composition import MAX_ACTIVITY_STATES
 from .serializers import ActivitySerializer, ActivityPublicationSerializer
 from ..services.activity_services.activity_composer import preview_activity, publish_activity
@@ -163,10 +164,12 @@ class RAGInstructionsViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"], url_path="authoring-schema")
     def authoring_schema(self, request):
-        """Derive editor choices/defaults from the compiler's shared schema."""
+        """Expose goal/timing defaults and shared limits for plain-text variables."""
         schema = StateDefinition.model_json_schema()
         return Response({"schema": schema,
-                         "variable_types": schema["$defs"]["VariableDefinition"]["properties"]["type"]["enum"],
+                         "variable_name_pattern": VARIABLE_NAME_PATTERN,
+                         "max_variables": MAX_VARIABLES,
+                         "max_variable_value_length": MAX_VARIABLE_VALUE_LENGTH,
                          "max_activity_states": MAX_ACTIVITY_STATES,
                          "default_spec": StateDefinition(goals=[GoalDefinition(id="engaged", description="The participant shares something about this topic.", actor="user")]).model_dump()})
 

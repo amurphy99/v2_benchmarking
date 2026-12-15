@@ -2,7 +2,7 @@
 import asyncio
 import json
 
-from ...services.activity_services.schema import StateDefinition, validate_placeholders
+from ...services.activity_services.schema import StateDefinition, placeholder_names, validate_placeholders, normalize_saved_definition
 
 SYSTEM_PROMPT = """
 You compile activity state instructions into an editable specification for researchers.
@@ -18,12 +18,10 @@ not a one-time evidence goal. Do not invent actions, robot biography, or partici
 Conditional goals are not executable in this schema: describe them as optional rather
 than adding conditions the runtime cannot enforce. The researcher reviews the result.
 
-Declare variables ONLY for explicit named placeholders written as {{topic}} in the
-instructions or goal descriptions. Never turn arbitrary prose into a new placeholder.
-Infer helpful labels/types from context and explain what each value changes. Leave
-unknown defaults null; never invent participant-specific names or memories. Types are
-restricted by the supplied schema. A placeholder must have exactly one declaration.
-Do not put placeholders inside variable defaults or evaluate expressions.
+Variables are researcher-defined placeholder-name/text pairs, separate from your
+output. Reuse only existing placeholders such as {{topic}} in goal descriptions.
+Never invent placeholders, substitute their values, or generate variable metadata.
+Do not evaluate expressions or invent participant-specific names or memories.
 
 Choose modest saved-reply limits for compatibility with the current runtime. Also
 extract minimum/target/maximum durations in seconds, or use conservative defaults
@@ -46,6 +44,9 @@ class ActivityCompilerAgent:
 
     async def compile(self, source):
         """Generate and validate a candidate; the service decides whether it is still current."""
+        source = dict(source)
+        if source.get("previous_spec"):
+            source["previous_spec"], _ = normalize_saved_definition(source["previous_spec"], {})
         result = await asyncio.wait_for(self.client.chat.completions.create(
             model=self.model,
             messages=[{"role": "system", "content": SYSTEM_PROMPT},
@@ -56,5 +57,6 @@ class ActivityCompilerAgent:
             max_retries=1,
             temperature=0.2,
         ), timeout=self.timeout_sec)
-        validate_placeholders(source["instructions"], result)
+        names = source.get("variable_names", placeholder_names(source["instructions"]))
+        validate_placeholders(source["instructions"], dict.fromkeys(names, ""), result)
         return result

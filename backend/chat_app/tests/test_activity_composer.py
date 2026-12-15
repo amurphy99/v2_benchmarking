@@ -20,11 +20,10 @@ class ActivityComposerTests(TransactionTestCase):
         self.user = get_user_model().objects.create_user(username="activity_editor", is_staff=True)
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.spec = StateDefinition(goals=[{"id": "detail", "description": "Discusses {{topic}}", "actor": "user"}],
-            variables=[{"name": "topic", "label": "Topic", "type": "text"}]).model_dump()
+        self.spec = StateDefinition(goals=[{"id": "detail", "description": "Discusses {{topic}}", "actor": "user"}]).model_dump()
         self.states = []
         for key in ("warm_greeting", "callback", "main_topic", "something_fun", "close_activity"):
-            state = create_instruction({"name": key, "description": key, "instructions": "Talk about {{topic}}."})
+            state = create_instruction({"name": key, "description": key, "instructions": "Talk about {{topic}}.", "variable_values": {"topic": ""}})
             state = update_instruction(state.pk, {"draft_spec": self.spec}, state.revision)
             self.states.append(publish_instruction(state.pk, state.revision, self.user))
 
@@ -48,7 +47,7 @@ class ActivityComposerTests(TransactionTestCase):
         self.assertEqual(rows2[2]["instructions"], "Talk about places you love.")
         self.assertEqual(RAGInstructions.objects.count(), 5)
 
-    def test_new_library_state_needs_no_memory_activity_or_variable_value_to_publish(self):
+    def test_new_library_state_can_publish_with_empty_text_for_an_activity_to_replace(self):
         self.assertFalse(Activity.objects.exists())
         self.assertIsNone(self.states[0].activity_id)
         self.assertEqual(self.states[0].published_definition["source_instructions"], "Talk about {{topic}}.")
@@ -100,6 +99,17 @@ class ActivityComposerTests(TransactionTestCase):
         activity.refresh_from_db()
         self.assertEqual(activity.revision, 1)
         self.assertEqual(activity.state_bindings.count(), 5)
+
+    def test_nontext_activity_and_binding_values_are_rejected_before_saving(self):
+        for scope in ("activity", "binding"):
+            for value in (None, 3, False, ["music"]):
+                with self.subTest(scope=scope, value=value):
+                    data = self.draft("invalid_values", "music")
+                    target = data if scope == "activity" else data["bindings"][0]
+                    target["variable_values"] = {"topic": value}
+                    response = self.client.post("/api/activities/", data, format="json")
+                    self.assertEqual(response.status_code, 400, response.data)
+        self.assertFalse(Activity.objects.filter(name="invalid_values").exists())
 
     def test_staff_api_saves_previews_and_publishes_the_resolved_activity(self):
         response = self.client.post("/api/activities/", self.draft("week1_day1", "music"), format="json")

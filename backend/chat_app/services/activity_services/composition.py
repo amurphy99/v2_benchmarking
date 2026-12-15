@@ -1,7 +1,8 @@
 """Pure composition of published state templates with independent activity values."""
 import re
 
-from .schema import CLOSE_SESSION_STATE, StateDefinition, render_definition, validate_variable_overrides
+from .schema import (CLOSE_SESSION_STATE, MAX_VARIABLES, StateDefinition, render_definition,
+                     validate_variable_values, normalize_saved_publication)
 
 BINDING_KEY = re.compile(r"^[a-z][a-z0-9_]{0,99}$")
 MAX_ACTIVITY_STATES = 30
@@ -10,12 +11,11 @@ MAX_ACTIVITY_STATES = 30
 def compose_activity(bindings: list[dict], values: dict) -> list[dict]:
     """Resolve an ordered activity without consulting draft state instructions.
 
-    Precedence is state defaults, published state values, activity values, then
-    binding overrides. Returned snapshots contain all content needed for live use;
+    Precedence is published state values, activity values, then binding overrides.
+    Returned snapshots contain all content needed for live use;
     later edits to a shared state cannot mutate these resolved definitions.
     """
-    if not isinstance(values, dict):
-        raise ValueError("Activity values must be an object.")
+    validate_variable_values(values, max_variables=MAX_ACTIVITY_STATES * MAX_VARIABLES)
     if not bindings or len(bindings) > MAX_ACTIVITY_STATES:
         raise ValueError(f"Choose between 1 and {MAX_ACTIVITY_STATES} states.")
     keys = [item["key"] for item in bindings]
@@ -26,14 +26,14 @@ def compose_activity(bindings: list[dict], values: dict) -> list[dict]:
     declared = set()
     parsed = {}
     for item in bindings:
-        publication = item.get("publication") or {}
+        publication = normalize_saved_publication(item.get("publication") or {})
         if not item.get("published_revision") or not publication:
             if item.get("enabled", True):
                 raise ValueError(f"{item['key']}: publish the shared state before previewing this activity.")
             continue
         spec = StateDefinition.model_validate(publication["source_spec"])
-        parsed[item["key"]] = spec
-        declared.update(variable.name for variable in spec.variables)
+        parsed[item["key"]] = (spec, publication)
+        declared.update(publication["variable_values"])
     if set(values) - declared:
         raise ValueError(f"Remove undeclared activity values: {sorted(set(values) - declared)}.")
 
@@ -41,11 +41,9 @@ def compose_activity(bindings: list[dict], values: dict) -> list[dict]:
     for item in bindings:
         if not item.get("enabled", True):
             continue
-        publication = item["publication"]
-        spec = parsed[item["key"]]
-        names = {variable.name for variable in spec.variables}
+        spec, publication = parsed[item["key"]]
+        names = set(publication["variable_values"])
         activity_values = {key: value for key, value in values.items() if key in names}
-        validate_variable_overrides(spec, activity_values)
         merged = {**publication.get("variable_values", {}), **activity_values, **item.get("variable_values", {})}
         try:
             rendered = render_definition(publication["source_instructions"], spec.model_dump(), merged)

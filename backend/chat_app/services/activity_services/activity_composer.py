@@ -5,7 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .composition import BINDING_KEY, MAX_ACTIVITY_STATES, compose_activity
-from .schema import CLOSE_SESSION_STATE
+from .schema import CLOSE_SESSION_STATE, MAX_VARIABLES, validate_variable_values, normalize_saved_values
 from ...models import Activity, ActivityStateBinding, RAGInstructions
 from .activity_definitions import DefinitionConflict, check_revision
 from .. import logging_utils as lu
@@ -21,14 +21,14 @@ def save_activity(data, *, activity_id=None, expected_revision=None):
     else:
         activity = Activity.objects.select_for_update().get(pk=activity_id)
         check_revision(activity, expected_revision)
+        activity.variable_values = normalize_saved_values(activity.variable_values)
         if data.get("name", activity.name) != activity.name:
             raise ValueError("The activity identifier cannot be changed.")
         activity.revision += 1
     for key in ("title", "description", "variable_values"):
         if key in data:
             setattr(activity, key, data[key])
-    if not isinstance(activity.variable_values, dict):
-        raise ValueError("Activity values must be an object.")
+    validate_variable_values(activity.variable_values, max_variables=MAX_ACTIVITY_STATES * MAX_VARIABLES)
 
     if "bindings" in data:
         bindings = data["bindings"]
@@ -40,8 +40,8 @@ def save_activity(data, *, activity_id=None, expected_revision=None):
         ids = {item["instruction_id"] for item in bindings}
         if RAGInstructions.objects.filter(pk__in=ids).count() != len(ids):
             raise ValueError("One of the selected shared states no longer exists. Reload the library.")
-        if any(not isinstance(item.get("variable_values", {}), dict) for item in bindings):
-            raise ValueError("State overrides must be objects.")
+        for item in bindings:
+            validate_variable_values(item.get("variable_values", {}))
         # Replacing draft bindings is safe: published activities retain their own
         # resolved snapshots, and state progress is never stored on a shared template.
         activity.state_bindings.all().delete()
@@ -61,14 +61,17 @@ def preview_activity(activity, expected_revision):
     activity = Activity.objects.select_for_update().get(pk=activity.pk)
     check_revision(activity, expected_revision)
     bindings = list(activity.state_bindings.all().values("instruction_id", "key", "enabled", "variable_values"))
+    for item in bindings:
+        item["variable_values"] = normalize_saved_values(item["variable_values"])
     sources = {row.pk: row for row in RAGInstructions.objects.filter(pk__in={item["instruction_id"] for item in bindings})}
     for item in bindings:
         source = sources[item["instruction_id"]]
         item["published_revision"] = source.published_revision
         item["publication"] = source.published_definition
-    states = compose_activity(bindings, activity.variable_values)
+    values = normalize_saved_values(activity.variable_values)
+    states = compose_activity(bindings, values)
     return {"activity_revision": activity.revision, "name": activity.name, "title": activity.title,
-            "description": activity.description, "variable_values": activity.variable_values,
+            "description": activity.description, "variable_values": values,
             "source_revisions": {row["name"]: row["revision"] for row in states}, "states": states}
 
 

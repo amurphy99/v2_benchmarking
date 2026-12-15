@@ -1,22 +1,25 @@
-import type { StateDefinition, StateVariable, VariableType, VariableValue } from "@/api/models";
+import type { StateDefinition } from "@/api/models";
 
 const fieldStyle = "w-full rounded-md border border-admin-border bg-white px-3 py-2 text-sm";
 
-/** Edit a typed variable through ordinary form controls rather than raw JSON. */
-function VariableInput({ variable, value, onChange }: {
-  variable: StateVariable;
-  value: VariableValue | undefined;
-  onChange: (value: VariableValue) => void;
+/** Reuse plain text values across activities without adding variable metadata. */
+export function VariableValuesEditor({ variables, values, inheritedValues = {}, onChange }: {
+  variables: Record<string, string>;
+  values: Record<string, string>;
+  inheritedValues?: Record<string, string>;
+  onChange: (values: Record<string, string>) => void;
 }) {
-  if (variable.type === "boolean") {
-    return <select aria-label={variable.label} className={fieldStyle} value={value == null ? "" : String(value)} onChange={(event) => onChange(event.target.value === "" ? null : event.target.value === "true")}>
-      <option value="">No value</option><option value="true">Yes</option><option value="false">No</option>
-    </select>;
-  }
-  if (variable.type === "text_list") {
-    return <textarea aria-label={variable.label} className={fieldStyle} rows={3} placeholder="One item per line" value={Array.isArray(value) ? value.join("\n") : ""} onChange={(event) => onChange(event.target.value === "" ? null : event.target.value.split("\n"))} />;
-  }
-  return <input aria-label={variable.label} className={fieldStyle} type={variable.type === "integer" ? "number" : "text"} step={variable.type === "integer" ? 1 : undefined} value={typeof value === "string" || typeof value === "number" ? value : ""} onChange={(event) => onChange(event.target.value === "" ? null : variable.type === "integer" ? Number(event.target.value) : event.target.value)} />;
+  return <div className="grid min-w-0 gap-4">{Object.entries(variables).map(([name, value]) => {
+    const overridden = Object.prototype.hasOwnProperty.call(values, name);
+    const inherited = Object.prototype.hasOwnProperty.call(inheritedValues, name);
+    const effective = overridden ? values[name] : inherited ? inheritedValues[name] : value;
+    return <div key={name} className="min-w-0">
+      <label className="block w-full text-sm font-medium"><code>{`{{${name}}}`}</code>
+        <textarea className={`${fieldStyle} resize-y`} rows={3} value={effective} onChange={(event) => onChange({ ...values, [name]: event.target.value })} />
+      </label>
+      {overridden && <button type="button" className="mt-1 text-xs text-admin-subtext underline" onClick={() => { const next = { ...values }; delete next[name]; onChange(next); }}>Use shared value</button>}
+    </div>;
+  })}</div>;
 }
 
 /** Let researchers inspect goals, compatible reply limits, and future timing settings. */
@@ -48,45 +51,28 @@ export function StateSpecificationEditor({ spec, onChange }: {
   </div>;
 }
 
-/** Keep declarations/defaults separate from the values used by this instruction. */
-export function StateVariablesEditor({ spec, values, types, onChange, onValuesChange }: {
-  spec: StateDefinition;
-  values: Record<string, VariableValue>;
-  types: VariableType[];
-  onChange: (spec: StateDefinition) => void;
-  onValuesChange: (values: Record<string, VariableValue>) => void;
+export interface VariableEntry {
+  name: string;
+  value: string;
+}
+
+/** Define only the placeholder name and the text substituted for it. */
+export function StateVariablesEditor({ variables, maxVariables, maxValueLength, onChange }: {
+  variables: VariableEntry[];
+  maxVariables?: number;
+  maxValueLength?: number;
+  onChange: (variables: VariableEntry[]) => void;
 }) {
-  const updateVariable = (index: number, changes: Partial<StateVariable>) => onChange({ ...spec, variables: spec.variables.map((item, i) => i === index ? { ...item, ...changes } : item) });
+  const updateVariable = (index: number, changes: Partial<VariableEntry>) => onChange(variables.map((item, i) => i === index ? { ...item, ...changes } : item));
   return <div className="space-y-4">
-    <p className="text-sm text-admin-subtext">Write placeholders such as <code>{"{{topic}}"}</code> in your instructions or goals. The compiler proposes their declarations. Choose their types and values here; blank values use the default.</p>
-    {spec.variables.map((variable, index) => <div key={index} className="space-y-3 rounded-lg border border-admin-border p-4">
-      <div className="flex items-center justify-between"><span className="text-sm font-medium">Variable {index + 1}</span><button type="button" className="text-sm text-red-700" onClick={() => {
-        const remaining = { ...values }; delete remaining[variable.name]; onValuesChange(remaining);
-        onChange({ ...spec, variables: spec.variables.filter((_, i) => i !== index) });
-      }}>Remove</button></div>
-      <div className="grid grid-cols-2 gap-3">
-        <label className="text-sm">Placeholder name<input className={fieldStyle} value={variable.name} onChange={(event) => {
-          const remaining = { ...values }; const previous = remaining[variable.name]; delete remaining[variable.name];
-          if (previous !== undefined) remaining[event.target.value] = previous;
-          onValuesChange(remaining); updateVariable(index, { name: event.target.value });
-        }} /></label>
-        <label className="text-sm">Display label<input className={fieldStyle} value={variable.label} onChange={(event) => updateVariable(index, { label: event.target.value })} /></label>
+    <p className="text-sm text-admin-subtext">For each placeholder such as <code>{"{{topic}}"}</code>, enter its name without braces and the text to use. Every placeholder must have a matching variable before saving. Values can contain multiple lines or be empty.</p>
+    {variables.map((variable, index) => <div key={index} className="min-w-0 space-y-3 rounded-lg border border-admin-border p-[1rem]">
+      <div className="flex items-center justify-between gap-3">
+        <label className="min-w-0 flex-1 text-sm">Placeholder name<input className={fieldStyle} value={variable.name} placeholder="topic" onChange={(event) => updateVariable(index, { name: event.target.value })} /></label>
+        <button type="button" className="text-sm text-red-700" onClick={() => onChange(variables.filter((_, i) => i !== index))}>Remove</button>
       </div>
-      <label className="block text-sm">What does this change?<input className={fieldStyle} value={variable.description} onChange={(event) => updateVariable(index, { description: event.target.value })} /></label>
-      <div className="flex items-center gap-4">
-        <label className="text-sm">Type <select className="rounded border border-admin-border p-1" value={variable.type} onChange={(event) => {
-          const remaining = { ...values }; delete remaining[variable.name]; onValuesChange(remaining);
-          updateVariable(index, { type: event.target.value as VariableType, default: null });
-        }}>{types.map((type) => <option key={type} value={type}>{({ text: "Text", text_list: "Text list", integer: "Whole number", boolean: "Yes / no" })[type]}</option>)}</select></label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={variable.required} onChange={(event) => updateVariable(index, { required: event.target.checked })} />Required</label>
-      </div>
-      <label className="block text-sm">Default<VariableInput variable={variable} value={variable.default} onChange={(value) => updateVariable(index, { default: value })} /></label>
-      <label className="block text-sm font-medium">Value for this instruction<VariableInput variable={variable} value={values[variable.name]} onChange={(value) => {
-        const next = { ...values };
-        if (value == null) delete next[variable.name]; else next[variable.name] = value;
-        onValuesChange(next);
-      }} /></label>
+      <label className="block w-full text-sm">Value<textarea className={`${fieldStyle} resize-y`} rows={3} maxLength={maxValueLength} value={variable.value} onChange={(event) => updateVariable(index, { value: event.target.value })} /></label>
     </div>)}
-    <button type="button" className="text-sm font-medium underline" onClick={() => onChange({ ...spec, variables: [...spec.variables, { name: "", label: "", description: "", type: "text", required: true, default: null }] })}>+ Add variable</button>
+    <button type="button" disabled={maxVariables !== undefined && variables.length >= maxVariables} className="text-sm font-medium underline disabled:opacity-40" onClick={() => onChange([...variables, { name: "", value: "" }])}>+ Add variable</button>
   </div>;
 }

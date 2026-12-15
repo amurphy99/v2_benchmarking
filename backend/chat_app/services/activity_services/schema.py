@@ -3,15 +3,17 @@ import re
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
-SPEC_VERSION = 1
+SPEC_VERSION = 2
 COMPILER_VERSION = "activity-state-v1"
 START_SCENARIO = "start_conversation"
 CLOSE_SESSION_STATE = "close_session"
 GoalActor = Literal["user", "assistant"]
-PLACEHOLDER = re.compile(r"\{\{\s*([a-z][a-z0-9_]*)\s*\}\}")
-VariableValue = StrictStr | list[StrictStr] | StrictInt | StrictBool | None
+VARIABLE_NAME_PATTERN = r"[a-z][a-z0-9_]{0,63}"
+PLACEHOLDER = re.compile(r"\{\{\s*(" + VARIABLE_NAME_PATTERN + r")\s*\}\}")
+MAX_VARIABLES = 20
+MAX_VARIABLE_VALUE_LENGTH = 8000
 
 
 class CompilationStatus(str, Enum):
@@ -38,46 +40,23 @@ class GoalDefinition(BaseModel):
     required: StrictBool = True
 
 
-class VariableDefinition(BaseModel):
-    """Declare one researcher-controlled value without supporting executable expressions."""
-
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    name: str = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)
-    label: str = Field(min_length=1, max_length=120)
-    description: str = Field(default="", max_length=1000)
-    type: Literal["text", "text_list", "integer", "boolean"]
-    required: StrictBool = True
-    default: VariableValue = None
-
-    @model_validator(mode="after")
-    def check_default(self):
-        """Reject a default whose actual JSON type differs from the declared type."""
-        if self.default is not None:
-            validate_variable_value(self, self.default)
-        return self
-
-
-def validate_variable_value(variable: VariableDefinition, value) -> None:
-    """Check bounded JSON values without coercing booleans into numbers or text."""
-    valid = {
-        "text": lambda: type(value) is str and len(value) <= 8000,
-        "text_list": lambda: type(value) is list and len(value) <= 30 and all(type(item) is str and len(item) <= 2000 for item in value),
-        "integer": lambda: type(value) is int and abs(value) <= 1_000_000,
-        "boolean": lambda: type(value) is bool,
-    }[variable.type]()
-    if not valid:
-        raise ValueError(f"{variable.name}: enter a valid {variable.type} value within the supported size limits.")
-    if variable.required and ((type(value) is str and not value.strip()) or value == []):
-        raise ValueError(f"{variable.name}: a value is required.")
+def validate_variable_values(values: dict, *, max_variables: int = MAX_VARIABLES) -> None:
+    """Accept only bounded placeholder-name/text pairs, including explicit empty text."""
+    if not isinstance(values, dict) or len(values) > max_variables:
+        raise ValueError(f"Define at most {max_variables} variables as placeholder-name/text pairs.")
+    for name, value in values.items():
+        if not isinstance(name, str) or not re.fullmatch(VARIABLE_NAME_PATTERN, name):
+            raise ValueError("Placeholder names must start with a lowercase letter and contain only lowercase letters, numbers, or underscores (at most 64 characters).")
+        if not isinstance(value, str) or len(value) > MAX_VARIABLE_VALUE_LENGTH:
+            raise ValueError(f"{name}: enter text with at most {MAX_VARIABLE_VALUE_LENGTH} characters.")
 
 
 class StateDefinition(BaseModel):
     """The editable compiler output and publication contract, shared with the runtime."""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Literal[1] = SPEC_VERSION
+    schema_version: Literal[2] = SPEC_VERSION
     goals: list[GoalDefinition] = Field(min_length=1, max_length=20)
-    variables: list[VariableDefinition] = Field(default_factory=list, max_length=20)
     # Keep reply limits explicit until duration-based progression ships in Stage 4.4.
     min_turns: StrictInt = Field(default=1, ge=1, le=100)
     max_turns: StrictInt = Field(default=5, ge=1, le=100)
@@ -88,9 +67,8 @@ class StateDefinition(BaseModel):
     @model_validator(mode="after")
     def check_consistency(self):
         """Keep identifiers unique and minimum/target/maximum settings ordered."""
-        for label, values in (("goal", [item.id for item in self.goals]), ("variable", [item.name for item in self.variables])):
-            if len(values) != len(set(values)):
-                raise ValueError(f"Each {label} must have a unique identifier.")
+        if len({goal.id for goal in self.goals}) != len(self.goals):
+            raise ValueError("Each goal must have a unique identifier.")
         if self.min_turns > self.max_turns:
             raise ValueError("Minimum replies cannot exceed maximum replies.")
         if not self.min_duration_seconds <= self.target_duration_seconds <= self.max_duration_seconds:
@@ -98,31 +76,24 @@ class StateDefinition(BaseModel):
         return self
 
 
-def validate_placeholders(instructions: str, spec: StateDefinition) -> None:
-    """Require declarations for every placeholder in instructions and goal descriptions."""
-    texts = [instructions, *(goal.description for goal in spec.goals)]
+def placeholder_names(*texts: str) -> set[str]:
+    """Read literal placeholder names and reject expressions or unmatched braces."""
     used = set()
     for text in texts:
         used.update(PLACEHOLDER.findall(text))
         remaining = PLACEHOLDER.sub("", text)
         if "{{" in remaining or "}}" in remaining:
             raise ValueError("Use named placeholders such as {{topic}}; expressions are not supported.")
-    declared = {variable.name for variable in spec.variables}
+    return used
+
+
+def validate_placeholders(instructions: str, values: dict, spec: StateDefinition | None = None) -> None:
+    """Require a text entry for every placeholder before saving or rendering."""
+    validate_variable_values(values)
+    used = placeholder_names(instructions, *(goal.description for goal in spec.goals)) if spec else placeholder_names(instructions)
+    declared = set(values)
     if used != declared:
-        raise ValueError(f"Variable declarations must match placeholders. Undeclared: {sorted(used - declared)}; unused: {sorted(declared - used)}.")
-
-
-def validate_variable_overrides(spec: StateDefinition, values: dict) -> None:
-    """Validate provided overrides while allowing required values to be supplied by an activity."""
-    declared = {variable.name: variable for variable in spec.variables}
-    if not isinstance(values, dict) or set(values) - declared.keys():
-        raise ValueError("Values must be an object containing only declared variable names.")
-    for name, value in values.items():
-        if value is None:
-            if declared[name].required:
-                raise ValueError(f"{name}: a required override cannot be null. Omit it to use the default.")
-        else:
-            validate_variable_value(declared[name], value)
+        raise ValueError(f"Variables must match the placeholders. Missing: {sorted(used - declared)}; unused: {sorted(declared - used)}.")
 
 
 def render_definition(instructions: str, spec_data: dict, values: dict) -> dict:
@@ -132,23 +103,11 @@ def render_definition(instructions: str, spec_data: dict, values: dict) -> dict:
     descriptions use the same resolved values so their topic cannot diverge.
     """
     spec = StateDefinition.model_validate(spec_data)
-    validate_placeholders(instructions, spec)
-    validate_variable_overrides(spec, values)
-    resolved = {}
-    for variable in spec.variables:
-        value = values.get(variable.name, variable.default)
-        if value is None:
-            if variable.required:
-                raise ValueError(f"{variable.name}: a value is required before preview or publication.")
-            resolved[variable.name] = ""
-            continue
-        validate_variable_value(variable, value)
-        resolved[variable.name] = ("\n".join(f"- {item}" for item in value) if isinstance(value, list)
-                                   else str(value).lower() if type(value) is bool else str(value))
+    validate_placeholders(instructions, values, spec)
 
     def substitute(text):
         """Replace declared placeholders literally, without interpreting replacement text."""
-        return PLACEHOLDER.sub(lambda match: resolved[match.group(1)], text)
+        return PLACEHOLDER.sub(lambda match: values[match.group(1)], text)
 
     rendered_spec = spec.model_dump()
     for goal in rendered_spec["goals"]:
@@ -159,3 +118,55 @@ def render_definition(instructions: str, spec_data: dict, values: dict) -> dict:
     if len(rendered_instructions) + sum(len(goal["description"]) for goal in rendered_spec["goals"]) > 60000:
         raise ValueError("The rendered instructions and goals exceed 60,000 characters. Shorten the template or its values.")
     return {"instructions": rendered_instructions, "spec": rendered_spec}
+
+
+def normalize_saved_values(values: dict) -> dict:
+    """Convert previously stored JSON values to their original rendered text on reads.
+
+    New writes use validate_variable_values and never accept non-text values. This
+    conversion preserves existing authored content while the old metadata is retired.
+    """
+    def as_text(value):
+        """Preserve the old literal representation without evaluating replacement text."""
+        if isinstance(value, str):
+            return value
+        if value is None:
+            return ""
+        if type(value) is bool:
+            return str(value).lower()
+        if type(value) is int:
+            return str(value)
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            return "\n".join(f"- {item}" for item in value)
+        raise ValueError("The saved variable value cannot be converted to text.")
+
+    return {name: as_text(value) for name, value in values.items()}
+
+
+def normalize_saved_definition(spec_data: dict, values: dict) -> tuple[dict, dict]:
+    """Retire version-one variable metadata without losing saved instruction values."""
+    spec = dict(spec_data)
+    normalized = normalize_saved_values(values)
+    if spec and spec.get("schema_version", 1) == 1:
+        for variable in spec.pop("variables", []):
+            name = variable["name"]
+            if name not in normalized:
+                normalized.update(normalize_saved_values({name: variable.get("default")}))
+        spec["schema_version"] = SPEC_VERSION
+    return spec, normalized
+
+
+def normalize_saved_publication(publication: dict) -> dict:
+    """Expose old state/activity snapshots through the same text-only read contract."""
+    if not publication:
+        return {}
+    result = dict(publication)
+    values = normalize_saved_values(result.get("variable_values", {}))
+    if "source_spec" in result:
+        result["source_spec"], values = normalize_saved_definition(result["source_spec"], values)
+    if "spec" in result:
+        result["spec"], values = normalize_saved_definition(result["spec"], values)
+    result["variable_values"] = values
+    if "states" in result:
+        result["states"] = [normalize_saved_publication(state) for state in result["states"]]
+    return result

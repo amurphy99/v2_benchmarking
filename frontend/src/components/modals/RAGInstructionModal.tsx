@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { RAGInstructions, StateDefinition, StatePreview, VariableValue } from "@/api/models";
+import type { RAGInstructions, StateDefinition, StatePreview } from "@/api/models";
 import { compileRAGInstruction, createRAGInstruction, getRAGInstructions, getStateAuthoringSchema, previewRAGInstruction, publishRAGInstruction, updateRAGInstructions } from "@/api/endpoints/raginstructions";
-import { StateSpecificationEditor, StateVariablesEditor } from "./StateSpecificationEditor";
+import { StateSpecificationEditor, StateVariablesEditor, type VariableEntry } from "./StateSpecificationEditor";
 
 type Mode = "create" | "edit";
 type Tab = "instructions" | "specification" | "variables" | "preview";
@@ -25,7 +25,7 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
   const [instructions, setInstructions] = useState("");
   const [instructionOrder, setInstructionOrder] = useState("1");
   const [spec, setSpec] = useState<StateDefinition | null>(null);
-  const [values, setValues] = useState<Record<string, VariableValue>>({});
+  const [variables, setVariables] = useState<VariableEntry[]>([]);
   const [dirty, setDirty] = useState(false);
   const [specDirty, setSpecDirty] = useState(false);
   const [tab, setTab] = useState<Tab>("instructions");
@@ -48,7 +48,7 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
     setInstructions(row?.instructions ?? "");
     setInstructionOrder(String(row?.instruction_order ?? 1));
     setSpec(row && "goals" in row.draft_spec ? row.draft_spec as StateDefinition : null);
-    setValues(row?.variable_values ?? {});
+    setVariables(Object.entries(row?.variable_values ?? {}).map(([name, value]) => ({ name, value })));
     setDirty(false);
     setSpecDirty(false);
     setPreview(null);
@@ -97,19 +97,35 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
     if (!/^[a-z][a-z0-9_]*$/.test(name) || !description.trim() || !instructions.trim()) {
       setError("Enter an identifier starting with a lowercase letter, a description, and instructions."); return;
     }
-    if (!instruction && existingNames.includes(name)) { setError("An instruction with this identifier already exists."); return; }
+    if (!instruction && existingNames.includes(name)) { setError("A shared state with this library identifier already exists. Choose a different identifier; activities can still reuse the same state keys."); return; }
     const orderNum = Number(instructionOrder);
     if (!Number.isInteger(orderNum) || orderNum < 1) { setError("Instruction order must be a whole number (1 or higher)."); return; }
+    if (new Set(variables.map((variable) => variable.name)).size !== variables.length) {
+      setError("Each placeholder name must be unique."); setTab("variables"); return;
+    }
     void runAction("save", async () => {
-      const source = { name, description, instructions, instruction_order: orderNum };
+      const source = { name, description, instructions, instruction_order: orderNum,
+        variable_values: Object.fromEntries(variables.map((variable) => [variable.name, variable.value])) };
       if (!instruction) saved(await createRAGInstruction(source));
       else saved(await updateRAGInstructions(instruction.id, { ...source, expected_revision: instruction.revision,
-        variable_values: values, ...(!sourceChanged && specDirty && spec ? { draft_spec: spec } : {}) }));
+        ...(!sourceChanged && specDirty && spec ? { draft_spec: spec } : {}) }));
     });
   };
 
   const changeSpec = (next: StateDefinition) => { setSpec(next); setSpecDirty(true); setDirty(true); setPreview(null); };
   const markDirty = () => { setDirty(true); setPreview(null); };
+
+  /** Fill in names found in the source so researchers only need to enter their text. */
+  const showTab = (next: Tab) => {
+    if (next === "variables" && authoring) {
+      const source = [instructions, ...(!sourceChanged && spec ? spec.goals.map((goal) => goal.description) : [])].join("\n");
+      const pattern = new RegExp("\\{\\{\\s*(" + authoring.variable_name_pattern + ")\\s*\\}\\}", "g");
+      const known = new Set(variables.map((variable) => variable.name));
+      const missing = [...new Set(Array.from(source.matchAll(pattern), (match) => match[1]))].filter((name) => !known.has(name));
+      if (missing.length) { setVariables([...variables, ...missing.map((name) => ({ name, value: "" }))]); markDirty(); }
+    }
+    setTab(next);
+  };
 
   return <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
     <section role="dialog" aria-modal="true" aria-labelledby="state-editor-title" className="flex min-h-0 max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
@@ -118,7 +134,7 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
           <h2 id="state-editor-title" className="text-lg font-semibold">{instruction ? `Edit ${instruction.name}` : "Create state instruction"}</h2>
           <button type="button" aria-label="Close editor" disabled={!!busy} onClick={onClose} className={actionStyle}>✕</button>
         </div>
-        <p className="mt-2 text-sm text-admin-subtext">Write instructions, review the generated goals and variables, then publish when ready. Saved drafts do not change live chats.</p>
+        <p className="mt-2 text-sm text-admin-subtext">Write instructions, define placeholder values, and review generated goals before publishing. {instruction?.activity ? "Saved drafts do not change live chats." : "Activities can supply different values when reusing this shared state."}</p>
         {instruction && <div role="status" className="mt-3 flex flex-wrap gap-3 text-xs">
           <span>Draft revision {instruction.revision}</span>
           <span>Compiler: {instruction.compilation_status.replaceAll("_", " ")}</span>
@@ -127,7 +143,7 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
         </div>}
       </div>
       <nav aria-label="State editor sections" className="flex shrink-0 flex-wrap gap-1 border-b border-admin-border px-5 pt-3">
-        {(["instructions", "specification", "variables", "preview"] as Tab[]).map((item) => <button key={item} type="button" aria-current={tab === item ? "page" : undefined} onClick={() => setTab(item)} className={`rounded-t-md px-4 py-2 text-sm ${tab === item ? "bg-admin-surface font-semibold" : "text-admin-subtext"}`}>{({ instructions: "Instructions", specification: "Goals & timing", variables: "Variables", preview: "Preview" })[item]}</button>)}
+        {(["instructions", "specification", "variables", "preview"] as Tab[]).map((item) => <button key={item} type="button" aria-current={tab === item ? "page" : undefined} onClick={() => showTab(item)} className={`rounded-t-md px-4 py-2 text-sm ${tab === item ? "bg-admin-surface font-semibold" : "text-admin-subtext"}`}>{({ instructions: "Instructions", specification: "Goals & timing", variables: "Variables", preview: "Preview" })[item]}</button>)}
       </nav>
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Keep the scrolling viewport outside the fieldset so its contents cannot overlap the footer. */}
@@ -135,20 +151,22 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
           <fieldset disabled={!!busy} className="m-0 min-w-0 border-0 p-0">
             {tab === "instructions" && <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                <label className="text-sm font-medium">State identifier<input className={fieldStyle} value={name} disabled={!!instruction} maxLength={100} placeholder="e.g. main_topic" onChange={(event) => { setName(event.target.value); markDirty(); }} /></label>
-                <label className="text-sm font-medium">Order<input className={fieldStyle} type="number" min={1} step={1} value={instructionOrder} onChange={(event) => { setInstructionOrder(event.target.value); markDirty(); }} /></label>
+                <label className="text-sm font-medium">{instruction?.activity == null ? "State library identifier" : "State identifier"}<input className={fieldStyle} value={name} disabled={!!instruction} maxLength={100} placeholder="e.g. week1_greeting" onChange={(event) => { setName(event.target.value); markDirty(); }} /></label>
+                {!!instruction?.activity && <label className="text-sm font-medium">Order<input className={fieldStyle} type="number" min={1} step={1} value={instructionOrder} onChange={(event) => { setInstructionOrder(event.target.value); markDirty(); }} /></label>}
               </div>
+              {instruction?.activity == null && <p className="text-xs text-admin-subtext">Library identifiers must be unique. For different greeting instructions, create a state such as week1_greeting; each activity can still give it the key start_conversation.</p>}
               <label className="block text-sm font-medium">Short description<input className={fieldStyle} value={description} maxLength={2000} onChange={(event) => { setDescription(event.target.value); markDirty(); }} /></label>
               <label className="block text-sm font-medium">What should the robot do in this state?<textarea className={`${fieldStyle} leading-relaxed`} rows={13} maxLength={30000} value={instructions} placeholder="Explain the goals in plain language. Use {{topic}} for content you want to vary." onChange={(event) => { setInstructions(event.target.value); markDirty(); }} /></label>
               <p className="text-xs text-admin-subtext">Saving new or changed instructions automatically queues compilation. It can take a few minutes. The existing publication remains active.</p>
             </div>}
-            {(tab === "specification" || tab === "variables") && (!spec ? <div className="space-y-3 rounded-lg bg-admin-surface p-4">
+            {tab === "variables" && <StateVariablesEditor variables={variables} maxVariables={authoring?.max_variables} maxValueLength={authoring?.max_variable_value_length} onChange={(next) => { setVariables(next); markDirty(); }} />}
+            {tab === "specification" && (!spec ? <div className="space-y-3 rounded-lg bg-admin-surface p-4">
               <p className="text-sm">{compiling ? "The compiler is preparing your specification. You can keep this editor open while it works." : "Save instructions to generate a specification, or start a manual draft."}</p>
               <button type="button" disabled={!instruction || !authoring} className={actionStyle} onClick={() => authoring && changeSpec(structuredClone(authoring.default_spec))}>Start manual specification</button>
             </div> : <>
               {(!currentSpec || sourceChanged) && <p className="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-900">This specification needs review against the current instructions. Save instruction changes first to generate an updated draft.</p>}
-              {sourceChanged && <p className="mb-4 text-sm text-amber-900">Save the instruction changes before editing goals or variables. {specDirty ? "Your unsaved specification edits will be replaced by a newly generated draft." : "A new specification will be generated."}</p>}
-              <fieldset disabled={sourceChanged} className="disabled:opacity-60">{tab === "specification" ? <StateSpecificationEditor spec={spec} onChange={changeSpec} /> : <StateVariablesEditor spec={spec} values={values} types={authoring?.variable_types ?? []} onChange={changeSpec} onValuesChange={(next) => { setValues(next); markDirty(); }} />}</fieldset>
+              {sourceChanged && <p className="mb-4 text-sm text-amber-900">Save the instruction changes before editing goals. {specDirty ? "Your unsaved specification edits will be replaced by a newly generated draft." : "A new specification will be generated."}</p>}
+              <fieldset disabled={sourceChanged} className="disabled:opacity-60"><StateSpecificationEditor spec={spec} onChange={changeSpec} /></fieldset>
             </>)}
             {tab === "preview" && <div className="space-y-4">
               <p className="text-sm text-admin-subtext">Save your changes, then preview the exact instructions and goals with their variable values substituted.</p>

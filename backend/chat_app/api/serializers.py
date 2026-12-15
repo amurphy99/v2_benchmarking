@@ -14,7 +14,8 @@ from rest_framework.exceptions import PermissionDenied
 from ..models import (ChatSession, SessionAudio, ChatMessage, ChatBiomarkerScore, ChatWord, Account, Profile, Access, UserSettings, Reminder, Goal, 
                       AlbumImage, RAGInstructions, ProfileEntry, ProfileEvidence, ProfilingJob)
 from ..services.activity_services.profile_schema import PROFILE_TAG_CHOICES
-from ..services.activity_services.schema import StateDefinition, validate_placeholders
+from ..services.activity_services.schema import (StateDefinition, validate_variable_values,
+    normalize_saved_definition, normalize_saved_values, normalize_saved_publication)
 from ..services.activity_services.activity_definitions import create_instruction, update_instruction, DefinitionConflict
 from ..services.activity_services.composition import MAX_ACTIVITY_STATES
 from ..models import Activity
@@ -76,18 +77,27 @@ class RAGInstructionsSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"expected_revision": "Reload this instruction and supply its revision."})
             if attrs.get("name", self.instance.name) != self.instance.name:
                 raise serializers.ValidationError({"name": "The state identifier cannot be changed."})
-        elif "draft_spec" in attrs or "variable_values" in attrs:
+        elif "draft_spec" in attrs:
             raise serializers.ValidationError("Create the instruction first, then review its generated specification.")
         if "draft_spec" in attrs:
             try:
                 spec = StateDefinition.model_validate(attrs["draft_spec"])
-                validate_placeholders(attrs.get("instructions", self.instance.instructions), spec)
                 attrs["draft_spec"] = spec.model_dump()
             except ValueError as error:
                 raise serializers.ValidationError({"draft_spec": str(error)}) from error
-        if "variable_values" in attrs and not isinstance(attrs["variable_values"], dict):
-            raise serializers.ValidationError({"variable_values": "Enter an object of declared values."})
+        if "variable_values" in attrs:
+            try:
+                validate_variable_values(attrs["variable_values"])
+            except ValueError as error:
+                raise serializers.ValidationError({"variable_values": str(error)}) from error
         return attrs
+
+    def to_representation(self, instance):
+        """Read existing definitions as plain text pairs without mutating a publication."""
+        data = super().to_representation(instance)
+        data["draft_spec"], data["variable_values"] = normalize_saved_definition(data["draft_spec"], data["variable_values"])
+        data["published_definition"] = normalize_saved_publication(data["published_definition"])
+        return data
 
     def create(self, validated_data):
         """Create a draft and queue compilation, leaving publication to the researcher."""
@@ -131,6 +141,12 @@ class ActivityStateBindingSerializer(serializers.Serializer):
     enabled = serializers.BooleanField(default=True)
     variable_values = serializers.JSONField(default=dict)
 
+    def to_representation(self, instance):
+        """Preserve older saved binding values as their literal text representation."""
+        data = super().to_representation(instance)
+        data["variable_values"] = normalize_saved_values(data["variable_values"])
+        return data
+
 
 class ActivitySerializer(serializers.ModelSerializer):
     """Save a complete ordered draft through the shared composition service."""
@@ -154,6 +170,13 @@ class ActivitySerializer(serializers.ModelSerializer):
         if len(attrs.get("state_bindings", [])) > MAX_ACTIVITY_STATES:
             raise serializers.ValidationError({"bindings": f"Choose at most {MAX_ACTIVITY_STATES} states."})
         return attrs
+
+    def to_representation(self, instance):
+        """Return text values and normalized snapshots for existing activity drafts."""
+        data = super().to_representation(instance)
+        data["variable_values"] = normalize_saved_values(data["variable_values"])
+        data["published_definition"] = normalize_saved_publication(data["published_definition"])
+        return data
 
     def _save_draft(self, data, instance=None):
         """Translate nested serializer input into the transactional writer's shape."""
