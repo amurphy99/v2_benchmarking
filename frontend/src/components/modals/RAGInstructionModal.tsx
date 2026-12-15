@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { RAGInstructions, StateDefinition, StatePreview } from "@/api/models";
+import type { CreateRAGInstructionsPayload, RAGInstructions, StateDefinition, StatePreview } from "@/api/models";
 import { compileRAGInstruction, createRAGInstruction, getRAGInstructions, getStateAuthoringSchema, previewRAGInstruction, publishRAGInstruction, updateRAGInstructions } from "@/api/endpoints/raginstructions";
 import { StateSpecificationEditor, StateVariablesEditor, type VariableEntry } from "./StateSpecificationEditor";
 
@@ -65,15 +65,24 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
   }, [isOpen, initialValues?.id, mode]);
 
   useEffect(() => {
-    if (isOpen && remote && !dirty) loadInstruction(remote);
+    if (!isOpen || !remote || dirty || busy || !instruction || remote.id !== instruction.id) return;
+    // Focus refetches can return the same row, or an older request can finish after
+    // a save. Neither should reset the form, its preview, or its saved revision.
+    if (remote.revision < instruction.revision || (remote.revision === instruction.revision && remote.spec_revision < instruction.spec_revision)) return;
+    if (remote.revision !== instruction.revision || remote.spec_revision !== instruction.spec_revision
+      || remote.compilation_status !== instruction.compilation_status || remote.compilation_error !== instruction.compilation_error
+      || remote.published_revision !== instruction.published_revision) loadInstruction(remote);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, remote, dirty]);
+  }, [isOpen, remote, dirty, busy, instruction]);
 
   if (!isOpen) return null;
 
   const sourceChanged = !!instruction && (instructions !== instruction.instructions || description !== instruction.description);
   const currentSpec = !!instruction && instruction.spec_revision === instruction.revision;
-  const compiling = instruction && ["queued", "running"].includes(instruction.compilation_status);
+  // Compiler progress can refresh while the researcher keeps an unsaved form open.
+  const compiler = remote?.id === instruction?.id && instruction && remote.revision === instruction.revision
+    && remote.spec_revision >= instruction.spec_revision ? remote : instruction;
+  const compiling = ["queued", "running"].includes(compiler?.compilation_status ?? "");
   const fieldStyle = "w-full rounded-md border border-admin-border bg-white px-3 py-2 text-sm";
   const actionStyle = "rounded-md border border-admin-border px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -92,23 +101,50 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
     finally { setBusy(null); }
   };
 
+  /** Validate the same form snapshot for an ordinary save or save-and-generate. */
+  const readDraft = (): CreateRAGInstructionsPayload | null => {
+    if (!/^[a-z][a-z0-9_]*$/.test(name) || !description.trim() || !instructions.trim()) {
+      setError("Enter an identifier starting with a lowercase letter, a description, and instructions."); return null;
+    }
+    if (!instruction && existingNames.includes(name)) { setError("A shared state with this library identifier already exists. Choose a different identifier; activities can still reuse the same state keys."); return null; }
+    const orderNum = Number(instructionOrder);
+    if (!Number.isInteger(orderNum) || orderNum < 1) { setError("Instruction order must be a whole number (1 or higher)."); return null; }
+    if (new Set(variables.map((variable) => variable.name)).size !== variables.length) {
+      setError("Each placeholder name must be unique."); setTab("variables"); return null;
+    }
+    return { name, description, instructions, instruction_order: orderNum,
+      variable_values: Object.fromEntries(variables.map((variable) => [variable.name, variable.value])) };
+  };
+
+  /** Persist edits before requesting generation, cancelling reads of the older row. */
+  const persistDraft = async (source: CreateRAGInstructionsPayload) => {
+    if (!instruction) return createRAGInstruction(source);
+    await queryClient.cancelQueries({ queryKey: ["ragInstruction", instruction.id] });
+    return updateRAGInstructions(instruction.id, { ...source, expected_revision: instruction.revision,
+      ...(!sourceChanged && specDirty && spec ? { draft_spec: spec } : {}) });
+  };
+
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!/^[a-z][a-z0-9_]*$/.test(name) || !description.trim() || !instructions.trim()) {
-      setError("Enter an identifier starting with a lowercase letter, a description, and instructions."); return;
-    }
-    if (!instruction && existingNames.includes(name)) { setError("A shared state with this library identifier already exists. Choose a different identifier; activities can still reuse the same state keys."); return; }
-    const orderNum = Number(instructionOrder);
-    if (!Number.isInteger(orderNum) || orderNum < 1) { setError("Instruction order must be a whole number (1 or higher)."); return; }
-    if (new Set(variables.map((variable) => variable.name)).size !== variables.length) {
-      setError("Each placeholder name must be unique."); setTab("variables"); return;
-    }
-    void runAction("save", async () => {
-      const source = { name, description, instructions, instruction_order: orderNum,
-        variable_values: Object.fromEntries(variables.map((variable) => [variable.name, variable.value])) };
-      if (!instruction) saved(await createRAGInstruction(source));
-      else saved(await updateRAGInstructions(instruction.id, { ...source, expected_revision: instruction.revision,
-        ...(!sourceChanged && specDirty && spec ? { draft_spec: spec } : {}) }));
+    const source = readDraft();
+    if (source) void runAction("save", async () => saved(await persistDraft(source)));
+  };
+
+  /** Save pending edits and queue exactly one compilation for the saved revision. */
+  const regenerate = () => {
+    const source = readDraft();
+    if (!source) return;
+    void runAction("compile", async () => {
+      let current = compiler;
+      if (!current || dirty) {
+        current = await persistDraft(source);
+        saved(current);
+      }
+      // Creating a state or changing its source already queues generation on save.
+      if (!["queued", "running"].includes(current.compilation_status)) {
+        await queryClient.cancelQueries({ queryKey: ["ragInstruction", current.id] });
+        saved(await compileRAGInstruction(current.id, current.revision));
+      }
     });
   };
 
@@ -137,7 +173,7 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
         <p className="mt-2 text-sm text-admin-subtext">Write instructions, define placeholder values, and review generated goals before publishing. {instruction?.activity ? "Saved drafts do not change live chats." : "Activities can supply different values when reusing this shared state."}</p>
         {instruction && <div role="status" className="mt-3 flex flex-wrap gap-3 text-xs">
           <span>Draft revision {instruction.revision}</span>
-          <span>Compiler: {instruction.compilation_status.replaceAll("_", " ")}</span>
+          <span>Compiler: {compiler!.compilation_status.replaceAll("_", " ")}</span>
           <span>{instruction.published_revision ? `Published revision ${instruction.published_revision}` : "Not published"}</span>
           {dirty && <span className="font-medium text-amber-800">Unsaved changes</span>}
         </div>}
@@ -176,10 +212,10 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
           </fieldset>
         </div>
         <div className="shrink-0 space-y-3 border-t border-admin-border p-5">
-          {(error || instruction?.compilation_error) && <p role="alert" className="text-sm text-red-700">{error || instruction?.compilation_error}</p>}
+          {(error || compiler?.compilation_error) && <p role="alert" className="text-sm text-red-700">{error || compiler?.compilation_error}</p>}
           {dirty && remote && remote.revision !== instruction?.revision && <p role="alert" className="text-sm text-amber-900">Another editor saved a newer revision. <button type="button" className="underline" onClick={() => loadInstruction(remote)}>Discard local edits and reload</button></p>}
           <div className="flex flex-wrap justify-between gap-3">
-            <button type="button" className={actionStyle} disabled={!instruction || dirty || !!busy || !!compiling} onClick={() => instruction && void runAction("compile", async () => saved(await compileRAGInstruction(instruction.id, instruction.revision)))}>{spec ? "Generate specification again" : "Generate specification"}</button>
+            <button type="button" className={actionStyle} disabled={!!busy || compiling} aria-busy={busy === "compile" || compiling} onClick={regenerate}>{busy === "compile" || compiling ? "Generating specification…" : !instruction || dirty ? "Save and generate specification" : spec ? "Generate specification again" : "Generate specification"}</button>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={actionStyle} disabled={!!busy} onClick={onClose}>Close</button>
               <button type="submit" className={actionStyle} disabled={!!busy || (!!instruction && !dirty)}>{busy === "save" ? "Saving…" : "Save draft"}</button>
