@@ -1,14 +1,14 @@
-/* Look buttons for the robot's head, with the answer to the last one.
+/* Look buttons for the robot's head, beside a map of where it points.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/HeadControls`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-Each button sends one `move_head`. Buddy turns to a fixed angle (up and down are
-pitch +15° and −15°, left and right are yaw −30° and +30°, center is both 0) at
-10°/s, one move at a time. The buttons wait for Buddy's ack, and the line under
-the pad then shows what it said, such as "Head is busy" when an earlier move was
-still running. The head's angles are beside the camera image. The angle signs
-are not yet checked on the robot.
+Each button sends one `move_head`. Buddy turns the head one 15° step up, down,
+left, or right, or straightens it (center), at 10°/s, one move at a time, and
+refuses a step past the head's range. The buttons wait for Buddy's ack, and the
+line under the pad then shows what it said, such as "Head is busy" when an
+earlier move was still running. The map to the left of the pad (`HeadMap`) shows
+where the head points. The angle signs are not yet checked on the robot.
 
 */
 import type { ReactElement } from "react";
@@ -21,6 +21,7 @@ import      { formatValue              } from "../mediaFrames";
 import type { CommandState             } from "../useMediaViewer";
 import type { PadCell, PadStatus       } from "./ControlPad";
 import        ControlPad                 from "./ControlPad";
+import        HeadMap                    from "./HeadMap";
 
 // One look button: its direction, the word under its icon, and the icon
 type HeadButton = {direction: HeadDirection; label: string; icon: IconType};
@@ -36,10 +37,10 @@ const HEAD_PAD: (HeadButton | null)[] = [
 // ================================================================================
 // Head Controls
 // ================================================================================
-// Five look buttons, and Buddy's answer to the last one
+// The head map, then five look buttons and Buddy's answer to the last one
 export default function HeadControls({disabled, head, command, onMove}: {
     disabled : boolean;                 // No command can go out (the viewer socket or Video is off)
-    head     : RobotHead | undefined;   // Busy and available flags from Buddy's newest state (undefined before the first)
+    head     : RobotHead | undefined;   // Flags and angles from Buddy's newest state (undefined before the first)
     command  : CommandState;            // The move waiting for its ack, and Buddy's answer to the last one
     onMove   : (direction: HeadDirection) => void;
 }): ReactElement {
@@ -68,5 +69,11 @@ export default function HeadControls({disabled, head, command, onMove}: {
     else if (head.busy)          tag = "moving";
     else                         tag = null;
 
-    return <ControlPad title="Head" tag={tag} cells={cells} command={command} status={status} />;
+    // The map sits left of the pad (below it where the column is too narrow for both)
+    return (
+        <div className="min-w-0 flex flex-wrap-reverse items-center justify-center gap-x-6 gap-y-3">
+            <HeadMap head={head} tone="light" />
+            <ControlPad title="Head" tag={tag} cells={cells} command={command} status={status} />
+        </div>
+    );
 }

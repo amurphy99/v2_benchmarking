@@ -161,7 +161,7 @@ Buddy's ack back to that viewer alone under the viewer's ID. Only the names in
 
 | `name` | `data` | Buddy |
 |---|---|---|
-| `move_head` | `{"direction": "up" \| "down" \| "left" \| "right" \| "center"}` | Turns the head to a fixed angle, unless it is busy |
+| `move_head` | `{"direction": "up" \| "down" \| "left" \| "right" \| "center"}` | Turns the head one 15° step, or straight for `center`, unless it is busy or the step would pass the head's range |
 | `move_wheels` | `{"direction": "forward" \| "backward" \| "turn_left" \| "turn_right"}` | Takes one short step, straight or turning in place, unless its wheels are locked or busy, or a sensor blocks it |
 | `stop_wheels` | `null` | Stops the wheels at once |
 | `set_video_config` | `{"fps": 10}` (1 to 20) | Changes the frame rate until Video turns off |

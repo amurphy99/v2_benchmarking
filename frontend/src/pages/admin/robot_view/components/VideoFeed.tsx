@@ -14,8 +14,8 @@ it is dropping its frames, so a problem during testing is visible without
 reading the backend logs.
 
 */
-import type { CSSProperties, ReactElement, ReactNode            } from "react";
-import      { LuMoveHorizontal, LuMoveVertical, LuTriangleAlert } from "react-icons/lu";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
+import      { LuTriangleAlert                        } from "react-icons/lu";
 
 // From this project
 import      { useNow                                       } from "@/hooks/useNow";
@@ -25,6 +25,7 @@ import type { MediaSession, MediaSessionStatus, RobotState } from "../mediaFrame
 import      { formatValue                                  } from "../mediaFrames";
 import type { ShownImage                                   } from "../useMediaViewer";
 import type { ReadoutRow                                   } from "../videoReadouts";
+import        HeadMap                                        from "./HeadMap";
 
 // How often the frame-age label refreshes
 const FRAME_AGE_TICK_MS = 1_000;
@@ -111,13 +112,12 @@ export default function VideoFeed({connected, session, image, robotState, around
         </div>
     );
 
-    // Where the head points: up or down, then left or right, in whole degrees
-    const head     = robotState?.head;
-    const headPose = (
-        <span className="inline-flex items-center gap-1">
-            <LuMoveVertical   className="opacity-60"        />{(head !== undefined) ? `${Math.round(head.pitch_deg)}°` : "—"}
-            <LuMoveHorizontal className="ml-1.5 opacity-60" />{(head !== undefined) ? `${Math.round(head.yaw_deg)}°`   : "—"}
-        </span>
+    // Where the head points, as a map under its label
+    const headMap = (
+        <div className="mt-1 flex flex-col items-start gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-white/50">Head</span>
+            <HeadMap head={robotState?.head} tone="dark" />
+        </div>
     );
 
     // --------------------------------------------------------------------------------
@@ -136,7 +136,7 @@ export default function VideoFeed({connected, session, image, robotState, around
 
             {/* What is around Buddy, the image (dimmed when stale or not live), and the stream, all from the top */}
             <div className="relative flex-1 min-h-0 flex items-stretch justify-center bg-black overflow-hidden">
-                {column("Around Buddy", aroundRows, reading("Head", headPose, false))}
+                {column("Around Buddy", aroundRows, headMap)}
                 <div className="h-full min-w-0 flex items-center justify-center" style={{aspectRatio: aspect}}>
                     {(image !== null) ? (
                         <img
