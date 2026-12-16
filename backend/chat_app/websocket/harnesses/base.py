@@ -169,7 +169,7 @@ class ChatHarness(ABC):
     # Unspoken assistant line the LLM context starts with (None starts it empty)
     CONTEXT_OPENER : str | None = "How can I help you today?"
 
-    # Keep its connection, the options and language it was picked with, its cues, and shared features
+    # Keep its connection, its options, language, and avatar, its cues, and its shared features
     def __init__(
         self,
         consumer : ChatConsumer,  # Connection this harness serves
@@ -178,11 +178,13 @@ class ChatHarness(ABC):
         condition : str,           # Cue set it runs ("" for a chat type without one)
         variant   : str,           # Task content it runs ("" for a chat type without one)
         language  : ChatLanguage,  # Language the whole chat runs in (`registry.build_harness` picks it)
+        avatar    : str = "",      # The avatar the client shows ("" when it didn't say)
     ) -> None:
         self.consumer                      = consumer
         self.condition                     = condition
         self.variant                       = variant
         self.language                      = language
+        self.avatar                        = avatar  # For a chat type that fits its avatar's plans to the avatar shown
         self.cues     : list[Cue]          = []
         self.features : dict[str, Feature] = {}    # Shared features this chat type uses, by name (`set_feature` switches them)
         self.props    : PropSetting | None = None  # Its avatar's prop setting (`set_prop` sets its level; None for a chat type without one)

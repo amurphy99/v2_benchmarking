@@ -164,8 +164,9 @@ class MapTaskHarness(ChatHarness):
         condition : str,           # Cue set it runs
         variant   : str,           # The map it runs
         language  : ChatLanguage,  # Language the whole chat runs in
+        avatar    : str = "",      # The avatar the client shows ("" when it didn't say)
     ) -> None:
-        super().__init__(consumer, condition=condition, variant=variant, language=language)
+        super().__init__(consumer, condition=condition, variant=variant, language=language, avatar=avatar)
         self.task_map     = MAP_TASK_MAPS[language.content][variant]
         self.intro        = Intro(self, MAP_TASK_INTRO[language.content])
         self.state        = MapTaskState(position=self.task_map.start, path=(self.task_map.start,), intro=self.intro.initial_state())
@@ -175,8 +176,9 @@ class MapTaskHarness(ChatHarness):
         self.overlap      = Overlap(self)
         self.props        = PropSetting(self, held=MAP_TASK_PROP)
 
-        # The cues every chat has (the last three act only while the cues are on or the map is in use)
-        self.cues = [TurnState(self), self.backchannels, self.overlap, BackToListening(self, lambda: self.with_cues or self.props.used), LandmarkGlance(self), DirectionGlance(self)]
+        # The cues every chat has (a cancelled reply's plan goes out as the chat shows it, and the two
+        # glances act only while the map is in use)
+        self.cues = [TurnState(self), self.backchannels, self.overlap, BackToListening(self, shown=self.shown), LandmarkGlance(self), DirectionGlance(self)]
 
         # Every reply to finished speech is checked first (each check runs in the conditions its switch lists)
         self.reply_gate = ReplyGate(

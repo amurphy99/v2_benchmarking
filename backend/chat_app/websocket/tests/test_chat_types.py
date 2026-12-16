@@ -23,16 +23,17 @@ from django.contrib.auth import get_user_model
 from django.test         import TransactionTestCase
 
 # From this project
-from chat_app.models                               import Account, ChatRun, ChatSession, Profile, UserSettings
-from chat_app.services.db_services                 import ChatService
-from chat_app.websocket.harnesses.base             import ChatHarness, MoodPublisher, ResponseOutcome, ResponseTrigger, TurnAttempt
-from chat_app.websocket.harnesses.languages        import CHAT_LANGUAGES
-from chat_app.websocket.harnesses.registry         import CHAT_TYPES, ChatTypeRejected, build_harness
-from chat_app.websocket.harnesses.unguided.harness import UnguidedHarness
-from chat_app.websocket.harnesses.unguided.intents import MSG_END_CANCEL, MSG_END_CONFIRM, MSG_END_GOODBYE, MSG_PAUSE
-from chat_app.websocket.routing                    import websocket_urlpatterns
-from chat_app.websocket.services.chatHelpers       import ChatHandler
-from chat_app.websocket.services.chat_state        import StagedUtteranceBuffer
+from chat_app.models                                    import Account, ChatRun, ChatSession, Profile, UserSettings
+from chat_app.services.db_services                      import ChatService
+from chat_app.websocket.harnesses.base                  import ChatHarness, MoodPublisher, ResponseOutcome, ResponseTrigger, TurnAttempt
+from chat_app.websocket.harnesses.languages             import CHAT_LANGUAGES
+from chat_app.websocket.harnesses.negotiation.behaviors import NEGOTIATION_LAPTOP_REST_RAISE
+from chat_app.websocket.harnesses.registry              import CHAT_TYPES, ChatTypeRejected, build_harness
+from chat_app.websocket.harnesses.unguided.harness      import UnguidedHarness
+from chat_app.websocket.harnesses.unguided.intents      import MSG_END_CANCEL, MSG_END_CONFIRM, MSG_END_GOODBYE, MSG_PAUSE
+from chat_app.websocket.routing                         import websocket_urlpatterns
+from chat_app.websocket.services.chatHelpers            import ChatHandler
+from chat_app.websocket.services.chat_state             import StagedUtteranceBuffer
 
 # Long enough for a refused connection to report its close code
 CONNECT_TIMEOUT_SEC = 5
@@ -40,6 +41,9 @@ CONNECT_TIMEOUT_SEC = 5
 # The language the chats here run in, as a row and as the profile's tag that picks it
 ENGLISH     = CHAT_LANGUAGES["en-US"]
 ENGLISH_TAG = ENGLISH.code
+
+# Where the negotiation harness looks up which prop an avatar drawn with both works at (patched there)
+NEGOTIATION_PROP = "chat_app.websocket.harnesses.negotiation.harness.NEGOTIATION_PROP"
 
 
 # One reply attempt for a single staged user turn
@@ -222,6 +226,26 @@ class PropLevelConnectionTests(TransactionTestCase):
 
         # 4) The run keeps the level the chat started at
         self.assertEqual(await db_s2a(lambda: ChatRun.objects.get().prop)(), "shown")
+
+    # The avatar a client says it shows reaches the chat's harness: a negotiation chat's Robot works at
+    # the prop the chat type's setting names (its laptop, out from the start with its lid half shut, or
+    # its hologram screens, with nothing to pick up), and its Smiley holds the card
+    async def test_a_negotiation_chats_avatar_decides_its_prop(self) -> None:
+        starts = {}
+        for prop, avatar in (("laptop", "robot"), ("hologram", "robot"), ("laptop", "smiley")):
+            with patch(NEGOTIATION_PROP, prop):
+                socket = WebsocketCommunicator(URLRouter(websocket_urlpatterns), "/ws/chat/")
+                socket.scope.update({"user": self.user, "source": "webapp", "chat_type": "negotiation", "condition": "cues", "variant": None, "avatar": avatar, "subtitles": "off", "study_step": None})
+                self.assertTrue((await socket.connect(timeout=CONNECT_TIMEOUT_SEC))[0])
+                opening, ack = await self.frames_to_ack(socket, "get_control_state", None, "start")
+                start_plan,  = [frame["data"] for frame in opening if frame["type"] == "avatar_plan"]
+                starts[(prop, avatar)] = (start_plan["steps"], ack["state"]["prop"])
+                await socket.disconnect(timeout=CONNECT_TIMEOUT_SEC)
+        self.assertEqual(starts, {
+            ("laptop",   "robot")  : ([{"prop": {"hold": "laptop", "raise": NEGOTIATION_LAPTOP_REST_RAISE}, "state": "idle"}], "used"),
+            ("hologram", "robot")  : ([{"state": "idle"}],                                                                     "used"),
+            ("laptop",   "smiley") : ([{"prop": {"hold": "card"}, "state": "idle"}],                                           "used"),
+        })
 
 
 # ================================================================================

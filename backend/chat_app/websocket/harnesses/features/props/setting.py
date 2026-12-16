@@ -33,6 +33,11 @@ building the setting, and sending each of its plans through `prop_plan` with the
 level. A chat type whose avatar has no prop (speech elicitation) lists `none`
 alone, so its chats still record the level they ran at.
 
+A prop held through the chat rests somewhere between turns, and a chat type can
+say where at each level it is out at (`rests`): the map and the card are lowered
+at both, and the Negotiation avatar's laptop has its lid open while it is only
+shown and half shut between turns while it is in use.
+
 NOTE: Set partway through a chat, the prop goes at once to where its new level
       leaves it, with a plan of its own. Like any newer plan, that one drops the
       waiting steps of a reply's plan still under way, so a change during a
@@ -44,7 +49,7 @@ from typing     import TYPE_CHECKING
 
 # From this project
 from ....services.bg_helpers import fire_and_log
-from   ...avatar             import prop_level_plan, send_avatar_plan
+from   ...avatar             import PROP_RESTS_LOWERED, prop_level_plan, send_avatar_plan
 from    ..config             import FEATURE_PROP_LEVELS
 
 if TYPE_CHECKING: from ...base import ChatHarness
@@ -61,10 +66,16 @@ PROP_LEVELS_NO_PROP   = ("none",)
 # The level a chat's prop is set to: none, shown and never used, or in use
 class PropSetting:
     # Start at the condition's level (a chat type whose avatar has no prop takes `none`)
-    def __init__(self, harness: ChatHarness, held: str | None = None) -> None:
+    def __init__(
+        self,
+        harness : ChatHarness,                            # The chat whose prop this is
+        held    : str | None       = None,                # The prop the avatar holds through the chat (None for no prop, or one out only for a turn)
+        rests   : dict[str, float] = PROP_RESTS_LOWERED,  # How far a held prop is raised between turns, at each level it is out at
+    ) -> None:
         start        = FEATURE_PROP_LEVELS[harness.condition]
         self.harness = harness
-        self.held    = held                                                 # The prop the avatar holds through the chat (None for no prop)
+        self.held    = held
+        self.rests   = rests
         self.live    = False                                                # The chat's first plan has gone out (its harness says so)
         self._level  = start if (start in harness.PROP_LEVELS) else "none"  # This connection's level
 
@@ -73,12 +84,12 @@ class PropSetting:
     def level(self) -> str:
         return self._level
 
-    # Set once the chat has started, the prop goes to where its new level leaves it: put away, brought out
-    # lowered, or lowered with the eyes off it (a study step's level is set before the chat starts)
+    # Set once the chat has started, the prop goes at once to where its new level rests it
+    # (put away for none; a study step's level is set before the chat starts)
     @level.setter
     def level(self, level: str) -> None:
         before, self._level = self._level, level
-        plan = prop_level_plan(self.harness.turn_number, self.held, before, level) if (self.live and (level != before)) else None
+        plan = prop_level_plan(self.harness.turn_number, self.held, before, level, self.rests) if (self.live and (level != before)) else None
         if plan is not None: fire_and_log(send_avatar_plan(self.harness.consumer, plan), name=f"{self.harness.NAME}::prop_{level}")
 
     # Whether the avatar uses its prop with the turn

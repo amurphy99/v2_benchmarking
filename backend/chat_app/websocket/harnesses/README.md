@@ -165,7 +165,7 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
  │   ├── prompts.py               # PlanningStyle (a chat type's own words), each call's task (the clarifying question's too), the plan block, and the builders
  │   ├── pipelines.py             # track_then_reply, single_call, reply_then_track
  │   ├── planning_api.py          # PlanningAPI: one method per call, on the shared StructuredAPI
- │   ├── behaviors.py             # The avatar's setup, its card, the plan for each named behavior, and its signs of listening
+ │   ├── behaviors.py             # The avatar's setup, its card, the plan for each named behavior, its signs of listening, and the card's set of plans (CardPlans; any prop's set is a PropPlans)
  │   ├── cues.py                  # ItemGlance (while the card is in use), QuietNudge (with cues), PlanningBackchannels
  │   └── config.py                # Request limits, each call's settings and the reply check's hold, the pipeline, and the cue timings
  │
@@ -184,7 +184,8 @@ offers the reactions with a hand. Each turn's pick is logged, not saved, and wit
  │       └── camping_trip.json    # Three campsites, and the one left changes what dinner can be
  │
 +├── negotiation/                 # The same task between a customer and staff, in a professional's words
- │   ├── harness.py               # NegotiationHarness: its name, its variants, and its scenarios, on PlanningHarness
+ │   ├── harness.py               # NegotiationHarness: its name, its variants, its scenarios, and its avatar's prop (the laptop for the Robot, the card for any other), on PlanningHarness
+ │   ├── behaviors.py             # LaptopPlans and ScreenPlans: every plan with the laptop or with the hologram screens, in place of the card's
  │   ├── prompts.py               # Its own words: how staff settle a customer's problem, its reactions, the read-back, the fallback line, the card's labels, and its notes for the reply check
 +│   └── scenarios/                # The English files; `de/` and `el/` hold a translation of each, under the same name
  │       ├── hotel_room.json      # A guest and the receptionist: a new room, when to move, and compensation
@@ -300,6 +301,7 @@ A harness subclasses `ChatHarness` (`base.py`):
 | `NAME` | The `chat_type` value, saved on the session |
 | `CONDITIONS`, `VARIANTS` | The names a client may send. The first is the default; `()` means none |
 | `LANGUAGES`, `language` | The languages the chat type runs in, by their tags, and the one this chat runs in (Languages, below) |
+| `avatar` | The avatar the client shows (`smiley`, `robot`, ...; `""` when the client didn't say), as `registry.build_harness` was given it. A harness builds each plan from the avatar's own names, so a chat type whose prop only some avatars have picks its plans by it (`negotiation`, below) |
 | `state` | The chat type's dialogue state. The class value is where every chat starts |
 | `cues` | This connection's cues, built in the subclass's `__init__` from its condition |
 | `FEATURES`, `features` | The shared features this chat type uses: their names on the class (`()` for none), and this connection's own, by name, which the `set_feature` command switches (Shared features, below). A study protocol's steps are checked against the names, without building a harness (`services/study/protocols.py`) |
@@ -397,8 +399,10 @@ skipped; the chat and the other cues carry on.
   chat type that sends plans, in either condition (Conversation states, below).
 - **`BackToListening`** lowers the held prop and frees the eyes when newer speech
   cancels a reply, for any chat type that sends plans. A chat type whose avatar has a
-  prop builds it in every chat and tells it when to run (`runs`): while its cues are on or
-  its prop is in use.
+  prop builds it in every chat and gives it how the chat shows a plan (`shown`), so it sends
+  what the cues and the prop's level leave of that plan, and nothing when they leave nothing.
+  A chat type can give it a plan of its own (`plan`): a laptop's lid goes back to half shut
+  and hologram screens are put away, where a card is lowered.
 
 **Harness turns.** A harness or cue that wants the avatar to speak first (a
 re-prompt after a silence, an opening line) calls `self.harness.request_turn()` (the
@@ -750,13 +754,14 @@ async def send_setup(self) -> None:
 ```
 
 **The prop setting.** The avatar of a task with materials has its own: its map in
-`map_task`, its card in the planning chat types. How much it does with it is a setting with
-three levels (`props/setting.py`), where the features above each have a switch:
+`map_task`, its card in the planning chat types, and in `negotiation` a laptop when the
+avatar is drawn with one (Negotiation's props, below). How much it does with it is a setting
+with three levels (`props/setting.py`), where the features above each have a switch:
 
 | Level | What the avatar does |
 |---|---|
 | `none` | It has no prop at all |
-| `shown` | It holds its prop, lowered, and never uses it: it doesn't raise it or read it, and its eyes never go to it on purpose |
+| `shown` | Its prop is there and it never uses it: it holds its map or its card lowered, or has its laptop out and open, and it doesn't raise it, read it, or work at it, and its eyes never go to it on purpose |
 | `used` | It also uses the prop with the turn: it raises it and reads it while a reply is worked out, looks at it as the reply shows what it did there (a move traced on the map, a choice written onto the card), and glances at what the user names |
 
 A chat starts at the level its condition names (`FEATURE_PROP_LEVELS` in
@@ -775,29 +780,38 @@ Each plan is built whole, and `avatar.prop_plan` sends the parts a chat shows:
 | | `used` | `shown` | `none` |
 |---|---|---|---|
 | **`cues`** | The whole plan | The cues' part, and the prop's coming and going: everything but what raises the prop or looks at it. While it thinks, the avatar looks up and aside (`avatar.THINKING_LOOK`) in place of reading its prop | The cues' part, with nothing of the prop |
-| **`no_cues`** | The prop's part: its own actions and the looks at it, with no face, movement, or look at the user | The prop's coming and going, and the states. For a map or a card, the first plan picks it up, and every later plan is its states alone | The states alone |
+| **`no_cues`** | The prop's part: its own actions and the looks at it, with no face, movement, or look at the user | The prop's coming and going, and the states. For a map, a card, or a laptop, the first plan brings it out, and every later plan is its states alone | The states alone |
 
 The prop's part of a step is its `prop` action and a `gaze` on a prop's frame
 (`PROP_GAZE_FRAMES`), and the cues' part is every other action. Of a `prop` action, `hold`
 and `screens` are the prop's coming and going (`PROP_PRESENCE_KEYS`), which a shown prop
-keeps, and `raise` is its use. The state a step sets is in every part. Two things are
-decided where the plan is built, since no rule about actions can tell: the thinking plan has
-a look of its own for a prop that isn't in use, and a choice is written onto the card only
-while the card is in use (its nod belongs to the writing). The cues that are part of using
-the prop (`ItemGlance`, `LandmarkGlance`, `DirectionGlance`) act only while it is in use.
+keeps, and `raise` is its use. One `raise` is part of the coming: the one beside a `hold`
+that brings the prop out says how far raised it comes, so a shown prop keeps that one, and a
+laptop that comes out open stays open. The state a step sets is in every part. Two things
+are decided where the plan is built, since no rule about actions can tell: the thinking plan
+has a look of its own for a prop that isn't in use, and a choice is written onto the card
+only while the card is in use (its nod belongs to the writing). The cues that are part of
+using the prop (`ItemGlance`, `LandmarkGlance`, `DirectionGlance`) act only while it is in
+use.
+
+A prop held through the chat rests somewhere between turns, at each level it is out at. The
+map and the card rest lowered at both (`avatar.PROP_RESTS_LOWERED`, what `PropSetting` takes
+when it is given nothing else). A chat type whose prop rests raised names where (`rests`):
+the Negotiation avatar's laptop has its lid open while it is only shown, and half shut
+between turns while it is in use.
 
 Set partway through a chat, the prop goes at once to where its new level leaves it, with a
-plan of its own (`avatar.prop_level_plan`): put away, brought back out lowered, or lowered
-with the eyes off it. Like any newer plan, that one drops the waiting steps of a reply's
-plan still under way, so a change during a reply can cost that reply its last steps. A chat
-type opts in by listing its levels, building the setting with the prop its avatar holds, and
-sending every plan as its chat shows it:
+plan of its own (`avatar.prop_level_plan`): put away, brought back out as its new level
+rests it, or moved to where that level rests with the eyes off it. Like any newer plan, that
+one drops the waiting steps of a reply's plan still under way, so a change during a reply
+can cost that reply its last steps. A chat type opts in by listing its levels, building the
+setting with the prop its avatar holds, and sending every plan as its chat shows it:
 
 ```python
 PROP_LEVELS = PROP_LEVELS_WITH_PROP
 
-self.props = PropSetting(self, held=PLANNING_PROP)
-self.cues  = [TurnState(self), self.backchannels, self.overlap, BackToListening(self, lambda: self.with_cues or self.props.used), ItemGlance(self)]
+self.props = PropSetting(self, held=MAP_TASK_PROP)
+self.cues  = [TurnState(self), self.backchannels, self.overlap, BackToListening(self, shown=self.shown), LandmarkGlance(self), DirectionGlance(self)]
 
 # In `start()`: the first plan picks the prop up, unless the chat has none
 await send_avatar_plan(self.consumer, self.shown(start_plan()))
@@ -807,6 +821,65 @@ self.props.live = True
 def shown(self, plan: AvatarPlan) -> AvatarPlan:
     return prop_plan(plan, self.with_cues, self.props.level)
 ```
+
+**Negotiation's props.** A planning chat reaches every plan with its prop through one
+object, `self.plans` (`PropPlans` in `planning/behaviors.py`): the start, the thinking plan,
+a reply's plan, an intro line's, a choice settled after its reply, and the plan after a
+cancelled reply. `PlanningHarness._prop_plans` picks it, and gives the card's (`CardPlans`).
+`NegotiationHarness` overrides that for an avatar drawn with a laptop and hologram screens
+(`NEGOTIATION_PROP_AVATARS`, the Robot): the member of staff the avatar plays works at its
+system. It has a set of plans for each of the two (`LaptopPlans` and `ScreenPlans` in
+`negotiation/behaviors.py`, by name in `NEGOTIATION_PROP_PLANS`), and one setting names the
+one a chat uses:
+
+```python
+# negotiation/harness.py: "laptop" or "hologram"
+NEGOTIATION_PROP = "laptop"
+```
+
+Any other avatar keeps the card, since its client would refuse a plan that names either. A
+turn reads the same way with both props: the wait always looks the same, and the first
+moment of the reply shows what kind of reply it is. The two share that part of their plans
+(the reply's, an intro line's, and a choice settled late), and each has its own start and
+its own thinking plan.
+
+The laptop, the prop a chat uses, stays beside the avatar through the chat, like a front
+desk's computer. Its lid is half shut between turns (`NEGOTIATION_LAPTOP_REST_RAISE`) and
+opens all the way while the avatar works at it. The client types whenever the avatar looks
+at its open laptop, so no plan asks for the typing:
+
+| When | In use | Shown | None |
+|---|---|---|---|
+| The chat starts | The laptop slides up, and its lid opens halfway | It slides up, and its lid opens all the way | No laptop |
+| A reply is worked out | The lid opens as the avatar turns to it, in one step, and it types and reads for as long as the wait lasts | Nothing moves. The eyes go up and aside, away from it (with cues) | The eyes go up and aside (with cues) |
+| The reply's voice starts | It looks back at the user with the reply's reaction, and the lid goes back to half 1.6 s in | The reaction and the look at the user (with cues) | The same |
+| The exchange settled an item | It is still at the laptop as the voice starts, typing the choice in, and nods, then looks up 1.3 s in, and the lid goes back to half 2 s in | As any reply | As any reply |
+| The reply brings up a limit (it mentions a constraint of the avatar's, or picks `check_card`) | It keeps reading the laptop for the first 0.9 s of the reply, then looks up | As any reply | As any reply |
+| The intro's "how it works" line | The lid opens 0.7 s in, with one look at the laptop, and goes back to half 0.3 s before the line ends | As any line | As any line |
+| Newer speech cancels the reply | The lid goes back to half at once, and the eyes are let go | The eyes are let go (with cues) | The same |
+
+The hologram screens, kept as the other choice, are never held: the right screen is what the
+avatar can offer and the left one is the customer's booking, and they come out only for a
+turn:
+
+| When | In use | Shown | None |
+|---|---|---|---|
+| The chat starts | Nothing is picked up | The same | The same |
+| A reply is worked out | The right screen opens as the avatar turns to it. When the wait goes on, the left one opens too, and it goes from one to the other | The right screen opens, and the eyes go up and aside, away from it (with cues) | No screen. The eyes go up and aside (with cues) |
+| The reply's voice starts | It looks back at the user with the reply's reaction, and the screens close 1.6 s in | The same, without a look to turn back from | The reaction and the look at the user (with cues) |
+| The exchange settled an item | The booking opens as the voice starts: it turns to the left screen and nods, then looks up 1.3 s in, and the screens close 2 s in | As any reply | As any reply |
+| The reply brings up a limit (it mentions a constraint of the avatar's, or picks `check_card`) | It keeps reading the right screen for the first 0.9 s of the reply, then looks up | As any reply | As any reply |
+| The intro's "how it works" line | Both screens open 0.7 s in, with one look at them, and close 0.3 s before the line ends | They open and close the same way, unwatched | No screen |
+| Newer speech cancels the reply | The screens close at once, and the eyes are let go | The screen closes | Nothing (the eyes are let go, with cues) |
+
+Neither prop is looked at for a word the user says: `ItemGlance` belongs to the card, which
+has a line for each item (`PropPlans.GLANCES`). Both props' frames were tuned on the prop
+preview page first (`frontend/src/pages/avatar_demo/prop_preview/utils/negotiationTurns.ts`),
+and the plans here send the same ones, so a timing changed in one should change in the other.
+A chat type that gives its avatar another prop writes a set of plans like these two. It
+brings the prop out and puts it away with `hold`. A prop that rests raised says so beside
+that `hold` and in its `RESTS`, and every other `raise` is the prop's use, which a shown
+prop doesn't get. Its gaze frames go in `PROP_GAZE_FRAMES`.
 
 **The intro.** A task chat type can open with the shared intro (`intro/flow.py`). The
 avatar says hello and what the task is, and asks whether the user has done one before.

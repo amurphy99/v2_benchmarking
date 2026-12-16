@@ -174,7 +174,10 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
   their `kind`. `variant` picks the scenario: `hotel_room` (the default: a hotel guest with
   complaints about their room, and the receptionist) or `flight_rebooking` (a traveler whose
   flight was cancelled, and the airline's desk agent). Both were `cooperative_planning`
-  variants until 2026-12-12, and are refused under that chat type now.
+  variants until 2026-12-12, and are refused under that chat type now. Its avatar's prop
+  depends on the avatar the client says it shows (`avatar`, Step 5): `robot` works at a
+  laptop in place of the card, and any other avatar, or none named, holds the card
+  (`HARNESS_PROTOCOL.md` §10).
 - `speech_elicitation` -- the avatar opens with one light question and keeps the user talking:
   every reply reacts to what they said and ends with another question, and it speaks up again
   after a long silence. `variant` picks the question: `pet_person` (the default),
@@ -218,7 +221,9 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=map_task&avat
 
 Values are exact, and any other value is refused with `4005`. They describe the start only:
 a change partway through the chat (the web app's debug mode can switch subtitles) is not
-reported. The avatars are `ChatRun.AVATAR_CHOICES` (`chat_app/models/runs/run.py`). The web
+reported. `avatar` is also what the chat's harness is built for: a chat type whose avatar
+has a prop only some avatars are drawn with sends that prop's plans only to a client that
+named one of them (`negotiation`, Step 4), so a client must name the avatar it really shows. The avatars are `ChatRun.AVATAR_CHOICES` (`chat_app/models/runs/run.py`). The web
 app's chat page sends both.
 
 ### Step 6 (study accounts only): Run a study session's step

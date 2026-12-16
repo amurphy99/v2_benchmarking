@@ -110,12 +110,13 @@ Related code outside this directory:
 2. Authenticate the user and identify the frontend source.
 3. Check the client's starting setup (`avatar` and `subtitles`), then ask
    `StudyService.chat_for` whether the chat runs as a study session's step (`study_step`). A
-   step supplies the chat type, condition, variant, feature switches, and language in place
-   of the client's own, and a study account can open no other chat
+   step supplies the chat type, condition, variant, feature switches, prop level, and
+   language in place of the client's own, and a study account can open no other chat
    (`services/study/README.md`). Then read the profile's language and build the harness for
-   the `chat_type`, `condition`, and `variant`. Anything refused closes with `4005`. The
-   harness carries the language the whole chat runs in (`self.language`): the profile's
-   when the chat type has it, and US English otherwise.
+   the `chat_type`, `condition`, and `variant`, and for the avatar the client shows (the
+   step's own when it fixes one), which a chat type can fit its avatar's prop to. Anything
+   refused closes with `4005`. The harness carries the language the whole chat runs in
+   (`self.language`): the profile's when the chat type has it, and US English otherwise.
 4. Select source-dependent STT, TTS, and automatic-response settings.
 5. Close stale active sessions, then create the new active `ChatSession`, recording its chat
    type, condition, and variant, and whether the profile's `debug_mode` switch is on (a

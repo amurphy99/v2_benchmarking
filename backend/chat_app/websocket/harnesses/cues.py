@@ -13,7 +13,8 @@ Two more are whole cues every plan-driven chat type uses as they are.
 while the user's words arrive, thinking once a reply is on its way, idle
 otherwise), and `BackToListening` lowers the held prop when newer speech cancels
 a reply. A chat type whose avatar has a prop builds that one in every chat, and
-tells it when to run: while its cues are on or its prop is in use.
+gives it how the chat shows a plan, so it sends what its cues and its prop's
+level leave of that plan (and nothing when they leave nothing).
 
 """
 from __future__  import annotations
@@ -27,7 +28,7 @@ logger = logging.getLogger(__name__)
 # From this project
 from ...services.logging_utils import RESET, CC_MAIN, CC_H, CC_R
 from  ..services.bg_helpers    import fire_and_log
-from   .avatar                 import listening_plan, send_avatar_plan, state_plan
+from   .avatar                 import AvatarPlan, listening_plan, send_avatar_plan, state_plan
 from   .base                   import ChatHarness, Cue, CutOffReply, FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
 from   .languages              import matching_text
 
@@ -295,12 +296,20 @@ class TurnState(SilenceWatcher):
 # --------------------------------------------------------------------------------
 # Lower the held prop and free the eyes when newer speech cancels a reply (for chat types that send plans)
 class BackToListening(Cue):
-    # Keep what says whether it runs now (None: always, for a chat type that builds it only with cues)
-    def __init__(self, harness: ChatHarness, runs: Callable[[], bool] | None = None) -> None:
+    # Keep the plan it sends and how its chat shows a plan (unless given: the listening plan, sent whole)
+    def __init__(
+        self,
+        harness : ChatHarness,                                       # The chat whose reply was cancelled
+        plan    : Callable[[int], AvatarPlan] = listening_plan,      # Builds the plan, from the turn number
+        shown   : Callable[[AvatarPlan], AvatarPlan] | None = None,  # Cuts a plan to the parts the chat shows
+    ) -> None:
         super().__init__(harness)
-        self._runs = runs
+        self._plan, self._shown = plan, shown
 
     # Newer speech cancelled the reply: the prop comes down and the eyes are free at once (`TurnState` sets the state)
     def on_reply_cancelled(self, attempt: TurnAttempt, saved: bool) -> None:
-        if (self._runs is not None) and (not self._runs()): return
-        fire_and_log(send_avatar_plan(self.harness.consumer, listening_plan(self.harness.turn_number)), name=f"{self.harness.NAME}::back_to_listening")
+        plan = self._plan(self.harness.turn_number)
+        if self._shown is not None: plan = self._shown(plan)
+
+        # A chat that shows nothing of it (no cues, and its prop out of use) is sent nothing
+        if plan["steps"]: fire_and_log(send_avatar_plan(self.harness.consumer, plan), name=f"{self.harness.NAME}::back_to_listening")

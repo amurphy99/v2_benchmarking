@@ -353,6 +353,24 @@ class PropSettingTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         self.assertEqual([plan["steps"] for plan in sent_plans(harness.consumer)], [[{"prop": {"raise": 0}, "gaze": "release"}], [{"prop": {"hold": None}}]])
 
+    # A held prop that rests raised (a laptop with its lid open while shown, and half shut between turns
+    # in use) goes to where its new level rests: brought out that far from none, and moved there from
+    # one level it is out at to the other
+    async def test_a_prop_that_rests_raised_goes_to_where_its_level_rests(self) -> None:
+        harness    = make_prop_harness("cues")
+        props      = PropSetting(harness, held="laptop", rests={"shown": 1, "used": 0.5})
+        props.live = True
+        for level in ("shown", "used", "none", "shown", "none", "used"): props.level = level
+        await asyncio.sleep(0)
+        self.assertEqual([plan["steps"] for plan in sent_plans(harness.consumer)], [
+            [{"prop": {"raise": 1},   "gaze": "release"}],
+            [{"prop": {"raise": 0.5}}],
+            [{"prop": {"hold": None}, "gaze": "release"}],
+            [{"prop": {"hold": "laptop", "raise": 1}}],
+            [{"prop": {"hold": None}}],
+            [{"prop": {"hold": "laptop", "raise": 0.5}}],
+        ])
+
     # With cues and the prop in use a plan goes out as it was built, and without cues or the prop's use only the state it sets does
     def test_a_plan_goes_out_whole_with_both_and_as_its_state_with_neither(self) -> None:
         self.assertIs(prop_plan(MIXED_PLAN, True, "used"), MIXED_PLAN)
@@ -390,6 +408,13 @@ class PropSettingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(prop_plan(OUT_PLAN, True,  "shown")["steps"], [{"state": "thinking", **out}, {"start_on": "reply_audio", "wait_ms": 1_600, **away, "gaze": {"on": "user"}}])
         self.assertEqual(prop_plan(OUT_PLAN, True,  "none" )["steps"], [{"state": "thinking"},        {"start_on": "reply_audio", "wait_ms": 1_600,         "gaze": {"on": "user"}}])
         self.assertEqual(prop_plan(OUT_PLAN, False, "none" ), {"id": "t1-think", "turn": 1, "steps": [{"state": "thinking"}]})
+
+    # Shown, a prop keeps how far it is raised as it comes out (a laptop that comes out open stays
+    # open), and no other raise: not one by itself, and not one beside its going away
+    def test_a_shown_prop_keeps_the_raise_it_comes_out_at_and_no_other(self) -> None:
+        plan = {"id": "start", "steps": [{"prop": {"hold": "laptop", "raise": 1}, "state": "idle"}, {"prop": {"raise": 0.5}}, {"prop": {"hold": None, "raise": 0}}]}
+        self.assertEqual(prop_plan(plan, False, "shown")["steps"], [{"prop": {"hold": "laptop", "raise": 1}, "state": "idle"}, {"prop": {"hold": None}}])
+        self.assertEqual(prop_plan(plan, False, "none"), {"id": "start", "steps": [{"state": "idle"}]})
 
 
 # ================================================================================

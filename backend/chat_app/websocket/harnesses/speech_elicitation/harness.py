@@ -146,8 +146,9 @@ class SpeechElicitationHarness(ChatHarness):
         condition : str,           # Cue set it runs
         variant   : str,           # The topic it opens with
         language  : ChatLanguage,  # Language the whole chat runs in
+        avatar    : str = "",      # The avatar the client shows ("" when it didn't say)
     ) -> None:
-        super().__init__(consumer, condition=condition, variant=variant, language=language)
+        super().__init__(consumer, condition=condition, variant=variant, language=language, avatar=avatar)
         self.topic        = ELICITATION_TOPICS[language.content][variant]
         self.with_cues    = (condition == "cues")
         self.state_lights = StateLights(self, self.send_setup)

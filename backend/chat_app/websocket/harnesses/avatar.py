@@ -27,6 +27,12 @@ avatar's other cues (its faces, its movements, and where else it looks).
 never used, and a prop in use. So a chat without cues can still use its prop,
 and a chat with cues can run with its prop only shown, or with none.
 
+A prop held through the chat rests somewhere between turns: the map and the card
+lowered, and a laptop with its lid partway open. How far it is raised as it
+comes out is part of its coming, so a shown prop keeps that and no other raise,
+and a level set partway through a chat takes the prop to where the new level
+rests (`prop_level_plan`).
+
 A setup can also carry a few short sounds in the avatar's own voice ("mm-hm",
 "yeah") for plans to play by name. `synthesize_sounds` makes them with the same
 text-to-speech voice the chat's replies use, once per process for each voice.
@@ -62,7 +68,11 @@ PROP_GAZE_FRAMES = frozenset({"map", "card", "laptop", "hologram_left", "hologra
 STEP_TIMING_KEYS = ("start_on", "wait_ms", "hold_audio_ms", "response_id", "ms")
 
 # What a `prop` action says about the prop coming and going (§3.3): the rest of it is the prop's use
+# (but for the `raise` beside a `hold` that brings it out, which is how it comes)
 PROP_PRESENCE_KEYS = ("hold", "screens")
+
+# How far a held prop is raised between turns, by level (the map and the card: lowered at both)
+PROP_RESTS_LOWERED = {"shown": 0, "used": 0}
 
 # The eyes while a reply is worked out with no prop to turn to: up and aside (gaze units, §8.1)
 THINKING_LOOK = {"on": "user", "offset": [0.55, -0.55]}
@@ -118,18 +128,26 @@ def listening_plan(turn: int) -> AvatarPlan:
 
 # Take the prop to where a level set partway through a chat leaves it (None: it is there already)
 def prop_level_plan(
-    turn   : int,         # The harness's turn number (in the plan's id)
-    held   : str | None,  # The prop the avatar holds through the chat (None for one that is out only for a turn)
-    before : str,         # The level the prop was set to
-    after  : str,         # The level it is set to now
+    turn   : int,               # The harness's turn number (in the plan's id)
+    held   : str | None,        # The prop the avatar holds through the chat (None for one that is out only for a turn)
+    before : str,               # The level the prop was set to
+    after  : str,               # The level it is set to now
+    rests  : dict[str, float],  # How far a held prop is raised between turns, at each level it is out at
 ) -> AvatarPlan | None:
-    # Put away, brought out lowered, or lowered where it is (the eyes come off a prop that was in use)
+    # Put away, brought out as its level rests, or moved to where its level rests
+    # (the eyes come off a prop that was in use, and one that is out only for a turn is closed)
     eyes = {"gaze": "release"} if (before == "used") else {}
-    if   after  == "none": step = {"prop": {"hold": None}, **eyes}
-    elif before == "none": step = {"prop": {"hold": held}} if (held is not None) else None
-    elif before == "used": step = {"prop": {"raise": 0}, **eyes}
-    else:                  step = None
+    if   after  == "none":              step = {"prop": {"hold": None}, **eyes}
+    elif held is None:                  step = {"prop": {"raise": 0}, **eyes} if (before == "used") else None
+    elif before == "none":              step = {"prop": held_prop_out(held, rests[after])}
+    elif before == "used":              step = {"prop": {"raise": rests[after]}, **eyes}
+    elif rests[after] != rests[before]: step = {"prop": {"raise": rests[after]}}
+    else:                               step = None
     return None if (step is None) else {"id": f"t{turn}-prop-{after}", "turn": turn, "steps": [step]}
+
+# The `prop` action that brings a held prop out as it rests (lowered needs no `raise`)
+def held_prop_out(held: str, rest: float) -> dict[str, object]:
+    return {"hold": held, "raise": rest} if (rest > 0) else {"hold": held}
 
 # Set the conversation state now, and nothing else
 def state_plan(state: str, turn: int) -> AvatarPlan:
@@ -176,13 +194,16 @@ def _shown_step(step: dict[str, object], with_cues: bool, level: str) -> dict[st
     return kept
 
 # Keep what a prop's level leaves of a `prop` action: all of it in use, and nothing for no prop
-# (shown, only its coming and going: never how far it is raised)
+# (shown, only its coming and going: how far it is raised as it comes out, and no other raise)
 def _shown_prop(prop: dict[str, object], level: str) -> dict[str, object]:
     if level == "used": return {"prop": prop}
     if level == "none": return {}
 
-    # The time it takes stays only with a coming or a going to take it
+    # A `raise` stays only beside a `hold` that brings the prop out (an action may leave `hold` out)
     there = {key: prop[key] for key in PROP_PRESENCE_KEYS if key in prop}
+    if (prop.get("hold") is not None) and ("raise" in prop): there["raise"] = prop["raise"]
+
+    # The time it takes stays only with a coming or a going to take it
     if there and ("move_ms" in prop): there["move_ms"] = prop["move_ms"]
     return {"prop": there} if there else {}
 

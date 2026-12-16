@@ -244,9 +244,10 @@ same parts of the face).
 | `hologram` | See-through screens open where they hang, one on each side of the avatar or only one of them (`screens`), and close there. Two that open together start 380 ms apart, the right one first | Closed: the same as putting them away | Open: brings them back | `620` opening, `420` closing |
 
 A prop comes out lowered unless the same action raises it, and one that is put away comes back
-lowered. Brought out and raised in one action, the laptop's lid opens as it arrives. The
-screens have no lowered form: they come out open, a lower closes them, and a raise opens them
-again.
+lowered. Brought out and raised in one action, the laptop's lid opens as it arrives. A `raise`
+between 0 and 1 stops partway: a card raised 0.6 of the way, or the laptop's lid half shut at
+`0.5` (its typing hands show only once the lid is more than 0.55 open). The screens have no
+lowered form: they come out open, a lower closes them, and a raise opens them again.
 
 The laptop and the screens react to being looked at (§3.3.1), so a plan only brings one out
 and looks at it. While the avatar looks at its open laptop it types: bursts of taps with pauses
@@ -602,23 +603,37 @@ pipeline only carries them.
   user seems mid-thought, the reply gate sets `listening` again. From the start of a reply
   attempt until its audio has ended the cue sends nothing but that `thinking`, because any
   plan would drop the reply plan's waiting steps (§5).
+* **The prop follows the avatar the client says it shows.** A client names its avatar as it
+  connects (`avatar`, `CLIENT_PROTOCOL.md` §1, Step 5), and the harness is built for it. In
+  `negotiation`, an avatar that has a laptop and hologram screens (`robot`, §9.4) works at
+  one of them in place of the card, the one `NEGOTIATION_PROP` names
+  (`harnesses/negotiation/harness.py`). That is the laptop, which stays beside the avatar
+  through the chat: its lid is half shut between turns, and opens while the avatar works at
+  it. The screens are kept as the other choice (the right one is what it can offer, and the
+  left one is the customer's booking). Either set of plans is in
+  `harnesses/negotiation/behaviors.py`. Any other avatar, and a client that names none, gets
+  the card's plans, which every avatar takes.
 * **A plan goes out in the parts its chat shows.** The avatar of `map_task`,
-  `cooperative_planning`, and `negotiation` has a prop of its own (its map, its card), and
-  the chat's prop setting says how much of it shows (`harnesses/features/props/`; `set_prop`
-  in `CLIENT_PROTOCOL.md` §2.3). Every plan is built whole and sent in parts
-  (`harnesses/avatar.py`'s `prop_plan`):
+  `cooperative_planning`, and `negotiation` has a prop of its own (its map, its card, or its
+  laptop), and the chat's prop setting says how much of it shows
+  (`harnesses/features/props/`; `set_prop` in `CLIENT_PROTOCOL.md` §2.3). Every plan is built
+  whole and sent in parts (`harnesses/avatar.py`'s `prop_plan`):
 
   | The prop's level | What goes out of each `prop` action | Each `gaze` on a prop's frame (§9.4) |
   |---|---|---|
   | `used` (where a chat with cues starts) | All of it | Goes out |
-  | `shown` (where a chat without cues starts) | Its coming and going: `hold`, `screens`, and their `move_ms`. Never a `raise` | Left out |
+  | `shown` (where a chat without cues starts) | Its coming and going: `hold`, `screens`, their `move_ms`, and the `raise` beside a `hold` that brings the prop out. No other `raise` | Left out |
   | `none` | Nothing | Left out |
 
   So a `shown` map or card is picked up by the chat's first plan and then only held, lowered
-  and unread, and a chat at `none` is never sent a prop at all. The avatar's other cues
-  (every other action but `state`) go out with the `cues` condition. With the prop in use and
-  no cues, a step that looked anywhere else lets the eyes go (`"release"`), so no earlier look
-  at the prop is left holding them. The `state` is in every part.
+  and unread. A `shown` laptop comes out with its lid open and stays that way, with nothing
+  moving it or looking at it. A `shown` screen still opens while a reply is worked out and
+  closes into the reply with nothing looking at it. A chat at `none` is never sent a prop at
+  all. The avatar's other cues (every other action but `state`) go out with the `cues`
+  condition.
+  With the prop in use and no cues, a step that looked anywhere else lets the eyes go
+  (`"release"`), so no earlier look at the prop is left holding them. The `state` is in
+  every part.
 * **A chat with nothing to show is sent the states and nothing else.** Without cues, each
   plan that sets a state and has no part of the prop left goes out cut down to the steps
   that set one (`harnesses/avatar.py`'s `state_only`), and the chat's setup switches every
@@ -628,7 +643,9 @@ pipeline only carries them.
   down to its states without them.
 * **A prop level set partway through a chat** (`set_prop`) takes the prop there at once, with
   a plan of its own (`prop_level_plan`): put away for `none` (`"hold": null`), brought back
-  out lowered from `none`, and lowered with the eyes let go when it goes out of use. Like any
+  out from `none` as its new level rests it, and moved to where its new level rests, with the
+  eyes let go, when it goes out of use. The map and the card rest lowered at either level.
+  The laptop rests with its lid open while it is only shown, and half shut in use. Like any
   newer plan, it drops the waiting steps of a reply's plan still under way (§5).
 * **State lights** are a shared feature (`harnesses/features/state_lights/`). While it is on,
   the setup's `lights` carries its table (`STATE_LIGHTS` in its `config.py`, all on every

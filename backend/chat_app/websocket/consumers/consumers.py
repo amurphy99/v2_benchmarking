@@ -111,8 +111,8 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
             self.show_reveal              = step_chat.show_reveal
             self.study_step_id            = step_chat.step_id
 
-        # Build the chat type's harness
-        try: self.harness = build_harness(self, chat_type, condition, variant, profile_language, features, prop)
+        # Build the chat type's harness for the avatar the client shows (a chat type can fit its prop to it)
+        try: self.harness = build_harness(self, chat_type, condition, variant, profile_language, features, prop, avatar)
         except ChatTypeRejected as exc:
             logger.warning(f"{lu.CC_MAIN} Refused a chat connection: {exc}.{lu.RESET}")
             await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return

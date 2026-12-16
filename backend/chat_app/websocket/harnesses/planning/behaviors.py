@@ -28,19 +28,25 @@ The signs of listening at the user's pauses (`features/backchannels/`) stay
 neutral here: nods, a tilt, and "mm-hm". "Yeah" in the middle of a proposal
 would sound like the avatar had agreed to it.
 
+The harness reaches every plan with the card through `CardPlans`, so a planning
+chat type whose avatar has another prop can give it a set of its own in its
+place (`PropPlans`; the Negotiation avatar's laptop and its hologram screens are
+two, `negotiation/behaviors.py`).
+
 """
 from __future__ import annotations
-from typing     import Sequence, TYPE_CHECKING
+from typing     import Protocol, Sequence, TYPE_CHECKING
 
 # From this project
-from ..avatar                    import THINKING_LOOK
+from ..avatar                    import PROP_RESTS_LOWERED, THINKING_LOOK, listening_plan
 from ..features.backchannels.cue import BACKCHANNEL_NOD, BACKCHANNEL_TILT, listening_sound
 from ..reactions                 import reaction_steps
 
 if TYPE_CHECKING:
-    from ..avatar          import AvatarPlan, AvatarSetup, AvatarSounds
-    from  .response_models import Behavior
-    from  .scenarios       import Scenario
+    from ..avatar              import AvatarPlan, AvatarSetup, AvatarSounds
+    from ..features.intro.flow import IntroMove
+    from  .response_models     import Behavior
+    from  .scenarios           import Scenario
 
 # Session settings in each condition (with cues, the client's idle glances and listening sway run too;
 # without them, not even the small changes of the eyes with the state)
@@ -182,3 +188,70 @@ def _behavior_steps(scenario: Scenario, behavior: Behavior, about: str | None) -
 
     # A shared reaction as the card comes down, beside looking at the user
     return reaction_steps(behavior, {**start, "prop": {"raise": 0}}, at_user)
+
+
+# ================================================================================
+# The Plans With a Prop
+# ================================================================================
+# Every plan a planning chat's avatar plays with its prop, each built whole (the harness cuts them)
+class PropPlans(Protocol):
+    HELD    : str | None        # The prop it holds through the chat (None for one that is out only for a turn)
+    RESTS   : dict[str, float]  # How far a held prop is raised between turns, at each level it is out at
+    GLANCES : bool              # It glances at an item on its prop as the user names the item (`cues.ItemGlance`)
+
+    # As the chat starts (`prop_use`: the prop is in use, or only shown or not there)
+    def start(self, prop_use: bool) -> AvatarPlan: ...
+
+    # While a reply is worked out
+    def thinking(self, turn: int, prop_use: bool) -> AvatarPlan: ...
+
+    # One reply's plan, from the start of its audio
+    def reply(
+        self,
+        turn     : int,            # The harness's turn number (in the plan's id, and echoed in feedback)
+        behavior : Behavior,       # The behavior the reply picked
+        about    : str | None,     # The item it is about (None for none)
+        settled  : Sequence[str],  # Items the exchange settled, in order (none while the prop is out of use)
+        limit    : bool,           # The reply brought up one of the avatar's own constraints
+        prop_use : bool,           # The prop is in use
+    ) -> AvatarPlan: ...
+
+    # An intro line's plan, by what the line does
+    def intro(self, turn: int, move: IntroMove, prop_use: bool) -> AvatarPlan: ...
+
+    # Choices settled after their reply went out, marked right away
+    def writing(self, turn: int, settled: Sequence[str]) -> AvatarPlan: ...
+
+    # After a cancelled reply: the prop at rest, and the eyes free
+    def back(self, turn: int) -> AvatarPlan: ...
+
+
+# The plans with the card every planning chat's avatar has unless its chat type gives it another prop
+class CardPlans:
+    HELD    = PLANNING_PROP
+    RESTS   = PROP_RESTS_LOWERED
+    GLANCES = True
+
+    # Keep the scenario, for where each item's line is on the card
+    def __init__(self, scenario: Scenario) -> None:
+        self.scenario = scenario
+
+    # Each plan as the functions above build it (a reply's own behavior says how it uses the card, and the
+    # card is picked up and an intro line is said the same way whether or not the card is in use)
+    def start   (self, prop_use: bool)                             -> AvatarPlan: return start_plan()
+    def thinking(self, turn: int, prop_use: bool)                  -> AvatarPlan: return thinking_plan(turn, prop_use)
+    def intro   (self, turn: int, move: IntroMove, prop_use: bool) -> AvatarPlan: return reply_plan(self.scenario, turn, PLANNING_INTRO_BEHAVIORS[move], None, ())
+    def writing (self, turn: int, settled: Sequence[str])          -> AvatarPlan: return writing_plan(self.scenario, turn, settled)
+    def back    (self, turn: int)                                  -> AvatarPlan: return listening_plan(turn)
+
+    # One reply's plan (the card comes down as it starts, whether or not it was raised)
+    def reply(
+        self,
+        turn     : int,            # The harness's turn number
+        behavior : Behavior,       # The behavior the reply picked (it alone says when the card is read)
+        about    : str | None,     # The item it is about (None for none)
+        settled  : Sequence[str],  # Items the exchange settled, in order
+        limit    : bool,           # The reply brought up a constraint (the card isn't read for that by itself)
+        prop_use : bool,           # The card is in use (the plan is built the same either way)
+    ) -> AvatarPlan:
+        return reply_plan(self.scenario, turn, behavior, about, settled)
