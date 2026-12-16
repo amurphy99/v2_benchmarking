@@ -8,7 +8,8 @@ once and then left alone: the camera's frame rate, and a pill that says whether
 the wheels are unlocked. The head pad and the wheel pad sit side by side under
 it, so both are in view while Buddy is being moved. Commands go to Buddy's media
 socket, so every button needs Video on. The panel is redrawn only when its own
-inputs change, not for every camera image.
+inputs change, not for every camera image, though the body readings its area
+map draws change with each telemetry message, five times a second.
 
 */
 import type { ReactElement } from "react";
@@ -39,11 +40,12 @@ const WHEEL_PILL: Record<WheelStatus, {variant: PillVariant; text: string}> = {
 // Robot Controls
 // ================================================================================
 // The frame rate and the wheels' lock in the header, over the head pad and the wheel pad
-export default memo(function RobotControls({connected, session, robotState, commands, sendCommand, stopWheels}: {
+export default memo(function RobotControls({connected, session, robotState, body, commands, sendCommand, stopWheels}: {
     // What Buddy and the sockets report
-    connected  : boolean;             // Viewer socket is open
-    session    : MediaSession;        // Robot media socket's lifecycle
-    robotState : RobotState | null;   // Buddy's newest state
+    connected  : boolean;                               // Viewer socket is open
+    session    : MediaSession;                          // Robot media socket's lifecycle
+    robotState : RobotState | null;                     // Buddy's newest state
+    body       : Record<string, unknown> | undefined;   // Newest body reading's fields (undefined before the first)
 
     // Commands
     commands    : CommandStates;   // Each group's waiting command and last answer
@@ -81,6 +83,7 @@ export default memo(function RobotControls({connected, session, robotState, comm
                 <WheelControls
                     disabled   = {disabled}
                     robotState = {robotState}
+                    body       = {body}
                     command    = {commands.wheels}
                     onStep     = {(direction: WheelDirection): void => sendCommand("wheels", "move_wheels", {direction}, direction)}
                     onStop     = {stopWheels}

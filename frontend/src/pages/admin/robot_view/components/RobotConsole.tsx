@@ -39,6 +39,9 @@ export default function RobotConsole({sessionId, children}: {
     const media = useMediaViewer(sessionId);
     const {connected, session, robotState, image, arrivals, telemetry} = media;
 
+    // The body sensors' newest reading, for the area maps (missing until Buddy has sent one)
+    const body: Record<string, unknown> | undefined = telemetry["body"]?.sample.values;
+
     return (
         <>
             <LatencyBar link={media.link} latency={media.latency} />
@@ -51,6 +54,7 @@ export default function RobotConsole({sessionId, children}: {
                         session    = {session}
                         image      = {image}
                         robotState = {robotState}
+                        body       = {body}
                         aroundRows = {aroundRows(telemetry)}
                         streamRows = {streamRows(arrivals, media.latency, telemetry)}
                     />
@@ -62,6 +66,7 @@ export default function RobotConsole({sessionId, children}: {
                         connected   = {connected}
                         session     = {session}
                         robotState  = {robotState}
+                        body        = {body}
                         commands    = {media.commands}
                         sendCommand = {media.sendCommand}
                         stopWheels  = {media.stopWheels}

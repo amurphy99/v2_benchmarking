@@ -35,31 +35,39 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
    **Robot view** button in its header, which opens `/admin/chat/<id>/robot`.
 3. Turn on **Video** on Buddy. The camera area changes from "Camera not connected" to
    images several times a second (Buddy starts at 5). Two short columns sit against the
-   picture. **Around Buddy**, on the left, has the nearest object in front (the closest
-   of the five front sensors) and behind, in centimeters, the ledge sensors, and the
-   head's two angles. **Stream**, on the right, has the frame rate arriving, the video
-   delay, the input latency, and the battery. A reading that would make Buddy refuse a
-   wheel step turns red, in a box that says why (`blocked: closer than 30 cm`). The
-   latency bar under the header fills in: each tile shows its recent average large and
-   its average over the session beside it. The first tile, **Input latency**, fills in
-   once a head, wheel, or frame rate button has been pressed: it times that press to the
-   first picture Buddy took after answering it. The tabs under Chat History open on
-   **None**, which leaves that space empty. **Telemetry** has everything else: each
-   distance sensor, the ledge sensors, the video stream's numbers, every field of each
-   sensor source, and the folded connection details.
+   picture. **Around Buddy**, on the left, has the nearest object in front (the closest of
+   the five front sensors) and behind, in centimeters, the ledge sensors, and a map of
+   where the head points. **Stream**, on the right, has the frame rate arriving, the video
+   delay, the input latency, and the battery, over a **Map** of what the distance and
+   ledge sensors report around Buddy (the same map as beside the Wheels pad, step 5). A
+   reading that would make Buddy refuse a wheel step turns red, in a box that says why
+   (`blocked: closer than 15 cm`). The latency bar under the header fills in: each tile
+   shows its recent average large and its average over the session beside it. The first
+   tile, **Input latency**, fills in once a head, wheel, or frame rate button has been
+   pressed: it times that press to the first picture Buddy took after answering it. The
+   tabs under Chat History open on **None**, which leaves that space empty. **Telemetry**
+   has everything else: each distance sensor, the ledge sensors, the video stream's
+   numbers, every field of each sensor source, and the folded connection details.
 4. In **Robot Controls**, press a button on the **Head** pad. The line under the pad
    shows Buddy's answer (`started`, or why it refused, such as `Head is busy`), a dot
    marks the button that was pressed (green for accepted, red for refused), and the
    head's angles beside the picture update with the next heartbeat. The angle signs are
    not yet checked on the robot.
 5. Tap **Wheels** on Buddy's own screen to unlock them: the pill in the Robot Controls
-   header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad
-   is no longer grayed out. Press **Forward**, **Backward**, or one of the two turn
-   buttons. Buddy takes one slow step, about 10 cm or a turn of about 15° in place, or
-   the line under the pad says why it will not (`Center ToF sees an object at 240 mm`).
-   **Stop** always goes out at once, and stays red while the other buttons are grayed
-   out. Wheel steps have not been run on the robot yet, and which way each button moves
-   Buddy is unchecked.
+   header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad is
+   no longer grayed out. Press **Forward**, **Backward**, or one of the two turn buttons.
+   Buddy takes one slow step, about 10 cm or a turn of about 15° in place, or the line
+   under the pad says why it will not (`Center ToF sees an object at 80 mm`). **Stop**
+   always goes out at once, and stays red while the other buttons are grayed out. Wheel
+   steps have not been run on the robot yet, and which way each button moves Buddy is
+   unchecked. The map beside the pad shows Buddy from above as a solid circle 35 cm
+   across, in the middle of a round map 2 m across in 25 cm squares: each distance
+   sensor's view is a faint wedge, an object it sees is an arc at the distance it reads
+   (red inside the 15 cm stop distance), and a sensor in error or switched off is a red
+   cross. Where each sensor sits and looks is an estimate. Under it, the seven ledge
+   sensors are numbered dots (green quiet, red alarm, amber error), since where each sits
+   is not known yet. Ledge sensor 3 is ignored by the page's warnings, so it never turns
+   the **Ledge** row red; its dot is dimmed but still shows what it reports.
 6. In the Robot Controls header, pick a **Camera FPS** (5, 10, 15, or 20). **FPS** beside
    the picture shows the rate arriving. **Video stream** in the Telemetry tab shows
    whether Buddy and the network keep up: frames asked for and arriving, Buddy's capture

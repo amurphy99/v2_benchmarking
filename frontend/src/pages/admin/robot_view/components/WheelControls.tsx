@@ -10,7 +10,8 @@ or when a distance or ledge sensor blocks it, and the line under the pad says
 which. The wheels can only be unlocked on Buddy's own screen, by whoever is
 standing beside it; this page cannot unlock them. Stop sends `stop_wheels` at
 once, whatever else is waiting, so it stays live while the step buttons are
-grayed out.
+grayed out. The map to the right of the pad (`AreaMap`) shows what the distance
+and ledge sensors report around Buddy.
 
 `wheelStatus` reads the wheels' status from Buddy's state. The pad uses it for
 its buttons and its line, and `RobotControls` for the pill in its header.
@@ -24,6 +25,7 @@ import      { LuArrowDown, LuArrowUp, LuRotateCcw, LuRotateCw } from "react-icon
 import type { RobotState, WheelDirection } from "../mediaFrames";
 import      { formatValue                } from "../mediaFrames";
 import type { CommandState               } from "../useMediaViewer";
+import        AreaMap                      from "./AreaMap";
 import type { PadCell, PadStatus         } from "./ControlPad";
 import        ControlPad                   from "./ControlPad";
 
@@ -54,13 +56,14 @@ const WHEEL_PAD: (WheelButton | "stop" | null)[] = [
 // ================================================================================
 // Wheel Controls
 // ================================================================================
-// Forward, Backward, the two turns, and Stop, with Buddy's answer to the last press
-export default function WheelControls({disabled, robotState, command, onStep, onStop}: {
-    disabled   : boolean;             // No command can go out (the viewer socket or Video is off)
-    robotState : RobotState | null;   // Buddy's newest state (null before the first; an older robot build reports no wheels)
-    command    : CommandState;        // The step waiting for its ack, and Buddy's answer to the last one
-    onStep     : (direction: WheelDirection) => void;
-    onStop     : () => void;
+// Forward, Backward, the two turns, and Stop, with Buddy's answer to the last press, beside the area map
+export default function WheelControls({disabled, robotState, body, command, onStep, onStop}: {
+    disabled   : boolean;                               // No command can go out (the viewer socket or Video is off)
+    robotState : RobotState | null;                     // Buddy's newest state (null before the first; an older robot build reports no wheels)
+    body       : Record<string, unknown> | undefined;   // Newest body reading's fields, for the map (undefined before the first)
+    command    : CommandState;                          // The step waiting for its ack, and Buddy's answer to the last one
+    onStep     : (direction: WheelDirection) => void;   // Send one step
+    onStop     : () => void;                            // Stop the wheels now
 }): ReactElement {
     // A step can go out only while the wheels are unlocked and still; Stop needs only the socket
     const {pending, last} = command;
@@ -90,7 +93,13 @@ export default function WheelControls({disabled, robotState, command, onStep, on
     // A turn's label reads "turn left" in the line, not `turn_left`
     if (status.what !== null) status = {...status, what: status.what.replace("_", " ")};
 
-    return <ControlPad title="Wheels" tag={null} cells={cells} command={command} status={status} />;
+    // The map sits right of the pad (below it where the column is too narrow for both)
+    return (
+        <div className="min-w-0 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+            <ControlPad title="Wheels" tag={null} cells={cells} command={command} status={status} />
+            <AreaMap body={body} tone="light" />
+        </div>
+    );
 }
 
 

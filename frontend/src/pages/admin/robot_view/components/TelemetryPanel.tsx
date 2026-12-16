@@ -29,10 +29,10 @@ import      { useContext, useState } from "react";
 import      { useNow                 } from "@/hooks/useNow";
 import      { Pill                   } from "@/pages/admin/components/ui/Pill";
 import      { formatValue            } from "../mediaFrames";
-import type { LedgeReading           } from "../telemetryFields";
 import      { readLedges, readNumber } from "../telemetryFields";
 import      { TelemetryContext       } from "../useMediaViewer";
 import      { streamDetailRows       } from "../videoReadouts";
+import        LedgeDots                from "./LedgeDots";
 import        ProximityMap             from "./ProximityMap";
 import type { InputModeState         } from "./RobotStatePanel";
 import        RobotStatePanel          from "./RobotStatePanel";
@@ -42,14 +42,6 @@ const SAMPLE_AGE_TICK_MS = 1_000;
 
 // Time without a new reading after which a source is marked stale
 const SAMPLE_STALE_MS = 2_000;
-
-// Dot color for each ledge sensor state
-const LEDGE_DOT: Record<LedgeReading, string> = {
-    missing : "border border-admin-borderStrong bg-transparent",
-    quiet   : "bg-status-live",
-    alarm   : "bg-status-error",
-    error   : "bg-status-paused",
-};
 
 
 // ================================================================================
@@ -99,10 +91,8 @@ export default function TelemetryPanel({inputMode}: {
             <div>
                 {/* Ledge sensors, in sensor order (where each one sits on the base is not known yet) */}
                 <div className="flex items-center justify-between gap-3 py-0.5 text-xs">
-                    <span className="text-admin-subtext" title="Green: quiet. Red: alarm. Amber: sensor error. Hollow: not reported.">Ledge sensors 1–7</span>
-                    <span className="flex items-center gap-1.5">
-                        {ledges.map((ledge: LedgeReading, index: number): ReactElement => <span key={index} title={`Sensor ${index + 1}: ${ledge}`} className={`h-2.5 w-2.5 rounded-full ${LEDGE_DOT[ledge]}`} />)}
-                    </span>
+                    <span className="text-admin-subtext" title="Green: quiet. Red: alarm. Amber: sensor error. Hollow: not reported. A dimmed dot is ignored by the page's warnings.">Ledge sensors 1–7</span>
+                    <LedgeDots ledges={ledges} tone="light" />
                 </div>
 
                 {rows.map(([label, value]: [string, string]): ReactElement => (

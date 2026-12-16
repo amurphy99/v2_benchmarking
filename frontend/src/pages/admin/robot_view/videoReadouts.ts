@@ -8,8 +8,10 @@ columns sit beside the image, and they hold only what matters while Buddy is
 being moved. The left one says what is around Buddy: the nearest object in
 front (the closest of the five front sensors), the nearest one behind, and the
 ledge sensors. A row carries an alert when its reading would make Buddy refuse
-a wheel step. The right one says how the picture is doing: the frame rate
-arriving here, the video delay, the input latency, and the battery.
+a wheel step, except that an ignored ledge sensor (`LEDGE_SENSORS_IGNORED`) is
+named in its row without turning it red. The right one says how the picture is
+doing: the frame rate arriving here, the video delay, the input latency, and
+the battery.
 
 The rest of the stream's numbers (what was asked for, where Buddy spends its
 time, its send queue and counters) are built here too, for the Telemetry tab.
@@ -17,15 +19,13 @@ A value Buddy has not sent shows as a dash.
 
 */
 // From this project
-import      { formatMs                                                                                 } from "@/pages/common/debug/useChatTimings";
-import type { RobotState                                                                               } from "./mediaFrames";
-import      { formatValue                                                                              } from "./mediaFrames";
-import type { DistanceReading, DistanceSensor, LedgeReading                                            } from "./telemetryFields";
-import      { BACK_SENSOR, FRONT_SENSORS, WHEEL_STOP_DISTANCE_MM, readDistance, readLedges, readNumber } from "./telemetryFields";
-import type { ImageArrivals, PageLatency, SourceTelemetry                                              } from "./useMediaViewer";
-
-// Millimeters in a centimeter, for the distances beside the image
-const MM_PER_CM = 10;
+import      { formatMs                                                     } from "@/pages/common/debug/useChatTimings";
+import type { RobotState                                                   } from "./mediaFrames";
+import      { formatValue                                                  } from "./mediaFrames";
+import type { DistanceReading, DistanceSensor, LedgeReading                } from "./telemetryFields";
+import      { BACK_SENSOR, FRONT_SENSORS, LEDGE_SENSORS_IGNORED, MM_PER_CM } from "./telemetryFields";
+import      { WHEEL_STOP_DISTANCE_MM, readDistance, readLedges, readNumber } from "./telemetryFields";
+import type { ImageArrivals, PageLatency, SourceTelemetry                  } from "./useMediaViewer";
 
 // Bytes in a kilobyte, for the send queue
 const BYTES_PER_KB = 1_024;
@@ -45,14 +45,15 @@ export type ReadoutRow = {
 export function aroundRows(telemetry: Record<string, SourceTelemetry>): ReadoutRow[] {
     const body: Record<string, unknown> | undefined = telemetry["body"]?.sample.values;
 
-    // The ledge sensors in one row: "ok", or which ones are in alarm or error
+    // The ledge sensors in one row: "ok", or which are flagged (an ignored one never turns it red)
     const ledges   = readLedges(body);
     const flagged  = ledges.map((ledge: LedgeReading, index: number): string => ((ledge === "alarm") || (ledge === "error")) ? `${ledge} ${index + 1}` : "").filter((text: string): boolean => text !== "");
+    const alerting = ledges.some((ledge: LedgeReading, index: number): boolean => ((ledge === "alarm") || (ledge === "error")) && !LEDGE_SENSORS_IGNORED.includes(index + 1));
     const reported = ledges.some((ledge: LedgeReading): boolean => ledge !== "missing");
     return [
         distanceRow("Front", FRONT_SENSORS.map((sensor: DistanceSensor): DistanceReading => readDistance(body, sensor))),
         distanceRow("Back",  [readDistance(body, BACK_SENSOR)]),
-        {label: "Ledge", value: !reported ? "—" : ((flagged.length > 0) ? flagged.join(", ") : "ok"), alert: (flagged.length > 0) ? "blocks every wheel step" : null},
+        {label: "Ledge", value: !reported ? "—" : ((flagged.length > 0) ? flagged.join(", ") : "ok"), alert: alerting ? "blocks every wheel step" : null},
     ];
 }
 

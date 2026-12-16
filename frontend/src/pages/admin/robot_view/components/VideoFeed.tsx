@@ -8,10 +8,11 @@ Shows the newest image the robot sent, as large as the panel's height allows
 in the black space, with only what matters while Buddy is being moved: what is
 around it and where its head points on the left, and the stream on the right
 (`videoReadouts`). A reading that would make Buddy refuse a wheel step turns
-red, in a box that says why. Before the first image, and after Video turns off,
-a message says what the camera is waiting for, and why when Buddy reports that
-it is dropping its frames, so a problem during testing is visible without
-reading the backend logs.
+red, in a box that says why. Under the right column's readings, a map shows
+what the sensors see around Buddy (`AreaMap`). Before the first image, and
+after Video turns off, a message says what the camera is waiting for, and why
+when Buddy reports that it is dropping its frames, so a problem during testing
+is visible without reading the backend logs.
 
 */
 import type { CSSProperties, ReactElement, ReactNode } from "react";
@@ -25,6 +26,7 @@ import type { MediaSession, MediaSessionStatus, RobotState } from "../mediaFrame
 import      { formatValue                                  } from "../mediaFrames";
 import type { ShownImage                                   } from "../useMediaViewer";
 import type { ReadoutRow                                   } from "../videoReadouts";
+import        AreaMap                                        from "./AreaMap";
 import        HeadMap                                        from "./HeadMap";
 
 // How often the frame-age label refreshes
@@ -52,7 +54,7 @@ const STATUS_VARIANT: Record<MediaSessionStatus, PillVariant> = {none: "offline"
 // Video Feed
 // ================================================================================
 // Newest camera image between its two columns of readings, under a row of status pills
-export default function VideoFeed({connected, session, image, robotState, aroundRows, streamRows}: {
+export default function VideoFeed({connected, session, image, robotState, body, aroundRows, streamRows}: {
     // Camera
     connected  : boolean;             // Viewer socket is open
     session    : MediaSession;        // Robot media socket's lifecycle
@@ -60,8 +62,9 @@ export default function VideoFeed({connected, session, image, robotState, around
     robotState : RobotState | null;   // State from Buddy's newest ack (null until the first heartbeat)
 
     // The columns beside the image
-    aroundRows : ReadoutRow[];   // Nearest object in front and behind, and the ledge sensors
-    streamRows : ReadoutRow[];   // Frame rate, video delay, input latency, and battery
+    body       : Record<string, unknown> | undefined;   // Newest body reading's fields, for the area map (undefined before the first)
+    aroundRows : ReadoutRow[];                          // Nearest object in front and behind, and the ledge sensors
+    streamRows : ReadoutRow[];                          // Frame rate, video delay, input latency, and battery
 }): ReactElement {
     // Frame age, refreshed every second even when no image arrives
     const now   = useNow(FRAME_AGE_TICK_MS);
@@ -120,6 +123,14 @@ export default function VideoFeed({connected, session, image, robotState, around
         </div>
     );
 
+    // What the sensors see around Buddy, as a map under its label (the left column has no room for it)
+    const areaMap = (
+        <div className="mt-1 flex flex-col items-start gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-white/50">Map</span>
+            <AreaMap body={body} tone="dark" />
+        </div>
+    );
+
     // --------------------------------------------------------------------------------
     // Render
     // --------------------------------------------------------------------------------
@@ -147,7 +158,7 @@ export default function VideoFeed({connected, session, image, robotState, around
                         />
                     ) : null}
                 </div>
-                {column("Stream", streamRows, null)}
+                {column("Stream", streamRows, areaMap)}
                 {!live ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-4 text-center text-sm text-white/80 pointer-events-none">
                         <div>{message}</div>
