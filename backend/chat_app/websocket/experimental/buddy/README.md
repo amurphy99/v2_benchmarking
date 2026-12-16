@@ -7,8 +7,8 @@ as of November 2, 2026). There are two parts:
    recognizer (`sdk`) and streaming its microphone to our Google STT (`backend`).
 2. **A second "media" socket.** It carries Buddy's camera images and sensor telemetry to
    a new admin page, the **Robot view**, and that page's commands back to Buddy: head
-   looks, wheel steps, the wheel stop, and the camera's frame rate. It also times the
-   link to Buddy, for the page's latency bar.
+   looks, wheel steps and drives, the wheel stop, and the camera's frame rate. It also
+   times the link to Buddy, for the page's latency bar.
 
 This is **tentative code, kept apart from the rest of the system**. The shared chat code
 only calls into it from a few marked lines (see [Hooks in existing files](#hooks-in-existing-files)),
@@ -20,8 +20,9 @@ access: who may see a participant's camera.
 
 The backend relays the page's commands without reading their bodies; Buddy decides what
 each one does and refuses what it will not do. In particular the wheels' safety is all
-on the robot: Buddy takes one short step per `move_wheels`, only while its wheels are
-unlocked on its own screen, and only when its distance and ledge sensors allow it.
+on the robot: Buddy takes one short step per `move_wheels`, and drives only while
+`drive_wheels` keeps arriving. It does either only while its wheels are unlocked on its
+own screen, and only when its distance and ledge sensors allow it.
 
 <br>
 
@@ -54,20 +55,24 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
    head's angles beside the picture update with the next heartbeat. The angle signs are
    not yet checked on the robot.
 5. Tap **Wheels** on Buddy's own screen to unlock them: the pill in the Robot Controls
-   header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad is
-   no longer grayed out. Press **Forward**, **Backward**, or one of the two turn buttons.
-   Buddy takes one slow step, about 10 cm or a turn of about 15° in place, or the line
-   under the pad says why it will not (`Center ToF sees an object at 80 mm`). **Stop**
-   always goes out at once, and stays red while the other buttons are grayed out. Wheel
-   steps have not been run on the robot yet, and which way each button moves Buddy is
-   unchecked. The map beside the pad shows Buddy from above as a solid circle 35 cm
-   across, in the middle of a round map 2 m across in 25 cm squares: each distance
-   sensor's view is a faint wedge, an object it sees is an arc at the distance it reads
-   (red inside the 15 cm stop distance), and a sensor in error or switched off is a red
-   cross. Where each sensor sits and looks is an estimate. Under it, the seven ledge
-   sensors are numbered dots (green quiet, red alarm, amber error), since where each sits
-   is not known yet. Ledge sensor 3 is ignored by the page's warnings, so it never turns
-   the **Ledge** row red; its dot is dimmed but still shows what it reports.
+   header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad
+   is no longer grayed out. Press **Forward**, **Backward**, or one of the two turn
+   buttons. Buddy takes one slow step, about 10 cm or a turn of about 15° in place, or
+   the line under the pad says why it will not (`Center ToF sees an object at 80 mm`).
+   **Stop** always goes out at once, and stays red while the other buttons are grayed
+   out. Or hold the **arrow keys**: Buddy drives at the same slow speeds until they are
+   let go, and two together, such as Up and Left, drive a curve. Switching to another
+   window or tab, pressing **Stop**, or Buddy refusing or cutting the drive short lets go
+   of the keys, and they have to be pressed again. Wheel steps ran on the robot on
+   December 14, 2026, with its sensor checks off; driving has not been run on it yet. The
+   map beside the pad shows Buddy from above as a solid circle 35 cm across, in the
+   middle of a round map 2 m across in 25 cm squares: each distance sensor's view is a
+   faint wedge, an object it sees is an arc at the distance it reads (red inside the 15
+   cm stop distance), and a sensor in error or switched off is a red cross. Where each
+   sensor sits and looks is an estimate. Under it, the seven ledge sensors are numbered
+   dots (green quiet, red alarm, amber error), since where each sits is not known yet.
+   Ledge sensor 3 is ignored by the page's warnings, so it never turns the **Ledge** row
+   red; its dot is dimmed but still shows what it reports.
 6. In the Robot Controls header, pick a **Camera FPS** (5, 10, 15, or 20). **FPS** beside
    the picture shows the rate arriving. **Video stream** in the Telemetry tab shows
    whether Buddy and the network keep up: frames asked for and arriving, Buddy's capture
@@ -79,7 +84,8 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
    so in automatic mode it may hear and answer itself.
 
 Each step logs a `[BuddyMedia]` line in `docker logs backend` (connects, refusals with
-their close code, start, the first image, each relayed command's name, and the close).
+their close code, start, the first image, each relayed command's name, and the close). A
+drive's repeats are not logged.
 
 <br>
 
@@ -171,6 +177,7 @@ Buddy's ack back to that viewer alone under the viewer's ID. Only the names in
 |---|---|---|
 | `move_head` | `{"direction": "up" \| "down" \| "left" \| "right" \| "center"}` | Turns the head one 15° step, or straight for `center`, unless it is busy or the step would pass the head's range |
 | `move_wheels` | `{"direction": "forward" \| "backward" \| "turn_left" \| "turn_right"}` | Takes one short step, straight or turning in place, unless its wheels are locked or busy, or a sensor blocks it |
+| `drive_wheels` | `{"forward": 1 \| 0 \| -1, "left": 1 \| 0 \| -1}` | Drives that way at the step speeds until told otherwise, unless refused as a step would be. Both 0 ends the drive, and so does half a second without another one (the page repeats it every 200 ms while a key is held) |
 | `stop_wheels` | `null` | Stops the wheels at once |
 | `set_video_config` | `{"fps": 10}` (1 to 20) | Changes the frame rate until Video turns off |
 
@@ -267,7 +274,7 @@ Buddy already does these four things, and the backend relies on them:
 
 1. Sends `get_control_state` on the chat socket before opening the media socket. That
    ack carries the `primary_connection_id`.
-2. Answers every backend command (`get_media_state` and the four viewer commands) with
+2. Answers every backend command (`get_media_state` and the five viewer commands) with
    one ack that carries its `state`.
 3. Sends no `transcription` in `backend` mode and no audio in `sdk` mode. The backend does
    not filter either one.
@@ -329,6 +336,7 @@ Each line is marked `Experimental Buddy media`.
   slow link shows old pictures before it shows fewer of them. The page's video delay
   shows when this is happening.
 - **No control lock on the backend.** Any viewer may send any command at any time. Buddy
-  takes one wheel step at a time, and its wheels are unlocked only on its own screen.
+  takes one wheel step at a time, and its wheels are unlocked only on its own screen. Two
+  pages holding arrow keys at once would steer against each other.
 - **Link timing is not saved.** The numbers live with the media socket and are gone when
   it closes.

@@ -113,8 +113,8 @@ export default function ControlPad({title, tag, cells, command, status}: {
                 })}
             </div>
 
-            {/* The last press and what came of it */}
-            <div className="min-h-[18px] max-w-full text-center text-xs text-admin-subtext">{line}</div>
+            {/* The last press and what came of it (a long answer wraps, so it cannot push the map under the pad) */}
+            <div className="min-h-[18px] max-w-[240px] text-center text-xs text-admin-subtext">{line}</div>
         </div>
     );
 }

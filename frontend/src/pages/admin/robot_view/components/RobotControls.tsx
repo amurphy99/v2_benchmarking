@@ -19,7 +19,7 @@ import      { memo         } from "react";
 import type { PillVariant                                             } from "@/pages/admin/components/ui/Pill";
 import      { Pill                                                    } from "@/pages/admin/components/ui/Pill";
 import type { HeadDirection, MediaSession, RobotState, WheelDirection } from "../mediaFrames";
-import type { CommandStates, SendCommand                              } from "../useMediaViewer";
+import type { CommandStates, DriveWheels, SendCommand                 } from "../useMediaViewer";
 import        CameraControls                                            from "./CameraControls";
 import        HeadControls                                              from "./HeadControls";
 import type { WheelStatus                                             } from "./WheelControls";
@@ -40,7 +40,7 @@ const WHEEL_PILL: Record<WheelStatus, {variant: PillVariant; text: string}> = {
 // Robot Controls
 // ================================================================================
 // The frame rate and the wheels' lock in the header, over the head pad and the wheel pad
-export default memo(function RobotControls({connected, session, robotState, body, commands, sendCommand, stopWheels}: {
+export default memo(function RobotControls({connected, session, robotState, body, commands, sendCommand, driveWheels, stopWheels}: {
     // What Buddy and the sockets report
     connected  : boolean;                               // Viewer socket is open
     session    : MediaSession;                          // Robot media socket's lifecycle
@@ -50,6 +50,7 @@ export default memo(function RobotControls({connected, session, robotState, body
     // Commands
     commands    : CommandStates;   // Each group's waiting command and last answer
     sendCommand : SendCommand;     // Send one command in its group
+    driveWheels : DriveWheels;     // Send one drive command
     stopWheels  : () => void;      // Stop the wheels now
 }): ReactElement {
     // Commands go to Buddy's media socket, which exists only while Video is on
@@ -86,6 +87,7 @@ export default memo(function RobotControls({connected, session, robotState, body
                     body       = {body}
                     command    = {commands.wheels}
                     onStep     = {(direction: WheelDirection): void => sendCommand("wheels", "move_wheels", {direction}, direction)}
+                    onDrive    = {driveWheels}
                     onStop     = {stopWheels}
                 />
             </div>

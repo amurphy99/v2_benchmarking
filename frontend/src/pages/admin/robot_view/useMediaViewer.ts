@@ -10,8 +10,9 @@ the newest reading per sensor source.
 
 Commands go out on the same socket in three groups (head, wheels, camera), one
 at a time per group: the next press waits for Buddy's ack of the last one. The
-wheel stop is the exception. It is sent whenever it is pressed, whatever else
-is waiting.
+wheel stop and the drive are the exceptions. A stop is sent whenever it is
+pressed, whatever else is waiting, and a drive repeats while a key is held
+(`useArrowKeyDrive`), too often to wait for each answer.
 
 The hook pings the backend itself, since each ping also reports the last round
 trip, which the backend adds to a command's own time for its total.
@@ -29,7 +30,7 @@ import      { getAccess                                                         
 import type { ClockSample, RunningStat                                          } from "./linkTiming";
 import      { EMPTY_STAT, addSample, clockSample, keepClockSample, videoDelayMs } from "./linkTiming";
 import      { parseImageMessage, parseViewerFrame                               } from "./mediaFrames";
-import type { ImageHeader, LinkState, MediaSession, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample } from "./mediaFrames";
+import type { ImageHeader, LinkState, MediaSession, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample, WheelDrive } from "./mediaFrames";
 
 // Delay before reconnecting an interrupted viewer socket
 const MEDIA_RECONNECT_DELAY_MS = 1_000;
@@ -45,6 +46,10 @@ const MEDIA_ARRIVALS_KEPT = 20;
 
 // Prefix of a wheel stop's command ID (its ack is matched by it, since a stop never waits its turn)
 const STOP_ID_PREFIX = "stop-";
+
+// Prefix of a drive's command ID, and the label its answer is kept under
+const DRIVE_ID_PREFIX    = "drive-";
+export const DRIVE_LABEL = "drive";
 
 
 // --------------------------------------------------------------------------------
@@ -88,6 +93,9 @@ export type CommandStates = Record<CommandGroup, CommandState>;
 // Send one command in its group (a press that lands while the group waits is ignored)
 export type SendCommand = (group: CommandGroup, name: RobotCommandName, data: Record<string, unknown>, label: string) => void;
 
+// Send one drive command (`changed` when the held keys changed, not for a repeat)
+export type DriveWheels = (drive: WheelDrive, changed: boolean) => void;
+
 // Latency this page measures itself (the backend measures the rest, in `link`)
 export type PageLatency = {
     page  : RunningStat;   // This page's round trip to the backend
@@ -130,6 +138,7 @@ export type MediaViewer = {
     latency     : PageLatency;
     commands    : CommandStates;
     sendCommand : SendCommand;
+    driveWheels : DriveWheels;
     stopWheels  : () => void;
 };
 
@@ -266,6 +275,12 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
                 return;
             }
 
+            // A drive repeats, so only a refusal is kept (Buddy's state shows an accepted one)
+            if (ack.id.startsWith(DRIVE_ID_PREFIX)) {
+                if (!ack.ok) setCommands((prev: CommandStates): CommandStates => ({...prev, wheels: {...prev.wheels, last: {label: DRIVE_LABEL, ...answer}}}));
+                return;
+            }
+
             // Any other ack frees the group whose command it answers
             for (const group of COMMAND_GROUPS) {
                 const sent = pendingRef.current[group];
@@ -363,6 +378,21 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
         ws.send(JSON.stringify({type: "command", data: {id, name, data}}));
     }, []);
 
+    // Send one drive command (not while the socket is reconnecting: Buddy stops by itself then)
+    const driveWheels = useCallback<DriveWheels>((drive: WheelDrive, changed: boolean): void => {
+        const ws = wsRef.current;
+        if ((ws === null) || (ws.readyState !== WebSocket.OPEN)) return;
+        commandCountRef.current += 1;
+        const id = `${DRIVE_ID_PREFIX}${commandCountRef.current}`;
+
+        // A change of keys is a press: it is timed, and it replaces the last answer
+        if (changed) {
+            clickedAtRef.current.set(id, Date.now());
+            if ((drive.forward !== 0) || (drive.left !== 0)) setCommands((prev: CommandStates): CommandStates => ({...prev, wheels: {...prev.wheels, last: {label: DRIVE_LABEL, ok: true, message: null}}}));
+        }
+        ws.send(JSON.stringify({type: "command", data: {id, name: "drive_wheels", data: drive}}));
+    }, []);
+
     // Stop the wheels now (never held back by a command that is still waiting)
     const stopWheels = useCallback((): void => {
         const ws = wsRef.current;
@@ -373,5 +403,5 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
         ws.send(JSON.stringify({type: "command", data: {id, name: "stop_wheels", data: null}}));
     }, []);
 
-    return {connected, session, robotState, link, image, arrivals, telemetry, latency, commands, sendCommand, stopWheels};
+    return {connected, session, robotState, link, image, arrivals, telemetry, latency, commands, sendCommand, driveWheels, stopWheels};
 }

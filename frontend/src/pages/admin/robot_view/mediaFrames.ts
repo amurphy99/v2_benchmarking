@@ -57,8 +57,8 @@ export type RobotHead = {
 // Buddy's wheels
 export type RobotWheels = {
     unlocked  : boolean;         // Unlocked on Buddy's own screen (the page cannot unlock them)
-    moving    : boolean;         // A step is running
-    last_stop : string | null;   // Why the last step was cut short (null when it finished)
+    moving    : boolean;         // A step or a drive is running
+    last_stop : string | null;   // Why the last one was cut short (null when it finished)
 };
 
 // State Buddy reports in every ack
@@ -105,8 +105,11 @@ export type HeadDirection = "up" | "down" | "left" | "right" | "center";
 // One wheel step Buddy can take (a turn is in place)
 export type WheelDirection = "forward" | "backward" | "turn_left" | "turn_right";
 
+// A drive: 1, 0, or -1 each way, where 1 is forward or left (both 0 ends it)
+export type WheelDrive = {forward: number; left: number};
+
 // Commands the viewer socket relays to Buddy (`VIEWER_COMMANDS` in the backend's `config.py`)
-export type RobotCommandName = "move_head" | "move_wheels" | "stop_wheels" | "set_video_config";
+export type RobotCommandName = "move_head" | "move_wheels" | "drive_wheels" | "stop_wheels" | "set_video_config";
 
 // Buddy's answer to a command (`state` and `timing` are null when the backend refused it without asking Buddy)
 export type RobotCommandAck = {

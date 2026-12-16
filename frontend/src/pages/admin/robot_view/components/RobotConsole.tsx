@@ -69,6 +69,7 @@ export default function RobotConsole({sessionId, children}: {
                         body        = {body}
                         commands    = {media.commands}
                         sendCommand = {media.sendCommand}
+                        driveWheels = {media.driveWheels}
                         stopWheels  = {media.stopWheels}
                     />
                 </div>

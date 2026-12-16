@@ -26,7 +26,7 @@ MEDIA_PROTOCOL_VERSION       = 1    # Reported in every media ack
 MEDIA_HEARTBEAT_INTERVAL_SEC = 1.0  # Buddy turns media off after 3 s without a backend command
 
 # Robot commands an admin viewer may send (each goes to Buddy, whose ack returns to that viewer alone)
-VIEWER_COMMANDS = ("move_head", "move_wheels", "stop_wheels", "set_video_config")
+VIEWER_COMMANDS = ("move_head", "move_wheels", "drive_wheels", "stop_wheels", "set_video_config")
 
 # Link timing (how long Buddy takes to answer, and how far its clock is from the backend's)
 HEARTBEATS_AWAITED_KEEP = 16     # Unanswered heartbeats whose send time is kept (older ones are dropped untimed)
