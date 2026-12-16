@@ -1,6 +1,6 @@
 # Fragebogen nach der Sitzung
 
-<mark>**Version Date:**</mark> 2026-12-02
+**Version Date:** 2026-12-02
 
 <mark>**Instructions.**</mark> Sie haben in zwei Runden mit dem Avatar gesprochen, und einige Merkmale des Avatars waren in jeder Runde unterschiedlich. Bitte beantworten Sie diese Fragen zur Sitzung als Ganzes.
 

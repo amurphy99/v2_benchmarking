@@ -1,6 +1,6 @@
 # Fragebogen vor der Sitzung
 
-<mark>**Version Date:**</mark> 2026-12-02
+**Version Date:** 2026-12-02
 
 <mark>**Instructions.**</mark> Bitte beantworten Sie einige Fragen zu Ihrer Person und Ihren Erfahrungen mit KI. Sie können jede Frage überspringen, die Sie nicht beantworten möchten.
 
