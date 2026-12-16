@@ -29,12 +29,10 @@ Wählen Sie bei jeder Frage die Runde, die es besser beschreibt, oder „Kein Un
 
 13. Haben Sie Unterschiede beim Avatar zwischen Runde 1 und Runde 2 bemerkt?\
     <mark>**Select one:**</mark> Ja; Nein; Nicht sicher
-
-14. **[<mark>If</mark> Ja <mark>or</mark> Nicht sicher]** Welche Unterschiede haben Sie bemerkt?\
-    <mark>**Free text**</mark>
-
-15. **[<mark>If</mark> Ja <mark>or</mark> Nicht sicher]** Haben diese Unterschiede verändert, wie Sie mit dem Avatar gesprochen haben?\
-    <mark>**Select one:**</mark> Ja; Nein; Nicht sicher
+    - **[<mark>If</mark> Ja <mark>or</mark> Nicht sicher]** Welche Unterschiede haben Sie bemerkt?\
+      <mark>**Free text**</mark>
+    - **[<mark>If</mark> Ja <mark>or</mark> Nicht sicher]** Haben diese Unterschiede verändert, wie Sie mit dem Avatar gesprochen haben?\
+      <mark>**Select one:**</mark> Ja; Nein; Nicht sicher
 
 ## **Die Merkmale des Avatars**
 
@@ -44,14 +42,14 @@ Wenn Sie an die gesamte Sitzung denken: War jedes dieser Merkmale während Ihrer
 
 |  #  | <mark>Feature</mark>                                                        |  1  |  2  |  3  |  4  |  5  | Nicht bemerkt |
 | :-: | --------------------------------------------------------------------------- | :-: | :-: | :-: | :-: | :-: | :-----------: |
-|  16 | Wohin der Avatar geschaut hat                                               |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  17 | Die Mimik des Avatars                                                       |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  18 | Lichter oder andere Signale auf dem Bildschirm                              |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  19 | Gegenstände, die der Avatar gehalten hat, etwa eine Karte oder ein Kärtchen |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  20 | Kleine Reaktionen, während Sie gesprochen haben, etwa ein Nicken oder „mhm“ |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  21 | Wie der Avatar mit Pausen und Unterbrechungen umgegangen ist                |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  22 | Die Stimme des Avatars                                                      |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  23 | Das Aussehen des Avatars                                                    |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  14 | Wohin der Avatar geschaut hat                                               |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  15 | Die Mimik des Avatars                                                       |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  16 | Lichter oder andere Signale auf dem Bildschirm                              |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  17 | Gegenstände, die der Avatar gehalten hat, etwa eine Karte oder ein Kärtchen |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  18 | Kleine Reaktionen, während Sie gesprochen haben, etwa ein Nicken oder „mhm“ |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  19 | Wie der Avatar mit Pausen und Unterbrechungen umgegangen ist                |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  20 | Die Stimme des Avatars                                                      |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  21 | Das Aussehen des Avatars                                                    |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
 
 ## **Die Sitzung**
 
@@ -61,26 +59,25 @@ Wie sehr stimmen Sie den folgenden Aussagen zur Sitzung als Ganzes zu?
 
 |  #  | <mark>Statement</mark>                                                  |  1  |  2  |  3  |  4  |  5  |
 | :-: | ----------------------------------------------------------------------- | :-: | :-: | :-: | :-: | :-: |
-|  24 | Die Teilnahme an dieser Sitzung hat mir Spaß gemacht.                   |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  25 | Die Anweisungen waren klar.                                             |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  26 | Die Aufgaben waren leicht zu verstehen.                                 |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  27 | Die Aufgaben haben Spaß gemacht.                                        |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  28 | Ich habe mich dabei wohlgefühlt, laut mit dem Avatar zu sprechen.       |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  29 | Ich würde gerne einen solchen Avatar für ähnliche Aufgaben nutzen.      |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  30 | Ich würde gerne einen solchen Avatar für andere Alltagsaufgaben nutzen. |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  31 | Ich würde wieder mit einem solchen Avatar sprechen.                     |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  32 | Die Sitzung kam mir zu lang vor.                                        |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  22 | Die Teilnahme an dieser Sitzung hat mir Spaß gemacht.                   |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  23 | Die Anweisungen waren klar.                                             |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  24 | Die Aufgaben waren leicht zu verstehen.                                 |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  25 | Die Aufgaben haben Spaß gemacht.                                        |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  26 | Ich habe mich dabei wohlgefühlt, laut mit dem Avatar zu sprechen.       |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  27 | Ich würde gerne einen solchen Avatar für ähnliche Aufgaben nutzen.      |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  28 | Ich würde gerne einen solchen Avatar für andere Alltagsaufgaben nutzen. |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  29 | Ich würde wieder mit einem solchen Avatar sprechen.                     |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  30 | Die Sitzung kam mir zu lang vor.                                        |  ○  |  ○  |  ○  |  ○  |  ○  |
 
 ## **Abschlussfragen**
 
-33. Wie wohl fühlen Sie sich dabei, laut mit einem Computer oder einer KI zu sprechen?\
+31. Wie wohl fühlen Sie sich dabei, laut mit einem Computer oder einer KI zu sprechen?\
     <mark>**Select one:**</mark> Sehr unwohl; Eher unwohl; Neutral; Eher wohl; Sehr wohl
 
-34. Gab es während der Sitzung technische Probleme (zum Beispiel mit dem Ton, dem Mikrofon oder dem Bildschirm)?\
+32. Gab es während der Sitzung technische Probleme (zum Beispiel mit dem Ton, dem Mikrofon oder dem Bildschirm)?\
     <mark>**Select one:**</mark> Ja; Nein
+    - **[<mark>If</mark> Ja]** Was ist passiert?\
+      <mark>**Free text**</mark>
 
-35. **[<mark>If</mark> Ja]** Was ist passiert?\
-    <mark>**Free text**</mark>
-
-36. Gibt es noch etwas, das Sie uns zum Avatar oder zur Sitzung mitteilen möchten? <mark>(optional)</mark>\
+33. Gibt es noch etwas, das Sie uns zum Avatar oder zur Sitzung mitteilen möchten? <mark>(optional)</mark>\
     <mark>**Free text**</mark>

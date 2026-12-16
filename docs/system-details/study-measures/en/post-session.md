@@ -29,12 +29,10 @@ For each question, choose the round it describes better, or "No difference."
 
 13. Did you notice any differences in the avatar between Round 1 and Round 2?\
     **Select one:** Yes; No; Not sure
-
-14. **[If Yes or Not sure]** What differences did you notice?\
-    **Free text**
-
-15. **[If Yes or Not sure]** Did these differences change how you talked with the avatar?\
-    **Select one:** Yes; No; Not sure
+    - **[If Yes or Not sure]** What differences did you notice?\
+      **Free text**
+    - **[If Yes or Not sure]** Did these differences change how you talked with the avatar?\
+      **Select one:** Yes; No; Not sure
 
 ## **The avatar's features**
 
@@ -44,14 +42,14 @@ Thinking about the whole session, was each of these helpful or distracting durin
 
 |  #  | Feature                                                    |  1  |  2  |  3  |  4  |  5  | Didn't notice |
 | :-: | ---------------------------------------------------------- | :-: | :-: | :-: | :-: | :-: | :-----------: |
-|  16 | Where the avatar looked                                    |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  17 | The avatar's facial expressions                            |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  18 | Lights or other signals on the screen                      |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  19 | Objects the avatar held, such as a map or card             |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  20 | Small reactions while you talked, such as a nod or "mm-hm" |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  21 | How the avatar handled pauses and interruptions            |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  22 | The avatar's voice                                         |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
-|  23 | The avatar's appearance                                    |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  14 | Where the avatar looked                                    |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  15 | The avatar's facial expressions                            |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  16 | Lights or other signals on the screen                      |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  17 | Objects the avatar held, such as a map or card             |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  18 | Small reactions while you talked, such as a nod or "mm-hm" |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  19 | How the avatar handled pauses and interruptions            |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  20 | The avatar's voice                                         |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
+|  21 | The avatar's appearance                                    |  ○  |  ○  |  ○  |  ○  |  ○  |       ○       |
 
 ## **The session**
 
@@ -61,26 +59,25 @@ How much do you agree with each statement about the session as a whole?
 
 |  #  | Statement                                                         |  1  |  2  |  3  |  4  |  5  |
 | :-: | ----------------------------------------------------------------- | :-: | :-: | :-: | :-: | :-: |
-|  24 | I enjoyed taking part in this session.                            |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  25 | The instructions were clear.                                      |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  26 | The tasks were easy to understand.                                |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  27 | The tasks were enjoyable.                                         |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  28 | I felt comfortable speaking out loud with the avatar.             |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  29 | I would like to use an avatar like this for tasks like these.     |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  30 | I would like to use an avatar like this for other everyday tasks. |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  31 | I would talk with an avatar like this again.                      |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  32 | The session felt too long.                                        |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  22 | I enjoyed taking part in this session.                            |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  23 | The instructions were clear.                                      |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  24 | The tasks were easy to understand.                                |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  25 | The tasks were enjoyable.                                         |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  26 | I felt comfortable speaking out loud with the avatar.             |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  27 | I would like to use an avatar like this for tasks like these.     |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  28 | I would like to use an avatar like this for other everyday tasks. |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  29 | I would talk with an avatar like this again.                      |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  30 | The session felt too long.                                        |  ○  |  ○  |  ○  |  ○  |  ○  |
 
 ## **Final questions**
 
-33. How comfortable are you speaking out loud with a computer or AI?\
+31. How comfortable are you speaking out loud with a computer or AI?\
     **Select one:** Very uncomfortable; Somewhat uncomfortable; Neutral; Somewhat comfortable; Very comfortable
 
-34. Did you have any technical problems during the session (for example, with the sound, microphone, or screen)?\
+32. Did you have any technical problems during the session (for example, with the sound, microphone, or screen)?\
     **Select one:** Yes; No
+    - **[If Yes]** What happened?\
+      **Free text**
 
-35. **[If Yes]** What happened?\
-    **Free text**
-
-36. Is there anything else you'd like to tell us about the avatar or the session? (optional)\
+33. Is there anything else you'd like to tell us about the avatar or the session? (optional)\
     **Free text**
