@@ -1,6 +1,6 @@
 # Fragebogen während der Sitzung
 
-**Version Date:**2026-12-02
+**Version Date:** 2026-12-02
 
 <mark>**Instructions.**</mark> Bitte beantworten Sie diese Fragen zu dem Teil der Sitzung, den Sie gerade beendet haben. „Das Gespräch“ meint alles, was Sie in diesem Teil mit dem Avatar gemacht haben.
 
