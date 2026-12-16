@@ -503,20 +503,32 @@ page's, with a caption bar that says the state and what the avatar is doing.
   plans": the prop's examples. The map and the card have nothing to set, so
   their panel is their example plans, beside a picture of the map or the card
   as the avatar reads it.
-* **"Negotiation turns"**, a third view the screens have
+* **"Negotiation turns"**, the view between those two
   (`prop_preview/utils/negotiationTurns.ts`): the turns the Negotiation chat
-  type is planned to send with the screens, written as its harness will send
-  them. No chat sends them yet. They run at the pace of saved planning chats
-  (the reply check answers 0.6 s after the user's utterance is final, the
-  reply's text is ready 0.3 s later, and its voice is heard 1.7 s after that),
-  where the page's own turns think for 5 s or more. The right screen opens as
-  the check answers, and the start of the reply shows what kind of reply it
-  is: the avatar looks up at once, reads a limit off its screen first, or
-  enters a choice just agreed on the left screen. Others show a slow reply, a
-  reply cancelled by more speech, a held reply, the intro's "how it works"
-  line, and the prop's two other levels in a chat without cues: None (no screen
-  comes out) and Shown (one still opens while the avatar thinks, and it never
-  turns to it). Each runs with its own captions, like the turns the page builds.
+  type sends with the prop on the page when its avatar is the Robot, written as
+  its harness sends them (the backend's `harnesses/negotiation/behaviors.py`,
+  which has the same timings). A chat uses the laptop (the backend's
+  `NEGOTIATION_PROP`), and the screens' turns are kept beside it as the other
+  choice. They run at the pace of saved planning chats (the reply check answers
+  0.6 s after the user's utterance is final, the reply's text is ready 0.3 s
+  later, and its voice is heard 1.7 s after that), where the page's own turns
+  think for 5 s or more. The avatar turns to its prop as the check answers, and
+  the start of the reply shows what kind of reply it is: it looks up at once,
+  reads a limit off its prop first, or enters a choice just agreed. Others show
+  a slow reply, a reply cancelled by more speech, a held reply, the intro's
+  "how it works" line, and the prop's two other levels in a chat without cues,
+  None and Shown. Each runs with its own captions, like the turns the page
+  builds, and the page's words for a turn with each prop are in
+  `prop_preview/utils/negotiationTurnText.ts`.
+  * **The laptop** stays beside the avatar through the chat. Its lid is half
+    shut between turns (the "Half shut" move by hand; `PREVIEW_LAPTOP_HALF_SHUT`
+    in `utils/propTurns.ts`, the backend's `NEGOTIATION_LAPTOP_REST_RAISE`) and
+    opens while the avatar works at it. A choice just agreed is typed in.
+    Shown, it is out and open through the whole chat, and nothing moves it or
+    looks at it.
+  * **The screens** come out only for a turn: the right one opens as the check
+    answers, and a choice just agreed is entered on the left one. Shown, one
+    still opens while the avatar thinks, and it never turns to it.
 * **Each prop's example plans** are whole exchanges written by hand, sent with
   the state lights on:
   * **Map** (on the made-up map, `utils/sampleMap.ts`): finding the bridge,
@@ -528,10 +540,11 @@ page's, with a caption bar that says the state and what the avatar is doing.
     its constraints, glancing at an item, writing a choice in, pondering,
     apologizing, the approved plan), plus the item-glance and
     back-to-listening cues.
-  * **Laptop and hologram screens** (`utils/robotPropExamples.ts`): no chat
-    uses these two yet, so the examples are the turns they were designed
-    around: the prop comes out as the avatar starts thinking, it turns to it
-    and looks it over, and the prop goes away a moment into the reply. The
+  * **Laptop and hologram screens** (`utils/robotPropExamples.ts`): the turns
+    these two were designed around, before either was in a chat (what a
+    Negotiation chat does with each is under "Negotiation turns"): the prop
+    comes out as the avatar starts thinking, it turns to it and looks it
+    over, and the prop goes away a moment into the reply. The
     screens' examples also open one screen alone, and a second one partway
     through a longer think. Others think first (the Pondering Face, or one
     raised eyebrow, or Ponder) before the prop comes out, show a quick reply
@@ -791,10 +804,11 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │   └── prop_preview/
      │       ├── PropPreview.tsx           # The prop preview page (`/avatar-demo/props`)
      │       ├── utils/propTurns.ts        # A whole turn with a prop from the page's options, each prop's moves by hand, and its example plans with the page's lights
-     │       ├── utils/negotiationTurns.ts # The Negotiation chat's planned turns with the hologram screens, at a chat's pace
+     │       ├── utils/negotiationTurns.ts # The Negotiation chat's turns with the laptop or the hologram screens, at a chat's pace
+     │       ├── utils/negotiationTurnText.ts # The page's words for those turns with each prop: the heading, the captions, and what each turn shows
      │       ├── utils/propPresets.ts      # The chat page's box shapes, and the places to start a look from
      │       ├── utils/useTurnCaption.ts   # What the avatar is doing, a step of a turn at a time
-     │       └── components/               # The avatar's card, the turn controls, the gaze settings, the panel under the avatar (look settings, the screens' Negotiation turns, and example plans), and one setting's control
+     │       └── components/               # The avatar's card, the turn controls, the gaze settings, the panel under the avatar (look settings, the prop's Negotiation turns, and example plans), and one setting's control
      │
      └── admin/
          ├── capabilities/profiles.ts      # Each avatar's admin and demo buttons

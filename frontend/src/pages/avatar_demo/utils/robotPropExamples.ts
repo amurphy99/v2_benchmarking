@@ -2,12 +2,14 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/avatar_demo/utils/robotPropExamples`
 
-No chat brings these two props out yet, so the examples are the turns they were
-designed around, written as the plans a chat would send
+The examples are the turns these two props were designed around, before either
+was in a chat, written as the plans a chat would send
 (`backend/chat_app/websocket/consumers/HARNESS_PROTOCOL.md`): the prop comes
 out as the avatar starts thinking, the avatar turns to it and looks it over,
 and it goes away a moment into the reply. They are sent like every other
-example (`usePlanExamples`), each with the sample reply.
+example (`usePlanExamples`), each with the sample reply. What a Negotiation
+chat does with each prop is in `prop_preview/utils/negotiationTurns`: there the
+laptop stays out through the chat, with its lid half shut between turns.
 
 A plan only brings a prop out and looks at it. How it is looked at, and what it
 does under that look, are the avatar's own: the laptop is read line by line and

@@ -3,11 +3,10 @@
 `@frontend/src/pages/avatar_demo/prop_preview/components/PropBottomPanel`
 
 The laptop and the hologram screens have look settings (`PropLookSettings`), so
-their panel starts with a switch between those and the prop's example plans
-(`PropExamples`). The screens have a third view: their turns in a Negotiation
-chat, at a chat's pace (`PropNegotiationTurns`). The map and the card are drawn
-the same way for every avatar and have nothing to set, so their panel is their
-example plans.
+their panel starts with a switch between those, the prop's turns in a
+Negotiation chat at a chat's pace (`PropNegotiationTurns`), and its example
+plans (`PropExamples`). The map and the card are drawn the same way for every
+avatar and have nothing to set, so their panel is their example plans.
 
 */
 import type { ReactElement } from "react";
@@ -24,12 +23,9 @@ import        PropExamples               from "./PropExamples";
 import        PropLookSettings           from "./PropLookSettings";
 import        PropNegotiationTurns       from "./PropNegotiationTurns";
 
-// What the panel can show for a prop with look settings (only the screens have a chat's turns so far)
+// What the panel can show for a prop with look settings
 type PanelView = "look" | "negotiation" | "examples";
-const PREVIEW_PANEL_VIEWS: Record<"laptop" | "hologram", [PanelView, string][]> = {
-    laptop   : [["look", "Look settings"], ["examples", "Example plans"]],
-    hologram : [["look", "Look settings"], ["negotiation", "Negotiation turns"], ["examples", "Example plans"]],
-};
+const PREVIEW_PANEL_VIEWS: [PanelView, string][] = [["look", "Look settings"], ["negotiation", "Negotiation turns"], ["examples", "Example plans"]];
 
 
 // --------------------------------------------------------------------------------
@@ -51,22 +47,19 @@ export default function PropBottomPanel({prop, looks, changed, room, onChange, o
     onRunExample : (example: PlanExample) => void;   // Run one of the prop's example plans
     onRunTurn    : (turn: PreviewTurn) => void;      // Run one whole turn of a chat, with its captions
 }): ReactElement {
-    // Which view the panel shows for the laptop and the screens (it stays as chosen from one to the other,
-    // and a view the laptop doesn't have shows its look settings)
+    // Which view the panel shows for the laptop and the screens (it stays as chosen from one to the other)
     const [view, setView] = useState<PanelView>("look");
 
     // The map and the card: their example plans alone
     if ((prop !== "laptop") && (prop !== "hologram")) return <div className={DEMO_PANEL}><PropExamples prop={prop} onRun={onRunExample} /></div>;
 
-    const views = PREVIEW_PANEL_VIEWS[prop];
-    const shown = views.some(([name]: [PanelView, string]) => name === view) ? view : "look";
     return (
         <div className={DEMO_PANEL}>
-            <ChoiceButtons label="" value={shown} options={views} onChange={setView} />
+            <ChoiceButtons label="" value={view} options={PREVIEW_PANEL_VIEWS} onChange={setView} />
             <div className={DEMO_DIVIDER} />
-            {(shown === "look")        ? <PropLookSettings changed={changed} looks={looks} onChange={onChange} onReset={onReset} prop={prop} room={room} /> : null}
-            {(shown === "negotiation") ? <PropNegotiationTurns onRun={onRunTurn} />                                                                          : null}
-            {(shown === "examples")    ? <PropExamples prop={prop} onRun={onRunExample} />                                                                   : null}
+            {(view === "look")        ? <PropLookSettings changed={changed} looks={looks} onChange={onChange} onReset={onReset} prop={prop} room={room} /> : null}
+            {(view === "negotiation") ? <PropNegotiationTurns prop={prop} onRun={onRunTurn} />                                                             : null}
+            {(view === "examples")    ? <PropExamples prop={prop} onRun={onRunExample} />                                                                  : null}
         </div>
     );
 }

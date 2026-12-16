@@ -57,6 +57,10 @@ const PREVIEW_AWAY_AFTER_MS = 1_600;
 // The lights each conversation state shows (the backend's own table)
 export const PREVIEW_STATE_LIGHTS = stateLightsFrame(DEMO_STATE_LIGHT_PRESETS[0].table);
 
+// The laptop's lid half shut, as a `prop.raise` (0 is shut, 1 is open): where it rests between turns
+// in a Negotiation chat (the backend's `NEGOTIATION_LAPTOP_REST_RAISE`). The hands show above 0.55
+export const PREVIEW_LAPTOP_HALF_SHUT = 0.5;
+
 
 // --------------------------------------------------------------------------------
 // Turn Types
@@ -202,7 +206,8 @@ type HandMove = {name: string; blurb: string; step: Record<string, unknown>};
 // A look back at the user, the last move of every prop
 const PREVIEW_LOOK_AT_USER: HandMove = {name: "Look at you", blurb: "Turns back to the user.", step: {gaze: {on: "user", hold_ms: PREVIEW_LOOK_BACK_MS}}};
 
-// Each prop's moves, a row of buttons at a time: what the prop does, then where the avatar looks
+// Each prop's moves, a row of buttons at a time: what the prop does (the laptop's lid on its own row),
+// then where the avatar looks
 const PREVIEW_HAND_MOVES: Record<PropName, HandMove[][]> = {
     hologram : [[
         {name: "Open",       blurb: "Both screens open, the right one first.",                    step: {prop: {hold: "hologram", screens: "both" }}},
@@ -215,10 +220,12 @@ const PREVIEW_HAND_MOVES: Record<PropName, HandMove[][]> = {
         PREVIEW_LOOK_AT_USER,
     ]],
     laptop : [[
-        {name: "Bring out", blurb: "The laptop slides up and opens.",                           step: {prop: PREVIEW_PROPS.laptop.out}},
-        {name: "Put away",  blurb: "Its lid shuts, and then it slides away.",                   step: {prop: {hold: null}}},
-        {name: "Open",      blurb: "Opens its lid (the laptop's raise). It stays where it is.", step: {prop: {raise: 1}}},
-        {name: "Shut",      blurb: "Shuts its lid (the laptop's lower). It stays where it is.", step: {prop: {raise: 0}}},
+        {name: "Bring out", blurb: "The laptop slides up and opens.",         step: {prop: PREVIEW_PROPS.laptop.out}},
+        {name: "Put away",  blurb: "Its lid shuts, and then it slides away.", step: {prop: {hold: null}}},
+    ], [
+        {name: "Open",      blurb: "Opens its lid (the laptop's raise). It stays where it is.",            step: {prop: {raise: 1}}},
+        {name: "Half shut", blurb: "Its lid halfway: where it rests between turns in a Negotiation chat.", step: {prop: {raise: PREVIEW_LAPTOP_HALF_SHUT}}},
+        {name: "Shut",      blurb: "Shuts its lid (the laptop's lower). It stays where it is.",            step: {prop: {raise: 0}}},
     ], [
         {name: "Look at the laptop", blurb: "Turns to the laptop; with the lid open it types, in bursts.", step: {gaze: PREVIEW_PROPS.laptop.look}},
         PREVIEW_LOOK_AT_USER,

@@ -21,7 +21,7 @@ so the avatar and the controls that run it are always in view:
     (`usePlanExamples`), with the sample reply, so what works here works in a
     chat
   - under the avatar, scrolling on its own: every setting of the laptop's or
-    the screens' own look, the screens' turns in a Negotiation chat at a
+    the screens' own look, either one's turns in a Negotiation chat at a
     chat's pace, and each prop's example plans (the only thing in the panel
     for the map and the card, beside a picture of what the avatar reads on
     it; `components/PropBottomPanel`)
