@@ -1,7 +1,7 @@
 # Languages
 
 What works in each language a chat can run in, and which content has been translated.\
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-16
 
 A chat runs in one language from start to finish. Each participant's language (`Profile.language`) is set from the **Language** dropdown on the admin **Participants** page.
 
@@ -10,7 +10,10 @@ A chat runs in one language from start to finish. Each participant's language (`
 
 
 > **[Translations Pending Review](#translated-content):**\
-> **All German and Greek text currently in the repository was translated by AI**, and has not been reviewed by a native speaker. The only human-translated content so far are the participant cards for `dinner_party`, `day_trip`, and `birthday_party` variants of the cooperative speech task.
+> **Most German and Greek text in the repository was translated by AI**, and has not been reviewed by a native speaker. The only human-translated content so far is the German study questionnaires (`pre_session`, `mid_session`, `post_session`) and instruction pages (`round_1`, `round_2`), and the participant cards for `dinner_party`, `day_trip`, and `birthday_party` variants of the cooperative speech task.
+
+
+> Markdown copies of each the questionnaires can be found in [`study-measures/`](../system-details/study-measures/); sub-folders for each language (e.g., `de`, `el`, `en`) have their respective copies. **These should be treated as the source-of-truth for all questionnaire content.** Any text that is shown on the study pages that serve the questionnaires (e.g., "optional" tags, "type your answer here" placeholders, "Back"/"Next"/"Submit" buttons, etc.) is translated separately in the [`formText.ts`](../../frontend/src/components/study/formText.ts) and [`studyText.ts`](../../frontend/src/pages/study/studyText.ts) files.
 
 
 
@@ -23,8 +26,8 @@ A chat runs in one language from start to finish. Each participant's language (`
 | **LLM replies** | ✅ | ✅<br>English prompts plus German rules, formal *Sie* | ✅<br>English prompts plus Greek rules, formal *εσείς* |
 | **Speech Tasks**<br> (planning, negotiation, Map Task, speech elicitation) | ✅ | ✅ | ✅ |
 | **Other chat types**<br> (active listening, unguided, activity) | ✅ | ❌<br>Runs in English instead | ❌<br>Runs in English instead |
-| **Study questionnaires** | ✅ | ⚠️<br>Only the `sample_*` files | ⚠️<br>Only the `sample_*` files |
-| **Study instruction pages** | ✅ | ⚠️<br>Only the `sample_*` files | ⚠️<br>Only the `sample_*` files |
+| **Study questionnaires** | ✅ | ✅<br>Translated by a person (the `sample_*` files are machine-translated) | ⚠️<br>Only the `sample_*` files |
+| **Study instruction pages** | ✅ | ✅<br>`round_1` and `round_2` translated by a person (the `sample_*` files are machine-translated) | ⚠️<br>Only the `sample_*` files |
 | **Study participant page** (`/study`) | ✅ | ✅ | ✅ |
 
 - *The dropdown allowing managers to change an account's language also offers other languages (Spanish, French, etc.), but they aren't actually implemented. Everything will default to English instead.*
@@ -45,9 +48,9 @@ Content written in English in the codebase, and whether it has a German or Greek
 | Content | Where | German | Greek |
 |---|---|:---:|:---:|
 | **Study** | | | |
-| Questionnaires: `pre_session`, `mid_session`, `post_session` | [`questionnaires/`](../../backend/chat_app/services/study/questionnaires/) | ➖ | ➖ |
+| Questionnaires: `pre_session`, `mid_session`, `post_session` | [`questionnaires/`](../../backend/chat_app/services/study/questionnaires/) | ✅ | ➖ |
 | Sample questionnaires: `sample_pre_session`, `sample_mid_session`, `sample_post_session` | [`questionnaires/<lang>/`](../../backend/chat_app/services/study/questionnaires/) | ⚠️ | ⚠️ |
-| Instruction pages: `round_1`, `round_2` | [`text_pages/`](../../backend/chat_app/services/study/text_pages/) | ➖ | ➖ |
+| Instruction pages: `round_1`, `round_2` | [`text_pages/`](../../backend/chat_app/services/study/text_pages/) | ✅ | ➖ |
 | Sample pages: `sample_instructions`, `sample_break` | [`text_pages/<lang>/`](../../backend/chat_app/services/study/text_pages/) | ⚠️ | ⚠️ |
 | Study page words (headings, buttons, messages) | [`studyText.ts`](../../frontend/src/pages/study/studyText.ts) | ⚠️ | ⚠️ |
 | Questionnaire form words | [`formText.ts`](../../frontend/src/components/study/formText.ts) | ⚠️ | ⚠️ |
@@ -92,21 +95,21 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Content | Notes | Where | German | Greek |
 |---|---|---|:---:|:---:|
 | **Study** | | | | |
-| Questionnaire: `pre_session` | Draft, not final yet | [`pre_session.json`](../../backend/chat_app/services/study/questionnaires/pre_session.json) | ➖ | ➖ |
-| Questionnaire: `mid_session` | Draft, not final yet | [`mid_session.json`](../../backend/chat_app/services/study/questionnaires/mid_session.json) | ➖ | ➖ |
-| Questionnaire: `post_session` | Draft, not final yet | [`post_session.json`](../../backend/chat_app/services/study/questionnaires/post_session.json) | ➖ | ➖ |
+| Questionnaire: `pre_session` | Draft, not final yet | [`pre_session.json`](../../backend/chat_app/services/study/questionnaires/pre_session.json) | ✅<br>[open](../../backend/chat_app/services/study/questionnaires/de/pre_session.json) | ➖ |
+| Questionnaire: `mid_session` | Draft, not final yet | [`mid_session.json`](../../backend/chat_app/services/study/questionnaires/mid_session.json) | ✅<br>[open](../../backend/chat_app/services/study/questionnaires/de/mid_session.json) | ➖ |
+| Questionnaire: `post_session` | Draft, not final yet | [`post_session.json`](../../backend/chat_app/services/study/questionnaires/post_session.json) | ✅<br>[open](../../backend/chat_app/services/study/questionnaires/de/post_session.json) | ➖ |
 | Sample questionnaire: `sample_pre_session` | | [`sample_pre_session.json`](../../backend/chat_app/services/study/questionnaires/sample_pre_session.json) | ⚠️<br>[open](../../backend/chat_app/services/study/questionnaires/de/sample_pre_session.json) | ⚠️<br>[open](../../backend/chat_app/services/study/questionnaires/el/sample_pre_session.json) |
 | Sample questionnaire: `sample_mid_session` | | [`sample_mid_session.json`](../../backend/chat_app/services/study/questionnaires/sample_mid_session.json) | ⚠️<br>[open](../../backend/chat_app/services/study/questionnaires/de/sample_mid_session.json) | ⚠️<br>[open](../../backend/chat_app/services/study/questionnaires/el/sample_mid_session.json) |
 | Sample questionnaire: `sample_post_session` | | [`sample_post_session.json`](../../backend/chat_app/services/study/questionnaires/sample_post_session.json) | ⚠️<br>[open](../../backend/chat_app/services/study/questionnaires/de/sample_post_session.json) | ⚠️<br>[open](../../backend/chat_app/services/study/questionnaires/el/sample_post_session.json) |
-| Instruction page: `round_1` | Placeholder until the study's instructions are written | [`text_pages/round_1.json`](../../backend/chat_app/services/study/text_pages/round_1.json) | ➖ | ➖ |
-| Instruction page: `round_2` | Placeholder until the study's instructions are written | [`text_pages/round_2.json`](../../backend/chat_app/services/study/text_pages/round_2.json) | ➖ | ➖ |
+| Instruction page: `round_1` | Placeholder until the study's instructions are written | [`text_pages/round_1.json`](../../backend/chat_app/services/study/text_pages/round_1.json) | ✅<br>[open](../../backend/chat_app/services/study/text_pages/de/round_1.json) | ➖ |
+| Instruction page: `round_2` | Placeholder until the study's instructions are written | [`text_pages/round_2.json`](../../backend/chat_app/services/study/text_pages/round_2.json) | ✅<br>[open](../../backend/chat_app/services/study/text_pages/de/round_2.json) | ➖ |
 | Sample page: `sample_instructions` | | [`text_pages/sample_instructions.json`](../../backend/chat_app/services/study/text_pages/sample_instructions.json) | ⚠️<br>[open](../../backend/chat_app/services/study/text_pages/de/sample_instructions.json) | ⚠️<br>[open](../../backend/chat_app/services/study/text_pages/el/sample_instructions.json) |
 | Sample page: `sample_break` | | [`text_pages/sample_break.json`](../../backend/chat_app/services/study/text_pages/sample_break.json) | ⚠️<br>[open](../../backend/chat_app/services/study/text_pages/de/sample_break.json) | ⚠️<br>[open](../../backend/chat_app/services/study/text_pages/el/sample_break.json) |
 | Study page words | Headings, buttons, messages | [`studyText.ts`](../../frontend/src/pages/study/studyText.ts) | ⚠️ | ⚠️ |
 | Questionnaire form words | "optional", "Please answer this question.", "Type your answer here" | [`formText.ts`](../../frontend/src/components/study/formText.ts) | ⚠️ | ⚠️ |
 | Chat stage words | Controls, captions, and reveals in a study session | [`chatText.ts`](../../frontend/src/pages/chat/chatText.ts) | ⚠️ | ⚠️ |
 | | | | | |
-| **Cooperative planning** | | | German | Greek |
+| **Cooperative planning** | | | **German** | **Greek** |
 | Scenario: `apartment_hunt` | | [`apartment_hunt.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/apartment_hunt.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/apartment_hunt.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/apartment_hunt.json) |
 | Scenario: `birthday_party` | Only the card's brief and constraints are done | [`birthday_party.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/birthday_party.json) | ⏳<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/birthday_party.json) | ⏳<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/birthday_party.json) |
 | Scenario: `camping_trip` | | [`camping_trip.json`](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/camping_trip.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/de/camping_trip.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/cooperative_planning/scenarios/el/camping_trip.json) |
@@ -121,7 +124,7 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Fallback line | Said when no reply could be made: "Sorry, could you say that again?" | [`prompts.py`](../../backend/chat_app/websocket/harnesses/cooperative_planning/prompts.py) | ⚠️ | ⚠️ |
 | Listening sound | "Mm-hm." | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/planning/behaviors.py) | ⚠️ | ⚠️ |
 | | | | | |
-| **Negotiation** | | | German | Greek |
+| **Negotiation** | | | **German** | **Greek** |
 | Scenario: `flight_rebooking` | | [`flight_rebooking.json`](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/flight_rebooking.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/de/flight_rebooking.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/el/flight_rebooking.json) |
 | Scenario: `hotel_room` | | [`hotel_room.json`](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/hotel_room.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/de/hotel_room.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/negotiation/scenarios/el/hotel_room.json) |
 | Card labels | "Your card", "Only you know these:", "All settled" | [`prompts.py`](../../backend/chat_app/websocket/harnesses/negotiation/prompts.py) | ⚠️ | ⚠️ |
@@ -129,7 +132,7 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Fallback line | Said when no reply could be made: "I'm sorry, could you say that again?" | [`prompts.py`](../../backend/chat_app/websocket/harnesses/negotiation/prompts.py) | ⚠️ | ⚠️ |
 | Listening sound | "Mm-hm." (the one Cooperative planning uses) | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/planning/behaviors.py) | ⚠️ | ⚠️ |
 | | | | | |
-| **Map Task** | | | German | Greek |
+| **Map Task** | | | **German** | **Greek** |
 | Landmark names: `demo` | Made up for testing | [`maps/demo.json`](../../backend/chat_app/websocket/harnesses/map_task/maps/demo.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/de/demo.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/el/demo.json) |
 | Landmark names: `hcrc_1` | | [`maps/hcrc_1.json`](../../backend/chat_app/websocket/harnesses/map_task/maps/hcrc_1.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/de/hcrc_1.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/el/hcrc_1.json) |
 | Landmark names: `hcrc_2` | | [`maps/hcrc_2.json`](../../backend/chat_app/websocket/harnesses/map_task/maps/hcrc_2.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/de/hcrc_2.json) | ⚠️<br>[open](../../backend/chat_app/websocket/harnesses/map_task/maps/el/hcrc_2.json) |
@@ -143,12 +146,12 @@ This table contains a list of every file that has (or needs) non-English text (c
 | Words the code listens for | Directions: up, down, left, right, and north, south, east, west | [`cues.py`](../../backend/chat_app/websocket/harnesses/map_task/cues.py) | ⚠️ | ⚠️ |
 | Words the code listens for | Questions about the map ("do you have", "is there"), and telling the avatar to move ("go", "turn") | [`understanding.py`](../../backend/chat_app/websocket/harnesses/map_task/understanding.py) | ⚠️ | ⚠️ |
 | | | | | |
-| **Speech elicitation** | | | German | Greek |
+| **Speech elicitation** | | | **German** | **Greek** |
 | Topic openings | All 3 ("Are you a cat person, a dog person, or a plant person?", …) | [`topics.py`](../../backend/chat_app/websocket/harnesses/speech_elicitation/topics.py) | ⚠️ | ⚠️ |
 | Fallback line | Said when no reply could be made: "Sorry, I lost my train of thought for a second…" | [`harness.py`](../../backend/chat_app/websocket/harnesses/speech_elicitation/harness.py) | ⚠️ | ⚠️ |
 | Listening sounds | "Mm-hm.", "Yeah.", "Right.", "Oh, wow.", "Oh no.", "Really?" | [`behaviors.py`](../../backend/chat_app/websocket/harnesses/speech_elicitation/behaviors.py) | ⚠️ | ⚠️ |
 | | | | | |
-| **Shared by speech tasks** | | | German | Greek |
+| **Shared by speech tasks** | | | **German** | **Greek** |
 | Intro's fixed lines | In planning and the Map Task: "Hi!", "Have you done one of these before?", "Ready to start?", … | [`intro/prompts.py`](../../backend/chat_app/websocket/harnesses/features/intro/prompts.py) | ⚠️ | ⚠️ |
 | Words the code listens for | In all three tasks: words that only show the user is listening, or fill a silence ("yeah", "mhm", "um") | [`overlap/config.py`](../../backend/chat_app/websocket/harnesses/features/overlap/config.py) | ⚠️ | ⚠️ |
 
