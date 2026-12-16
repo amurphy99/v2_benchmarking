@@ -10,7 +10,9 @@
    <mark>**Select one:**</mark> 18–19; 20–25; 26–30; 31–35; 36–40; 41–50; Über 50; Keine Angabe
 
 2. Welches Geschlecht haben Sie?\
-   <mark>**Select one:**</mark> Frau; Mann; Nicht-binär; Ich möchte mich selbst beschreiben <mark>(free text)</mark>; Keine Angabe
+   <mark>**Select one:**</mark> Frau; Mann; Nicht-binär; Ich möchte mich selbst beschreiben; Keine Angabe
+   - **[<mark>If</mark> Ich möchte mich selbst beschreiben]** Wie würden Sie Ihr Geschlecht beschreiben?\
+     <mark>**Free text**</mark>
 
 3. Was ist Ihr höchster abgeschlossener Bildungsabschluss?\
    <mark>**Select one:**</mark> Schulabschluss oder gleichwertig; Einige Semester Studium ohne Abschluss; Associate Degree (zweijähriger Hochschulabschluss); Bachelorabschluss; Masterabschluss; Promotion oder berufsqualifizierender Abschluss (z. B. Staatsexamen); Keine Angabe
@@ -48,26 +50,29 @@
 
 13. In welchen Sprachen sprechen oder schreiben Sie mit dialogbasierter KI?\
     <mark>**Select all that apply:**</mark> Deutsch; Andere (bitte angeben); Ich nutze sie nicht
+    - **[<mark>If</mark> Andere (bitte angeben)]** Welche andere Sprache oder welche anderen Sprachen?\
+      <mark>**Free text**</mark>
+    - **[<mark>If</mark> Andere (bitte angeben)]** Wie hoch ist ungefähr der Anteil der einzelnen Sprachen an Ihrer Nutzung dialogbasierter KI (zum Beispiel „Deutsch 70 %, Englisch 30 %“)?\
+      <mark>**Free text**</mark>
 
-14. **[<mark>If more than one language</mark>]** Wie hoch ist ungefähr der Anteil der einzelnen Sprachen an Ihrer Nutzung dialogbasierter KI (zum Beispiel „Deutsch 70 %, Englisch 30 %“)?\
-    <mark>**Free text**</mark>
-
-15. Sind Sie schon einmal in eine andere Sprache gewechselt, weil die KI in der bisher verwendeten Sprache schlecht funktioniert hat?\
+14. Sind Sie schon einmal in eine andere Sprache gewechselt, weil die KI in der bisher verwendeten Sprache schlecht funktioniert hat?\
     <mark>**Select one:**</mark> Ja; Nein; Ich nutze sie nicht
 
-16. Wofür nutzen Sie dialogbasierte KI hauptsächlich?\
+15. Wofür nutzen Sie dialogbasierte KI hauptsächlich?\
     <mark>**Select all that apply:**</mark> Arbeit; Studium; Informationen nachschlagen; Schreiben oder Bearbeiten von Texten; Programmieren; Unterhaltung; Gesellschaft oder emotionale Unterstützung; Aufgaben für Sprachassistenten (zum Beispiel Timer, Smart Home); Sonstiges (bitte angeben); Ich nutze sie nicht
+    - **[<mark>If</mark> Sonstiges (bitte angeben)]** Wofür nutzen Sie sie sonst noch?\
+      <mark>**Free text**</mark>
 
-17. Wie würden Sie Ihre Beziehung zu dialogbasierter KI beschreiben?\
+16. Wie würden Sie Ihre Beziehung zu dialogbasierter KI beschreiben?\
     <mark>**Select one:**</mark> Rein ein Werkzeug; Überwiegend ein Werkzeug, mit einer gewissen sozialen Seite; Wie ein Assistent oder eine Kollegin bzw. ein Kollege; Wie ein Freund bzw. eine Freundin oder ein Begleiter; Ich habe keine Beziehung zu ihr
 
-18. Wie ist Ihre generelle Einstellung zur Entwicklung von KI?\
+17. Wie ist Ihre generelle Einstellung zur Entwicklung von KI?\
     <mark>**Select one:**</mark> Positiv; Neutral; Besorgt
 
-19. Haben Sie schon einmal mit einem animierten Avatar oder einer virtuellen Figur gesprochen (zum Beispiel in einem Spiel, einer App oder im Kundenservice)?\
+18. Haben Sie schon einmal mit einem animierten Avatar oder einer virtuellen Figur gesprochen (zum Beispiel in einem Spiel, einer App oder im Kundenservice)?\
     <mark>**Select one:**</mark> Nie; Ein- oder zweimal; Einige Male; Oft
 
-20. Wie wohl fühlen Sie sich dabei, laut mit einem Computer oder einer KI zu sprechen?\
+19. Wie wohl fühlen Sie sich dabei, laut mit einem Computer oder einer KI zu sprechen?\
     <mark>**Select one:**</mark> Sehr unwohl; Eher unwohl; Neutral; Eher wohl; Sehr wohl
 
 ## **Einstellungen zu KI**
@@ -81,7 +86,7 @@ Grassini, S. (2023). Development and validation of the AI attitude scale (AIAS-4
 
 |  #  | <mark>Statement</mark>                                         |  1  |  2  |  3  |  4  |  5  |  6  |  7  |  8  |  9  |  10 |
 | :-: | -------------------------------------------------------------- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-|  21 | Ich glaube, dass KI mein Leben verbessern wird.                |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  22 | Ich glaube, dass KI meine Arbeit verbessern wird.              |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  23 | Ich denke, dass ich KI-Technologie in Zukunft nutzen werde.    |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  24 | Ich denke, dass KI-Technologie für die Menschheit positiv ist. |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  20 | Ich glaube, dass KI mein Leben verbessern wird.                |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  21 | Ich glaube, dass KI meine Arbeit verbessern wird.              |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  22 | Ich denke, dass ich KI-Technologie in Zukunft nutzen werde.    |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  23 | Ich denke, dass KI-Technologie für die Menschheit positiv ist. |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |

@@ -10,7 +10,9 @@
    **Select one:** 18–19; 20–25; 26–30; 31–35; 36–40; 41–50; Over 50; Prefer not to say
 
 2. What is your gender?\
-   **Select one:** Woman; Man; Non-binary; Prefer to self-describe (free text); Prefer not to say
+   **Select one:** Woman; Man; Non-binary; Prefer to self-describe; Prefer not to say
+   - **[If Prefer to self-describe]** How would you describe your gender?\
+     **Free text**
 
 3. What is the highest level of education you have completed?\
    **Select one:** High school or equivalent; Some college; Associate degree; Bachelor's degree; Master's degree; Doctoral or professional degree; Prefer not to say
@@ -48,26 +50,29 @@
 
 13. Which languages do you use when talking or typing to conversational AI?\
     **Select all that apply:** English; Other (please specify); I don't use it
+    - **[If Other (please specify)]** Which other language or languages?\
+      **Free text**
+    - **[If Other (please specify)]** About what share of your use of conversational AI is in each language (for example, "English 70%, Greek 30%")?\
+      **Free text**
 
-14. **[If more than one language]** About what share of your use of conversational AI is in each language (for example, "English 70%, Greek 30%")?\
-    **Free text**
-
-15. Have you ever switched to another language because the AI worked poorly in the one you were using?\
+14. Have you ever switched to another language because the AI worked poorly in the one you were using?\
     **Select one:** Yes; No; I don't use it
 
-16. What do you mainly use conversational AI for?\
+15. What do you mainly use conversational AI for?\
     **Select all that apply:** Work; Study; Looking up information; Writing or editing; Coding; Entertainment; Companionship or emotional support; Voice assistant tasks (for example, timers, smart home); Other (please specify); I don't use it
+    - **[If Other (please specify)]** What else do you use it for?\
+      **Free text**
 
-17. How would you describe your relationship with conversational AI?\
+16. How would you describe your relationship with conversational AI?\
     **Select one:** Purely a tool; Mostly a tool, with some social side; Like an assistant or colleague; Like a friend or companion; I don't have a relationship with it
 
-18. What is your general attitude toward the development of AI?\
+17. What is your general attitude toward the development of AI?\
     **Select one:** Positive; Neutral; Concerned
 
-19. Have you talked with an animated avatar or virtual character before (for example, in a game, an app, or customer service)?\
+18. Have you talked with an animated avatar or virtual character before (for example, in a game, an app, or customer service)?\
     **Select one:** Never; Once or twice; A few times; Often
 
-20. How comfortable are you speaking out loud with a computer or AI?\
+19. How comfortable are you speaking out loud with a computer or AI?\
     **Select one:** Very uncomfortable; Somewhat uncomfortable; Neutral; Somewhat comfortable; Very comfortable
 
 ## **Attitudes toward AI**
@@ -81,7 +86,7 @@ Grassini, S. (2023). Development and validation of the AI attitude scale (AIAS-4
 
 |  #  | Statement                                       |  1  |  2  |  3  |  4  |  5  |  6  |  7  |  8  |  9  |  10 |
 | :-: | ----------------------------------------------- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
-|  21 | I believe that AI will improve my life.         |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  22 | I believe that AI will improve my work.         |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  23 | I think I will use AI technology in the future. |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
-|  24 | I think AI technology is positive for humanity. |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  20 | I believe that AI will improve my life.         |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  21 | I believe that AI will improve my work.         |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  22 | I think I will use AI technology in the future. |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
+|  23 | I think AI technology is positive for humanity. |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |  ○  |
