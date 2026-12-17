@@ -97,6 +97,7 @@ def make_consumer(gate: asyncio.Event | None = None) -> SimpleNamespace:
         debug_mode                = False,
         language                  = ENGLISH,
         idle                      = Mock(),
+        voice_detector            = Mock(heard_turn=Mock(return_value=None)),
         send                      = AsyncMock(),
         send_json                 = AsyncMock(),
         _broadcast_monitor        = AsyncMock(),
@@ -187,6 +188,18 @@ class SpeechDispatchTests(unittest.IsolatedAsyncioTestCase):
             await handle_transcription_message(consumer, {"type": "transcription", "data": "  go up  "})
 
         self.assertEqual(heard_before_staging, [("final", "go up")])
+
+    # New words and every final reach the voice detector too (an interim that adds nothing doesn't)
+    async def test_new_words_and_finals_reach_the_voice_detector(self) -> None:
+        consumer = make_consumer()
+        new, final = make_interim("go left"), FinalUtterance(text="go left", words=())
+
+        handle_interim(consumer, new)
+        handle_interim(consumer, make_interim("go lift", new_speech=False))
+        handle_final  (consumer, final)
+
+        consumer.voice_detector.note_interim.assert_called_once_with(new)
+        consumer.voice_detector.note_final  .assert_called_once_with(final)
 
     # A chat that is closing passes nothing on
     async def test_closing_chat_passes_nothing_on(self) -> None:

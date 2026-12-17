@@ -109,6 +109,7 @@ def make_cut_off_consumer(*, undo: bool = False) -> SimpleNamespace:
         _cut_off_pending = None,
         _cut_off         = None,
         _avatar_quiet_at = None,
+        voice_detector   = Mock(),
     )
     consumer.harness = RecordingHarness(consumer, undo=undo)
     return consumer
@@ -199,11 +200,16 @@ class RecordCutOffTests(CutOffTestCase):
         consumer._broadcast_room.assert_not_awaited()
 
     # A reply that was paused before it was dropped stopped being heard when the pause began
+    # (the avatar went quiet then, for the voice detector too)
     async def test_a_paused_replys_voice_stopped_when_the_pause_began(self) -> None:
         consumer = make_cut_off_consumer()
         sent_reply(consumer)
         await record_cut_off(consumer, REPLY_ID, HEARD_FIVE_WORDS_MS, 600, RECEIVED_AT)
-        self.assertEqual(self.db["cut_off_reply"].await_args.args[4], RECEIVED_AT - timedelta(milliseconds=600))
+
+        stopped_at = RECEIVED_AT - timedelta(milliseconds=600)
+        self.assertEqual(self.db["cut_off_reply"].await_args.args[4], stopped_at)
+        self.assertEqual(consumer._avatar_quiet_at, stopped_at)
+        consumer.voice_detector.note_avatar.assert_called_once_with(False, stopped_at)
 
     # A report for a reply that isn't being tracked (it finished, or was recorded already) changes nothing
     async def test_a_report_for_a_reply_that_is_not_playing_is_ignored(self) -> None:

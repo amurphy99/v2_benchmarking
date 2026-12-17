@@ -206,11 +206,14 @@ async def record_cut_off(
         return
     sent.recorded = True
 
-    # 1) The words heard, and when the voice stopped (a pause stopped it before the audio was dropped)
+    # 1) The words heard, and when the voice stopped (a pause stopped it before the audio was dropped;
+    #    the voice detector tells a voice heard over the avatar's from one in quiet)
     words      = sent.text.split()
     heard      = sent.words_heard(heard_ms)
     stopped_at = received_at - timedelta(milliseconds=paused_ms)
-    if heard_ms > 0: consumer._avatar_quiet_at = stopped_at
+    if heard_ms > 0:
+        consumer._avatar_quiet_at = stopped_at
+        consumer.voice_detector.note_avatar(False, stopped_at)
 
     # 2) With only a word or two left, the reply counts as said: it ended where it was cut
     if (heard > 0) and ((len(words) - heard) <= CUT_OFF_SAID_WITHIN_WORDS):

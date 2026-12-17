@@ -39,12 +39,14 @@ async def set_streaming_active(consumer: ChatConsumer, active: bool) -> None:
     if active == consumer.streaming_active: return
 
     # Apply the provider transition before publishing the resulting state
+    # (a pause stops any voice the detector hears, and its model starts over on the audio after)
     if active:
         consumer.stt_provider  .start()
         consumer.audio_recorder.resume()
     else:
         consumer.stt_provider  .stop()
         consumer.audio_recorder.pause(time.monotonic())
+        consumer.voice_detector.pause()
     consumer.streaming_active = active
 
     # Notify the primary client directly, then broadcast to every listener

@@ -33,6 +33,7 @@ msrest==0.7.1
 networkx
 nltk==3.9.1
 oauthlib==3.2.2
+onnxruntime==1.32.0  # Runs the voice detector's model (websocket/services/speech/voice_activity.py)
 openpyxl==3.1.5
 opensmile
 portalocker==2.10.1
@@ -48,6 +49,7 @@ scikit-learn
 scipy
 lightgbm
 setuptools  # ==75.1.0 # -- probably don't need to pin this
+silero-vad==6.3  # The voice detector's model file (only the file is used: importing the package would import torch)
 six==1.16.0
 sounddevice==0.5.0
 stanza==1.9.2

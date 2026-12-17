@@ -448,8 +448,10 @@ After a cancelled or cut-off reply, `TurnState` leaves the avatar `listening` wh
 user's newest words are within those 2 s, and `idle` otherwise. From the start of a reply
 attempt until that reply's audio has ended it sends nothing but `thinking`, since any plan
 would drop the reply plan's waiting steps. It also logs, with each finished utterance, how
-long after the user's first word `listening` went out (`[State] Listening began ...`): the
-number a separate voice detector would have to beat.
+long after the user's first word `listening` went out (`[State] Listening began ...`). The voice
+detector measures the same moment from the start of their voice instead (Google's first word
+often starts too early), and saves it with each reply beside how soon it heard them itself
+(`voice` in the reply's timing, `services/speech/README.md`, "The voice detector").
 
 **A chat without cues is sent the states and nothing else.** `TurnState` runs in both
 conditions, and every plan a chat type sends goes through `avatar.condition_plan`: whole with
@@ -581,7 +583,9 @@ either condition (`sounds()`, so the signs can be switched on partway
 through), its `SIGNS`, which take turns, and the `GESTURES` the reply check may
 pair with a sound. `map_task` and the planning chat types keep theirs
 neutral (nods, a tilt, and "mm-hm", with no smile), since "yeah", "right", or a
-smile there could sound like an answer.
+smile there could sound like an answer. Every sign given, at a pause or with a
+held reply, is noted for the voice detector, which saves it with the next reply
+beside the pauses it heard (`services/speech/README.md`, "The voice detector").
 
 **The reply gate.** A chat type's `generate` hands its reply to `ReplyGate.run`.
 For a reply to finished speech (an automatic one), one short LLM call, the reply

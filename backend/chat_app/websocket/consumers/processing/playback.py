@@ -102,8 +102,10 @@ async def handle_playback_event(consumer: ChatConsumer, data: dict[str, object])
         return
 
     # 7) Note the chat is in use, and let the chat type's harness hear that the reply's audio started or finished
+    #    (so does the voice detector, which tells a voice heard over the avatar's from one in quiet)
     consumer.idle.note_activity()
     consumer.harness.on_playback(response_id, state)
+    consumer.voice_detector.note_avatar(state == "started", received_at)
 
     # 8) Audio that started completes the reply's timing (saved and sent off the receive loop)
     if state == "started": fire_and_log(finish_reply_timing(consumer, response_id, received_at), name="playback::reply_timing")

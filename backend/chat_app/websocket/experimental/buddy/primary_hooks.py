@@ -134,7 +134,10 @@ def _stop_backend_recognition(consumer: ChatConsumer) -> None:
     replacement = SpeechToTextProvider(consumer=consumer, loop=asyncio.get_running_loop(), language=consumer.language, clock=consumer.audio_clock)
     replacement.stop()
 
-    if consumer.streaming_active: consumer.audio_recorder.pause(time.monotonic())
+    # The recording and the voice detector pause too, as for a listening pause
+    if consumer.streaming_active:
+        consumer.audio_recorder.pause(time.monotonic())
+        consumer.voice_detector.pause()
     consumer.stt_provider.shutdown()
     consumer.stt_provider    = replacement
     consumer.use_backend_STT = False

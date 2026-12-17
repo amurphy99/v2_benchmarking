@@ -481,6 +481,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
             save_audio               = False,
             stt_provider             = SimpleNamespace(start=Mock(), stop=Mock()),
             audio_recorder           = SimpleNamespace(resume=Mock(), pause=Mock()),
+            voice_detector           = SimpleNamespace(pause=Mock()),
             send                     = AsyncMock(),
             harness                  = NO_FEATURES,
             idle                     = Mock(),
@@ -491,6 +492,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(consumer.streaming_active)
         consumer.stt_provider.stop.assert_called_once_with()
+        consumer.voice_detector.pause.assert_called_once_with()
         self.assertEqual(ack["id"   ], "request-1")
         self.assertEqual(ack["name" ], "set_listening")
         self.assertTrue (ack["ok"   ])
@@ -749,6 +751,7 @@ class ClientProtocolFrameTests(unittest.IsolatedAsyncioTestCase):
             streaming_active=True,
             stt_provider=SimpleNamespace(stop=Mock()),
             audio_recorder=SimpleNamespace(pause=Mock()),
+            voice_detector=SimpleNamespace(pause=Mock()),
             send=AsyncMock(),
             _broadcast_stream_status=AsyncMock(),
         )

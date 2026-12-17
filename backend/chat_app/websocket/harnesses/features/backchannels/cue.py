@@ -19,7 +19,9 @@ of the two kinds never come close together.
 
 Each sign also carries a flash of the avatar's lights while the chat's state
 lights are on (`features/state_lights/`): a quick one at a pause, and two soft
-pulses with the sign given while a reply is held.
+pulses with the sign given while a reply is held. Every sign given is noted for
+the voice detector, which saves it with the next reply beside the pauses it heard
+(`websocket/services/speech/voice_activity.py`).
 
 """
 from __future__ import annotations
@@ -35,9 +37,10 @@ from   ..config              import FEATURE_BACKCHANNELS_CONDITIONS
 from    .config              import BACKCHANNEL_MIN_GAP_SEC, BACKCHANNEL_MIN_WORDS, BACKCHANNEL_PAUSE_SEC, BACKCHANNEL_SOUND_VOLUME
 
 if TYPE_CHECKING:
-    from ...avatar              import AvatarPlan, AvatarSounds
-    from ...base                import ChatHarness, FinalUtterance, InterimSpeech
-    from  ..state_lights.lights import StateLightFlash, StateLights
+    from ....services.speech.voice_activity import VoiceSignKind
+    from  ...avatar                         import AvatarPlan, AvatarSounds
+    from  ...base                           import ChatHarness, FinalUtterance, InterimSpeech
+    from   ..state_lights.lights            import StateLightFlash, StateLights
 
 # The movements and the face a sign is made of (the Smiley's names, `HARNESS_PROTOCOL.md` §9)
 BACKCHANNEL_NOD   = {"name": "Nod",          "strength": 0.3 }
@@ -116,7 +119,7 @@ class Backchannels(SilenceWatcher):
     # A pause inside a long enough utterance: give the next sign in turn
     def on_silence(self, seconds: float) -> None:
         if self._words < self.MIN_WORDS: return
-        plan = self._sign({**self.SIGNS[self._signs % len(self.SIGNS)], **self.lights.flash("sign")})
+        plan = self._sign({**self.SIGNS[self._signs % len(self.SIGNS)], **self.lights.flash("sign")}, "pause")
         if plan is not None: fire_and_log(send_avatar_plan(self.harness.consumer, plan), name=f"{self.harness.NAME}::listening_sign")
 
     # --------------------------------------------------------------------------------
@@ -126,14 +129,16 @@ class Backchannels(SilenceWatcher):
     # (None when that leaves nothing to show or play, or no sign is due)
     def chosen_sign(self, sound: str, gesture: str) -> AvatarPlan | None:
         step = {**BACKCHANNEL_GESTURES[gesture], **({} if (sound == "none") else {"sound": listening_sound(sound)}), **self.lights.flash("go_on")}
-        return self._sign(step) if step else None
+        return self._sign(step, "held") if step else None
 
-    # A sign's plan, unless switched off or too soon after the last one (a plan made counts as given)
-    def _sign(self, step: dict[str, object]) -> AvatarPlan | None:
+    # A sign's plan, unless switched off or too soon after the last one (a plan made counts as given,
+    # and the voice detector notes it)
+    def _sign(self, step: dict[str, object], kind: VoiceSignKind) -> AvatarPlan | None:
         now = time.monotonic()
         if not self.on: return None
         if (self._last_sign is not None) and ((now - self._last_sign) < self.MIN_GAP_SEC): return None
 
         self._last_sign = now
         self._signs    += 1
+        self.harness.consumer.voice_detector.note_sign(kind)
         return {"id": f"listen-{self._signs}", "steps": [step]}

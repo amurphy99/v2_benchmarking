@@ -195,7 +195,6 @@ export type PropLevel = (typeof PROP_LEVELS)[number];
 // A chat's prop setting as the backend sends it: a level, or "" for a chat type without the setting
 export type PropSetting = PropLevel | "";
 
-// How long one assistant reply took, stage by stage (`ChatMessage.timing`, and the body of the live `reply_timing` frame)
 // What a reply had to wait for once its words were ready ("": nothing), and what asked for it
 // (copied from `HeldFor` in the backend's `websocket/services/chat_state.py`, with the "cut_off"
 // that `reply_timing.py` adds, and from `ResponseTrigger` in `websocket/harnesses/base.py`)
@@ -204,6 +203,25 @@ export const REPLY_TRIGGERS = ["automatic", "reply_now", "harness"] as const;
 export type ReplyWait    = (typeof REPLY_WAITS)[number];
 export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number];
 
+// A sign of listening the avatar gave: at a pause in the user's speech, or while it held a reply back
+// (copied from `VoiceSignKind` in the backend's `websocket/services/speech/voice_activity.py`)
+export const VOICE_SIGN_KINDS = ["pause", "held"] as const;
+export type VoiceSignKind = (typeof VOICE_SIGN_KINDS)[number];
+
+// What the voice detector heard of the turn a reply answers, beside what Google heard
+// Mirrors `VoiceDetector.heard_turn()` in backend/chat_app/websocket/services/speech/voice_activity.py
+export interface VoiceTiming {
+  heard_ms          : number | null;                                                    // Their first voice began -> the detector was sure of it (null: no voice under their words)
+  words_ms          : number | null;                                                    // ...-> Google's first new words since then arrived (when the listening light comes on now)
+  final_ms          : number | null;                                                    // Their last voice ended -> Google's final text arrived
+  pauses            : {at_ms: number; ms: number; words: number}[];                     // Each pause between their voices: when it began (from their first voice), how long it was, and their words before it
+  signs             : {kind: VoiceSignKind; at_ms: number; talk_ms: number | null}[];  // Each sign of listening given since then (`at_ms` from their first voice), and how soon after it they talked (negative: they already were; null: not by the reply)
+  noise             : number;                                                           // Voices with no words since the last reply, while the avatar was quiet
+  noise_over_avatar : number;                                                           // ...and over the avatar's voice
+  no_voice          : number;                                                           // Their words with no voice under them
+}
+
+// One assistant reply's timing, stage by stage (`ChatMessage.timing`, and the `reply_timing` frame)
 // Mirrors `ReplyTiming.record()` in backend/chat_app/websocket/services/reply_timing.py
 // (a reply saved before version 2 lacks the fields marked `?`, and its times can be too short)
 export interface ReplyTiming {
@@ -221,6 +239,7 @@ export interface ReplyTiming {
   tts_ms           : number | null;                                 // The first sentence's speech synthesized (null until then, and when the backend doesn't speak)
   avatar_until_ms? : number | null;                                 // The user's last word ended -> the avatar stopped saying its last reply (null when it already had)
   delay_ms         : number | null;                                 // The user's last word ended -> the client reported the reply's audio started (null until then)
+  voice?           : VoiceTiming | null;                            // What the voice detector heard of the turn (null while it was off; missing on a reply saved before it ran)
   features         : Record<string, boolean>;                       // The chat type's shared features, as switched for this reply
   prop?            : PropSetting;                                   // The level the avatar's prop was set to for this reply (missing on a reply saved before the setting existed)
 }

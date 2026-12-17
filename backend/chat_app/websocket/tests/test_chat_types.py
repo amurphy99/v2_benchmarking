@@ -324,6 +324,7 @@ class ReplyEffectTests(unittest.IsolatedAsyncioTestCase):
             run_biomarkers         = True,
             last_response          = None,
             debug_mode             = False,
+            voice_detector         = Mock(heard_turn=Mock(return_value=None)),
             send                   = AsyncMock(),
             _broadcast_monitor     = AsyncMock(),
             _reply_timings         = {},

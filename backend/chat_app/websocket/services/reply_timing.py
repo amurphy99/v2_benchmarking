@@ -21,6 +21,9 @@ listeners, and to the client too when the chat is in debug mode (`reply_timing`,
 `CLIENT_PROTOCOL.md`). Stages 4 to 6 come after that, so it is saved and sent
 again once the client reports.
 
+It also keeps what the voice detector heard of the turn the reply answers
+(`voice`, `speech/voice_activity.py`), taken as the reply is saved.
+
 When the user spoke over the avatar, part of `delay_ms` is the avatar still
 talking (`avatar_until_ms`), and the silence they heard is what is left.
 
@@ -50,10 +53,11 @@ from ...services.db_services import ChatService
 from   .bg_helpers           import fire_and_log
 
 if TYPE_CHECKING:
-    from ...services.step_timing import TimedStep
-    from  ..consumers.consumers  import ChatConsumer
-    from  ..harnesses.base       import ResponseTrigger
-    from   .chat_state           import StagedUtterance
+    from ...services.step_timing  import TimedStep
+    from  ..consumers.consumers   import ChatConsumer
+    from  ..harnesses.base        import ResponseTrigger
+    from   .chat_state            import StagedUtterance
+    from   .speech.voice_activity import VoiceRecord
 
 # Saved replies whose timing waits for the client to report their audio started (a reply never heard drops out)
 REPLY_TIMING_KEEP = 4
@@ -86,11 +90,13 @@ class ReplyTiming:
     tts_ms          : int | None            = None  # The first sentence's speech synthesized
     avatar_until_ms : int | None            = None  # The user's last word ended -> the avatar stopped saying its last reply (None: it already had)
     delay_ms        : int | None            = None  # The user's last word ended -> the client reported the reply's audio started
+    voice           : VoiceRecord | None    = None  # What the voice detector heard of the turn (None while it is off)
 
-    # The reply was worked out: keep the steps timed meanwhile, and how long it all took
-    def generated(self, steps: list[TimedStep]) -> None:
+    # The reply was worked out: keep its timed steps, how long it took, and what the voice detector heard
+    def generated(self, steps: list[TimedStep], voice: VoiceRecord | None) -> None:
         self.steps       = tuple(steps)
         self.generate_ms = _ms(time.monotonic() - self.started)
+        self.voice       = voice
 
     # The exchange was saved, and its text sent
     def saved(self) -> None:
@@ -126,6 +132,7 @@ class ReplyTiming:
             "tts_ms"          : self.tts_ms,
             "avatar_until_ms" : self.avatar_until_ms,
             "delay_ms"        : self.delay_ms,
+            "voice"           : self.voice,
             "features"        : self.features,
             "prop"            : self.prop,
         }

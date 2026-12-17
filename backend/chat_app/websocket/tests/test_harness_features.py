@@ -134,7 +134,7 @@ async def clarify(verdict: Clarify) -> ResponseOutcome:
 
 # A chat in one condition, on its first turn, on a connection that records what it is sent
 def make_harness(condition: str = "cues") -> SimpleNamespace:
-    return SimpleNamespace(NAME="stub_chat", condition=condition, language=ENGLISH, turn_number=1, consumer=SimpleNamespace(send_json=AsyncMock(), streaming_active=True))
+    return SimpleNamespace(NAME="stub_chat", condition=condition, language=ENGLISH, turn_number=1, consumer=SimpleNamespace(send_json=AsyncMock(), streaming_active=True, voice_detector=Mock()))
 
 # The stand-in chat with the levels its chat type's prop takes (every level, or `none` alone when its avatar has no prop)
 def make_prop_harness(condition: str, levels: tuple[str, ...] = PROP_LEVELS_WITH_PROP) -> SimpleNamespace:
@@ -202,6 +202,7 @@ class BackchannelTests(unittest.IsolatedAsyncioTestCase):
         return signs, harness.consumer
 
     # A pause in a long enough utterance gets a sign, but a short utterance doesn't, and neither does a pause right after a sign
+    # (the voice detector notes the one given, as a pause's)
     async def test_a_pause_in_a_long_enough_utterance_gets_a_sign(self) -> None:
         signs, consumer = self.make()
         signs.on_interim(interim("well I"))
@@ -211,6 +212,7 @@ class BackchannelTests(unittest.IsolatedAsyncioTestCase):
         signs.on_silence(BACKCHANNEL_PAUSE_SEC)
         await asyncio.sleep(0)
         self.assertEqual([(plan["id"], plan["steps"]) for plan in sent_plans(consumer)], [("listen-1", [StubBackchannels.SIGNS[0]])])
+        consumer.voice_detector.note_sign.assert_called_once_with("pause")
 
     # Pauses take the signs in turn, and start over after the last
     async def test_pauses_take_the_signs_in_turn(self) -> None:
@@ -231,6 +233,7 @@ class BackchannelTests(unittest.IsolatedAsyncioTestCase):
         consumer.send_json.assert_not_awaited()
 
     # The check's sign plays what it picked, and the signs at pauses keep their distance from it
+    # (the voice detector notes it as a held reply's)
     async def test_the_checks_sign_shares_the_gap_with_the_pause_signs(self) -> None:
         signs, consumer = self.make()
         self.assertIsNone(signs.chosen_sign("none", "none"))
@@ -241,6 +244,7 @@ class BackchannelTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0)
         consumer.send_json.assert_not_awaited()
         self.assertIsNone(signs.chosen_sign("mm_hm", "nod"))
+        consumer.voice_detector.note_sign.assert_called_once_with("held")
 
     # Switched off (no cues), it gives no signs, though the setup still gets its sounds; switched on partway through, it gives them
     async def test_the_switch_turns_the_signs_off_but_keeps_the_sounds(self) -> None:

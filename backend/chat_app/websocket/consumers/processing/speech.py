@@ -10,7 +10,9 @@ hears it, unless the harness is weighing the user's speech against the reply the
 are hearing: it then decides what stops that reply. Staging a final for the next
 reply stays with `ChatHandler`, which the caller schedules right after
 `handle_final`. New words in an interim, and every final, also count as the chat
-being used, so it doesn't go idle (`idle.py`).
+being used, so it doesn't go idle (`idle.py`). The voice detector hears both too,
+to tell which of the voices it heard had words, and how soon Google found them
+(`websocket/services/speech/voice_activity.py`).
 
 """
 from __future__ import annotations
@@ -40,8 +42,13 @@ def handle_interim(consumer: ChatConsumer, speech: InterimSpeech) -> None:
         logger.info(f"{STT_MAIN} Interim speech progress: cancelling pending response. {RESET}")
     consumer.harness.on_interim(speech)
 
-# Note the chat is in use, and let the harness hear a finished utterance, in order with the interims around it
+    # The voice detector notes when Google found new words, and where
+    if speech.new_speech: consumer.voice_detector.note_interim(speech)
+
+# Note the chat is in use, and let the harness and the voice detector hear a finished utterance,
+# in order with the interims around it
 def handle_final(consumer: ChatConsumer, utterance: FinalUtterance) -> None:
     if consumer._close_scheduled: return
     consumer.idle.note_activity()
     consumer.harness.on_final(utterance)
+    consumer.voice_detector.note_final(utterance)

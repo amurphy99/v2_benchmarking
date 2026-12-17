@@ -391,9 +391,11 @@ class ChatHandler:
             # --------------------------------------------------------------------------------
             # 2) Get the reply from the chat type's harness (this is the primary cancellation window)
             # --------------------------------------------------------------------------------
-            # The harness proposes text and effects without changing the consumer (the steps it times are collected)
+            # The harness proposes text and effects without changing the consumer (its timed steps are collected)
             with collect_steps() as steps: response_outcome = await consumer.harness.generate(attempt)
-            timing.generated(steps)
+
+            # The reply's timing keeps them, and what the voice detector heard of the turn (it is saved from here)
+            timing.generated(steps, consumer.voice_detector.heard_turn(combined_words, timing.final_at))
             system_resp = response_outcome.message
             close_after = response_outcome.close_after
             system_ts   = now_ts()

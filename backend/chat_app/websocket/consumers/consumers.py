@@ -27,6 +27,7 @@ from  ..services.speech.stt.speechProvider import SpeechToTextProvider
 
 from chat_app.websocket.services.speech.audio_clock    import AudioClock
 from chat_app.websocket.services.speech.audio_recorder import SessionAudioRecorder
+from chat_app.websocket.services.speech.voice_activity import VoiceDetector
 from chat_app.services.session_audio_storage           import delete_recording
 
 # Consumer-specific utilities
@@ -192,6 +193,10 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self.stt_provider     = SpeechToTextProvider(consumer=self, loop=asyncio.get_running_loop(), language=self.language, clock=self.audio_clock)
         self.streaming_active = True
 
+        # The voice detector hears the same audio, and only watches (a study session's chat runs without it;
+        # a debug-mode client sees each voice start and stop)
+        self.voice_detector = VoiceDetector(self.audio_clock, study=(self.study_step_id is not None), send=(self.send_json if self.debug_mode else None))
+
         # Rolling audio chunk buffer for audio biomarkers
         # Contains: (first sample on the audio clock, raw_pcm_bytes). Pruned by processing.audio
         self._audio_chunks = collections.deque()
@@ -226,7 +231,8 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         log.log_connect_done(self.user, self.session.id,
                              config={"chat_type": self.harness.NAME, "condition": self.harness.condition, "variant": self.harness.variant,
                                      "language": self.language.code, "backend_STT": self.use_backend_STT, "backend_TTS": self.use_backend_TTS, "response_mode": self.response_mode,
-                                     "biomarkers": self.run_biomarkers, "debug_mode": self.debug_mode, "study_step": self.study_step_id})
+                                     "biomarkers": self.run_biomarkers, "debug_mode": self.debug_mode, "study_step": self.study_step_id,
+                                     "voice_detector": self.voice_detector.on})
     
     # ================================================================================
     # Disconnect

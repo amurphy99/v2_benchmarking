@@ -72,6 +72,7 @@ class IdleTimerTests(unittest.IsolatedAsyncioTestCase):
             harness                  = SimpleNamespace(features={}, prop_level="", weighs_speech=lambda: False, on_interim=Mock(), on_final=Mock(), on_playback=Mock()),
             stt_provider             = SimpleNamespace(start=Mock(), stop=Mock()),
             audio_recorder           = SimpleNamespace(resume=Mock(), pause=Mock()),
+            voice_detector           = Mock(),
             send                     = AsyncMock(),
             end_chat                 = AsyncMock(),
             answer_staged            = AsyncMock(),

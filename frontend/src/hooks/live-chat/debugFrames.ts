@@ -12,9 +12,9 @@ null, for the socket to drop with a warning.
 
 */
 // From this project
-import type { PropSetting, ReplyTiming, ReplyTrigger, ReplyWait } from "@/api";
-import      { PROP_LEVELS, REPLY_TRIGGERS, REPLY_WAITS          } from "@/api";
-import type { CommandAck, ControlState                          } from "@/hooks/chat-listener/chat-controls/types";
+import type { PropSetting, ReplyTiming, ReplyTrigger, ReplyWait, VoiceSignKind, VoiceTiming } from "@/api";
+import      { PROP_LEVELS, REPLY_TRIGGERS, REPLY_WAITS, VOICE_SIGN_KINDS                    } from "@/api";
+import type { CommandAck, ControlState                                                      } from "@/hooks/chat-listener/chat-controls/types";
 
 // One reply's timing as its frame carries it: the record, and the reply it belongs to
 export type ReplyTimingFrame = ReplyTiming & {response_id: number};
@@ -60,6 +60,21 @@ function readCall(value: unknown): ReplyTiming["calls"][number] | null {
     return {label: value.label, at_ms: value.at_ms, ms: value.ms};
 }
 
+// What the voice detector heard of a reply's turn: its times, each pause, and each sign of listening
+function isVoiceTiming(value: unknown): value is VoiceTiming {
+    if (!isRecord(value) || !Array.isArray(value.pauses) || !Array.isArray(value.signs)) return false;
+    const {heard_ms, words_ms, final_ms, noise, noise_over_avatar, no_voice} = value;
+    if (!isNumberOrNull(heard_ms) || !isNumberOrNull(words_ms) || !isNumberOrNull(final_ms)) return false;
+    if (!isNumber(noise) || !isNumber(noise_over_avatar) || !isNumber(no_voice))             return false;
+    return value.pauses.every(isVoicePause) && value.signs.every(isVoiceSign);
+}
+function isVoicePause(value: unknown): boolean {
+    return isRecord(value) && isNumber(value.at_ms) && isNumber(value.ms) && isNumber(value.words);
+}
+function isVoiceSign(value: unknown): boolean {
+    return isRecord(value) && VOICE_SIGN_KINDS.some((kind: VoiceSignKind) => kind === value.kind) && isNumber(value.at_ms) && isNumberOrNull(value.talk_ms);
+}
+
 
 // ================================================================================
 // Frame Checks
@@ -73,10 +88,11 @@ export function parseReplyTiming(data: unknown): ReplyTimingFrame | null {
     if ((typeof response_id !== "number") || !Number.isInteger(response_id) || !isFlags(features) || !isPropSetting(prop)) return null;
     if (!isNumber(version) || !isReplyWait(wait_for) || !isReplyTrigger(trigger) || !isNumber(dropped))                    return null;
 
-    // Its stages
-    const {stt_ms, final_ms, wait_ms, generate_ms, hold_ms, save_ms, tts_ms, avatar_until_ms, delay_ms} = data;
+    // Its stages, and what the voice detector heard (null while it is off)
+    const {stt_ms, final_ms, wait_ms, generate_ms, hold_ms, save_ms, tts_ms, avatar_until_ms, delay_ms, voice} = data;
     if (!isNumberOrNull(stt_ms)  || !isNumberOrNull(final_ms) || !isNumberOrNull(wait_ms)         || !isNumber(generate_ms) || !isNumberOrNull(hold_ms)) return null;
     if (!isNumberOrNull(save_ms) || !isNumberOrNull(tts_ms)   || !isNumberOrNull(avatar_until_ms) || !isNumberOrNull(delay_ms))                          return null;
+    if ((voice !== null) && !isVoiceTiming(voice))                                                                                                     return null;
 
     // Every model call, or none of the frame
     const calls: ReplyTiming["calls"] = [];
@@ -85,7 +101,7 @@ export function parseReplyTiming(data: unknown): ReplyTimingFrame | null {
         if (call === null) return null;
         calls.push(call);
     }
-    return {response_id, version, stt_ms, final_ms, wait_ms, wait_for, trigger, dropped, generate_ms, calls, hold_ms, save_ms, tts_ms, avatar_until_ms, delay_ms, features, prop};
+    return {response_id, version, stt_ms, final_ms, wait_ms, wait_for, trigger, dropped, generate_ms, calls, hold_ms, save_ms, tts_ms, avatar_until_ms, delay_ms, voice, features, prop};
 }
 
 // The complete control state, from an ack or a `control_state` frame

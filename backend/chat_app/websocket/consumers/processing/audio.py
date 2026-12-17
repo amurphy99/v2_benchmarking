@@ -4,10 +4,11 @@ Validate and ingest audio chunks received from a primary WebSocket client.
 `backend.chat_app.websocket.consumers.processing.audio`
 
 Each payload contains one small base64-encoded PCM chunk. Valid chunks are passed
-to three different objects:
+to four different objects:
   1. STT queue (to be passed along to ASR for text-extraction)
   2. Optional session recording (store all bytes of audio and save to disk after chat ends)
-  3. Rolling audio biomarker buffer (audio biomarkers use the last ~3-5 seconds of rolling audio)
+  3. The voice detector, which only watches (`websocket/services/speech/voice_activity.py`)
+  4. Rolling audio biomarker buffer (audio biomarkers use the last ~3-5 seconds of rolling audio)
 
 A chunk is kept by where it starts in the chat's audio, not by when it arrived: the
 audio sent while the chat is still connecting all arrives here at once, long after
@@ -16,6 +17,7 @@ it was captured. The audio clock turns a position into a time
 
 """
 from __future__ import annotations
+from datetime   import datetime, timezone
 from typing     import TYPE_CHECKING
 
 import base64, binascii, logging, time
@@ -40,8 +42,9 @@ MAX_AUDIO_PAYLOAD_CHARS  = 1_400_000    # Maximum base64 characters accepted in 
 # ================================================================================
 async def ingest_audio_payload(consumer: ChatConsumer, data: dict[str, object]) -> None:
     """
-    Forward one decoded audio chunk to backend STT and retain the same bytes for
-    the incremental session recording and utterance-centered biomarker analysis.
+    Forward one decoded audio chunk to backend STT and the voice detector, and retain
+    the same bytes for the incremental session recording and utterance-centered
+    biomarker analysis.
 
     The first accepted chunk is where the recording starts: when it was captured is
     the `SessionAudio.started_at` anchor used for frontend transcript seeking.
@@ -54,15 +57,19 @@ async def ingest_audio_payload(consumer: ChatConsumer, data: dict[str, object]) 
     #    (paused streams reject it consistently everywhere)
     first_sample  = consumer.audio_clock.samples
     received_mono = time.monotonic()
+    received_at   = datetime.now(timezone.utc)
     if not consumer.stt_provider.send_audio(pcm_bytes): return
 
     # 3) Write the accepted user chunk directly to the temporary session WAV
     consumer.audio_recorder.write_user_audio(pcm_bytes, first_sample, received_mono)
 
-    # 4) Retain a copy for utterance-centered audio biomarkers, with where it starts
+    # 4) The voice detector hears it too (it only watches, and a failure stops it, not the chat)
+    consumer.voice_detector.hear(pcm_bytes, first_sample, received_at)
+
+    # 5) Retain a copy for utterance-centered audio biomarkers, with where it starts
     consumer._audio_chunks.append((first_sample, pcm_bytes))
 
-    # 5) Prune audio older than the configured rolling window
+    # 6) Prune audio older than the configured rolling window
     oldest = consumer.audio_clock.samples - (AUDIO_CHUNKS_RETAIN_SEC * EXPECTED_SAMPLE_RATE)
     while (consumer._audio_chunks) and (consumer._audio_chunks[0][0] < oldest):
         consumer._audio_chunks.popleft()

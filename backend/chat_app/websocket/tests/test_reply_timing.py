@@ -6,10 +6,11 @@ Reply timing: the steps timed inside a reply, and the record saved and sent with
 A reply attempt collects the steps timed inside it (model calls and holds), from
 whichever task they run in, and its record tells each stage apart: Google
 finishing the words, what the reply then waited for, working it out, and what
-came after. The pipeline saves the record with the reply and sends it to the
-listeners, and to a client in debug mode. The client's report that the reply's
-audio started adds the delay the user heard, timed to when the report arrived,
-and the record is saved and sent again.
+came after. The pipeline saves the record with the reply, with what the voice
+detector heard of the turn, and sends it to the listeners, and to a client in
+debug mode. The client's report that the reply's audio started adds the delay
+the user heard, timed to when the report arrived, and the record is saved and
+sent again.
 
 """
 from datetime      import datetime, timedelta, timezone
@@ -79,6 +80,7 @@ def make_consumer(*, debug_mode: bool) -> SimpleNamespace:
         debug_mode                = debug_mode,
         language                  = ENGLISH,
         idle                      = Mock(),
+        voice_detector            = Mock(heard_turn=Mock(return_value=None)),
         send                      = AsyncMock(),
         send_json                 = AsyncMock(),
         _broadcast_monitor        = AsyncMock(),
@@ -207,6 +209,7 @@ class ReplyTimingRecordTests(unittest.TestCase):
             "tts_ms"          : 420,
             "avatar_until_ms" : None,
             "delay_ms"        : None,
+            "voice"           : None,
             "features"        : {"turn_end": True},
             "prop"            : "shown",
         })
@@ -306,6 +309,18 @@ class ReplyTimingPipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(timing_frames(consumer._broadcast_monitor), [{"type": "reply_timing", "data": {"response_id": REPLY_ID, **saved}}])
         consumer.send_json.assert_not_awaited()
 
+    # The record keeps what the voice detector heard of the turn (from its words and final) as it is saved
+    async def test_a_saved_reply_carries_what_the_voice_detector_heard(self) -> None:
+        consumer = make_consumer(debug_mode=False)
+        stage_turn(consumer, final_sec_ago=0.4)
+        staged = consumer._staged_utterances.snapshot()[0]
+        heard  = {"heard_ms": 110, "words_ms": 580, "final_ms": 840, "pauses": [], "signs": [], "noise": 0, "noise_over_avatar": 0, "no_voice": 0}
+        consumer.voice_detector.heard_turn.return_value = heard
+
+        await ChatHandler._execute_response(consumer)
+        consumer.voice_detector.heard_turn.assert_called_once_with(list(staged.words), datetime.fromtimestamp(staged.timestamp, timezone.utc))
+        self.assertEqual(self.mocks["exchange"].await_args.kwargs["timing"]["voice"], heard)
+
     # In debug mode the client gets it too, and its report that the audio started adds the delay it heard (once)
     async def test_a_debug_client_gets_the_timing_and_then_the_delay_it_heard(self) -> None:
         consumer = make_consumer(debug_mode=True)
@@ -343,6 +358,7 @@ class ReplyTimingPipelineTests(unittest.IsolatedAsyncioTestCase):
 
         save.assert_awaited_once_with(9, REPLY_ID, "started", arrived)
         self.assertEqual(timing_frames(consumer.send_json)[-1]["data"]["delay_ms"], 3_000)
+        consumer.voice_detector.note_avatar.assert_called_once_with(True, arrived)
 
     # A reply dropped because the user went on is counted by the reply that does answer them, and the count then starts over
     async def test_a_reply_counts_the_ones_dropped_before_it(self) -> None:
@@ -370,6 +386,7 @@ class ReplyTimingPipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.mocks["exchange"].await_args.kwargs["timing"]["dropped"], 0)
 
     # The avatar counts as quiet from its client's report that it finished, or from where a reply was cut off
+    # (and the voice detector hears its voice stop then)
     async def test_the_end_of_the_avatars_voice_is_kept(self) -> None:
         consumer = make_consumer(debug_mode=False)
         stage_turn(consumer)
@@ -379,6 +396,7 @@ class ReplyTimingPipelineTests(unittest.IsolatedAsyncioTestCase):
         with patch(f"{PLAYBACK}.datetime", new=Mock(now=Mock(return_value=finished_at))), patch(f"{PLAYBACK}.db_s2a", new=lambda function: AsyncMock(return_value=True)):
             await handle_playback_event(consumer, {"type": "tts_playback", "data": {"responseId": REPLY_ID, "state": "finished"}})
         self.assertEqual(consumer._avatar_quiet_at, finished_at)
+        consumer.voice_detector.note_avatar.assert_called_once_with(False, finished_at)
 
     # Only the latest few replies wait for their report (a reply never heard drops out), and a supplied reply has none
     async def test_only_the_latest_replies_wait_for_their_audio(self) -> None:

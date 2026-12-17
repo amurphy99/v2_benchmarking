@@ -76,7 +76,7 @@ once the participant's page reports its audio started, which replaces the first;
 in `backend/chat_app/websocket/consumers/CLIENT_PROTOCOL.md` §3.9). The live chat page shows
 them in its Timing tab, and the latest delay as a header pill:
 ```JSON
-{ "type": "reply_timing", "data": { "response_id": 4471, "version": 2, "stt_ms": 1060, "final_ms": 1040, "wait_ms": 20, "wait_for": "", "trigger": "automatic", "dropped": 0, "generate_ms": 1360, "calls": [ { "label": "reply", "at_ms": 3, "ms": 1340 } ], "hold_ms": null, "save_ms": 30, "tts_ms": 920, "avatar_until_ms": null, "delay_ms": 3580, "features": { "backchannels": true, "turn_end": true, "misheard": true, "overlap": true }, "prop": "used" } }
+{ "type": "reply_timing", "data": { "response_id": 4471, "version": 2, "stt_ms": 1060, "final_ms": 1040, "wait_ms": 20, "wait_for": "", "trigger": "automatic", "dropped": 0, "generate_ms": 1360, "calls": [ { "label": "reply", "at_ms": 3, "ms": 1340 } ], "hold_ms": null, "save_ms": 30, "tts_ms": 920, "avatar_until_ms": null, "delay_ms": 3580, "voice": { "heard_ms": 110, "words_ms": 580, "final_ms": 840, "pauses": [], "signs": [], "noise": 0, "noise_over_avatar": 0, "no_voice": 0 }, "features": { "backchannels": true, "turn_end": true, "misheard": true, "overlap": true }, "prop": "used" } }
 ```
 
 The control state in `command_ack` and `control_state` frames also carries `features`: the chat

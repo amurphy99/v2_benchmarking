@@ -3,6 +3,7 @@
 Contains all functionality for speech-to-text (STT) and text-to-speech (TTS) for the project. Main entry point methods are:
 * **STT:** `speech.stt.speechProvider.SpeechToTextProvider` (class instantiation; reused). Google ends a stream after about five minutes, so a stream that has run for 4 minutes hands over to a fresh one at the next quiet moment (`STT_ROTATE_AFTER_SEC`). The chat's language picks which of Google's two APIs recognizes it (`speech.stt.recognition_api`, below).
 * **TTS:** `speech.tts.tts_streaming.synthesize_and_stream_tts` (function call; once per utterance). It speaks the response one sentence at a time, sending each sentence's audio as soon as Google returns it. Each Google call runs on a worker thread of its own (`thread_sensitive=False`), not Django's one shared thread, so no chat's database calls wait out a synthesis. Its `on_piece` callback gets each piece's text and audio just before the audio is sent; `websocket/services/reply_cut_off.py` keeps them, so a reply whose audio is cut off can be trimmed to the words the user heard. Google returns no word times, so those words are an estimate from where the voice is in each piece's audio.
+* **Voice detection:** `speech.voice_activity.VoiceDetector` (one per chat). It hears the same audio as STT and says when the user's voice starts and stops, watching only (below, "The voice detector").
 
 Specifically, we are currently using `Google Cloud Speech-to-Text` (v1 or v2 for English and German, picked by one switch, and v1 for Greek) and `Google Cloud TTS` (NOT Gemini).
 
@@ -54,6 +55,20 @@ A chunk can be handled long after it was captured: everything the browser record
 * **Every time is late by one network trip,** since nothing says how long the quickest chunk took. A client's reports arrive one trip late too, so the two cancel in a wait measured from one to the other.
 
 Before December 2026 a stream's words were dated from when its first chunk was handled. In a chat's first stream (up to 4 minutes) they came out late by as long as the chat took to connect, and so did every cue that times a pause. A reply's saved timing has a `version` since then (`../reply_timing.py`).
+
+<br>
+
+## The voice detector
+
+`voice_activity.py` hears the user's audio as Google does, and says when a voice starts and stops. It only watches: nothing in a chat acts on it yet. Each reply saves what it heard of the turn it answers (`voice` in the reply's timing, `consumers/CLIENT_PROTOCOL.md` §3.9) beside what Google heard of the same speech: how soon each heard the user start, how long Google's final took after their voice stopped, every pause inside the turn, each sign of listening and how soon they talked again, voices with no words, and words with no voice. Any rule for acting on it can then be tried on chats already saved.
+
+* **The model.** Silero VAD 6.3 (MIT license): the ONNX file the `silero-vad` package installs, run by `onnxruntime` on the CPU with one thread. Only the file is read, since importing the package would import torch. One copy of the model serves every chat, and each chat keeps its own state. It takes about 0.1 ms for each 32 ms of audio, under 0.5% of one core a chat. Both packages are in `requirements-web.txt`, so the backend image has to be rebuilt (`up --build`), and the backend doesn't start without them.
+* **Start and stop.** A voice starts once 3 windows in a row (96 ms) are at least 0.5 likely to hold one, and is dated from the first of them. It stops once 10 windows in a row (320 ms) are below 0.35, and ends where its last voiced window did. A pause is measured from the silence itself, and one under 320 ms is never seen.
+* **Words.** A voice has words when a final's word ends within 0.3 s of it, or an interim with new words reaches into it (in 5 local test chats, all 401 words ended within 0.24 s of a voice). One without words counts as noise once Google has finalized past it, or 3 s after it stopped. It was over the avatar when it overlaps the avatar's voice, from the client's `started` report to `finished` or a cut-off.
+* **The turn.** It runs from the voice the turn's first word was said in to the voice its last word was. Google's first word often starts too early, so the turn starts with the voice, not the word.
+* **When it runs.** In every chat but a study session's (`VOICE_IN_STUDY_SESSIONS`), because it saves the participant's pauses with each reply: switching it on there should come with a sentence in the data protection overview (`docs/system-details/`). A listening pause stops a voice and starts the model over. A voice alone never counts as using the chat (`consumers/processing/idle.py`).
+* **If it fails.** Anything that goes wrong inside it is logged once (`Voice detection failed, so it is off for the rest of this chat.`), and it switches itself off for that chat, which goes on without it. Its records are then `null`.
+* **What to watch.** Each saved reply logs one line (`[Voice] Heard their turn in 0.11s (Google's words: 0.58s), ...`). In debug mode the client gets `voice_activity` as each voice starts and stops.
 
 <br>
 

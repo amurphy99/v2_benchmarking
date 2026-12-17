@@ -95,6 +95,8 @@ Related code outside this directory:
   and interim-progress tracking.
 - `services/speech/audio_clock.py` says when each moment of the user's audio was captured.
   The words, the recording, and the biomarkers all take their times from it.
+- `services/speech/voice_activity.py` hears the same audio and says when the user's voice starts
+  and stops. It only watches: each reply's timing saves what it heard of the turn.
 - `services/speech/tts/` synthesizes and streams assistant speech.
 - `services/session_audio_storage.py` owns local/GCS persistence and playback URLs.
 - `biomarkers/callbacks.py` runs biomarker follow-up work after a user message commits.
@@ -128,9 +130,10 @@ Related code outside this directory:
    names the step, and never starts in debug mode.
 6. Build the bounded in-memory `context_buffer` used for LLM calls.
 7. Join the session room and control Channels groups.
-8. Create the `SpeechToTextProvider` for the chat's language, the incremental recorder, and the
-   rolling biomarker buffer, and read the profile's `save_audio_by_default` and
-   `run_biomarkers` settings (biomarkers also need a language their models can score).
+8. Create the `SpeechToTextProvider` for the chat's language, the voice detector (off in a study
+   session's chat), the incremental recorder, and the rolling biomarker buffer, and read the
+   profile's `save_audio_by_default` and `run_biomarkers` settings (biomarkers also need a
+   language their models can score).
 9. Claim the user's primary connection, then start the harness (`harness.start()`).
 10. Start the idle timer for a web app chat (`processing/idle.py`). Once nobody has used the
     chat for 2 minutes, listening pauses as the Pause button pauses it; after 5 minutes,
@@ -183,6 +186,7 @@ Primary frontend
        ├── validate sample rate and base64 data
        ├── append bytes to the ordered STT audio queue (counted on the chat's audio clock)
        ├── write accepted user bytes to the incremental temporary WAV
+       ├── hand them to the voice detector, which only watches
        └── append a copy to the rolling biomarker buffer, with where it starts in the audio
     -> SpeechToTextProvider
     -> Google streaming STT

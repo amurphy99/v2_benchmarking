@@ -74,7 +74,7 @@ def make_attempt(text: str) -> TurnAttempt:
 
 # A connection with the parts the harness and its cues use
 def make_consumer() -> SimpleNamespace:
-    return SimpleNamespace(send_json=AsyncMock(), request_harness_turn=Mock(return_value=Mock()), streaming_active=True, use_backend_TTS=False)
+    return SimpleNamespace(send_json=AsyncMock(), request_harness_turn=Mock(return_value=Mock()), streaming_active=True, use_backend_TTS=False, voice_detector=Mock())
 
 # One interim result: the utterance so far
 def interim(text: str) -> InterimSpeech:

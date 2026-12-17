@@ -542,7 +542,7 @@ mode (section 3.9), and the admin listener sends the same frame on its own socke
 | `reply_cut_off`    | No (webapp only) | A reply's audio stopped partway: its text, trimmed to the words heard |
 | `avatar_setup`, `avatar_plan`, `task_card`, `task_reveal` | No (harness chat types only) | Drive a capable avatar, show the participant's task card, and show them the rest of the task once the chat ends (`HARNESS_PROTOCOL.md`) |
 | `pong`             | Only if you ping | Echo of your `ping` (section 2.7) |
-| `reply_timing`, `control_state` | No (debug mode only) | How long each reply took, and control state an admin's command changed (section 3.9) |
+| `reply_timing`, `control_state`, `voice_activity` | No (debug mode only) | How long each reply took, control state an admin's command changed, and each voice the voice detector hears start and stop (section 3.9) |
 
 ### 3.1 `robot_action` -- emotions and animations
 
@@ -855,7 +855,7 @@ and is not sent again.
 ### 3.9 Debug-mode messages
 
 A participant whose profile has debug mode on (`Profile.debug_mode`, switched on the admin
-Participants page) gets two more messages, so the chat page can show what the backend is
+Participants page) gets three more messages, so the chat page can show what the backend is
 doing. Each session that starts in debug mode is marked (`ChatSession.debug_mode`): its
 features can be switched, and its prop's level set, partway through, so what ran may differ
 from its `condition`.
@@ -885,6 +885,16 @@ saved with the reply (`ChatMessage.timing`).
     "tts_ms"          : 920,
     "avatar_until_ms" : null,
     "delay_ms"        : 3580,
+    "voice"           : {
+      "heard_ms"          : 110,
+      "words_ms"          : 580,
+      "final_ms"          : 840,
+      "pauses"            : [{"at_ms": 1450, "ms": 620, "words": 4}],
+      "signs"             : [{"kind": "pause", "at_ms": 2210, "talk_ms": -140}],
+      "noise"             : 0,
+      "noise_over_avatar" : 1,
+      "no_voice"          : 0
+    },
     "features"        : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true},
     "prop"            : "used"
   }
@@ -908,6 +918,7 @@ saved with the reply (`ChatMessage.timing`).
 | `tts_ms` | integer or null | The first sentence's speech synthesized (null until then, and when the backend doesn't speak) |
 | `avatar_until_ms` | integer or null | The user's last word ended -> the avatar stopped saying its last reply, when they had spoken over it (null when it had already stopped). The silence the user heard is `delay_ms` less this |
 | `delay_ms` | integer or null | The user's last word ended -> the client reported the reply's audio started (null until then, and without word timings) |
+| `voice` | object or null | What the voice detector heard of the turn the reply answers, beside what Google heard (below). Null when the detector is off: in a study session's chat, and in one where it failed. A record saved before the detector ran has no `voice` |
 | `features` | object of booleans | The chat type's shared features, as switched for this reply |
 | `prop` | string | The level the avatar's prop was set to for this reply (section 3.6; `""` for a chat type without the setting). A reply saved before the setting existed has no `prop` in its saved record |
 
@@ -916,12 +927,36 @@ clock (`websocket/services/speech/audio_clock.py`), which dates a moment by when
 late by one network trip. The client's report arrives one trip after the audio started, so in
 `delay_ms` the two trips cancel.
 
+The voice detector only watches: nothing in the chat acts on it yet
+(`websocket/services/speech/README.md`, "The voice detector"). Its voices are dated on the same
+audio clock as the words. The turn runs from the voice the turn's first word was said in to the
+voice its last word was, and every `at_ms` counts from when the first of those began.
+
+| `voice` field | Type | Meaning |
+|---|---|---|
+| `heard_ms` | integer or null | The user's first voice of the turn began -> the detector was sure of it (null when no voice was heard under their words: a text client, or a turn the avatar started itself) |
+| `words_ms` | integer or null | ...-> Google's first new words since then arrived, which is when the listening light comes on now |
+| `final_ms` | integer or null | The turn's last voice ended -> Google's final text arrived (negative when the final came before the voice stopped) |
+| `pauses` | array | Each pause between the turn's voices, in order: when it began (`at_ms`), how long it was (`ms`), and how many of the turn's words came before it (`words`). The detector tells apart only pauses of 320 ms or more |
+| `signs` | array | Each sign of listening the avatar gave since the turn began: `kind` (`"pause"` at a pause in their speech, `"held"` while the reply gate held the reply), when (`at_ms`), and how long after it their voice went on (`talk_ms`: negative when it already had, null when it hadn't by the time the reply was saved) |
+| `noise` | integer | Voices with no words in them since the last reply, while the avatar was quiet |
+| `noise_over_avatar` | integer | ...while the avatar's voice played (its own voice in the microphone, or a word Google missed) |
+| `no_voice` | integer | The turn's words with no voice under them (words Google may have made up from noise) |
+
 `control_state` is the complete control state (section 3.6), sent when an admin's command
 changes it, so a page showing the state stays current. The client's own commands still get
 their state back in their acks.
 
 ```json
 {"type": "control_state", "data": {"listening": "active", "response_mode": "automatic", "recording_enabled": false, "features": {"backchannels": false, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true}, "prop": "shown"}}
+```
+
+`voice_activity` says the voice detector heard a voice start (`true`) or stop (`false`), so the
+chat page can show it. A voice is heard about 0.1 s after it starts, and has stopped once 0.32 s
+of it are quiet. Only the debug-mode client gets it, not the admin listeners.
+
+```json
+{"type": "voice_activity", "data": {"voice": true}}
 ```
 
 ### 3.10 Quiet chats (web app only)
@@ -1150,7 +1185,8 @@ Things most likely to trip up a new client:
 | `ping` and `pong` | `consumers/handlers/ws_events.py` |
 | `set_feature` and the shared features (`features` in the control state) | `consumers/processing/commands.py`, `websocket/harnesses/features/` |
 | `set_prop` and the prop's levels (`prop` in the control state) | `consumers/processing/commands.py`, `websocket/harnesses/features/props/setting.py` (each chat type's levels: its harness's `PROP_LEVELS`) |
-| `reply_timing` | `websocket/services/reply_timing.py` (model calls and holds: `chat_app/services/step_timing.py`) |
+| `reply_timing` | `websocket/services/reply_timing.py` (model calls and holds: `chat_app/services/step_timing.py`; `voice`: `websocket/services/speech/voice_activity.py`) |
+| `voice_activity` | `websocket/services/speech/voice_activity.py` |
 | Debug mode (`control_state` to the client, the session's mark) | `consumers/handlers/ch_events.py`, `chat_app/services/db_services.py` |
 | Mood vocabulary (`ResponseMood`) and mood send | `websocket/harnesses/avatar.py` |
 | End/pause intent phrases | `websocket/harnesses/unguided/intents.py` |

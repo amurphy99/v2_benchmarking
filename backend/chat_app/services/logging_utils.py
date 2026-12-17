@@ -121,6 +121,11 @@ AR_H = f"{  BOLD+BRIGHT_BLUE}"
 AR_R = f"{UNBOLD+       BLUE}"
 AUDIO_REC = f"{BLUE}[{AR_H}AudioRecorder{AR_R}]"
 
+# Voice detector (main tag + highlights)
+VAD_H    = f"{  BOLD}{TEAL}"
+VAD_R    = f"{UNBOLD}{TEAL}"
+VAD_MAIN = f"{TEAL}[Voice]"
+
 # Seeding data
 SD_H = f"{  BOLD+BRIGHT_YELLOW}"
 SD_R = f"{UNBOLD+       YELLOW}"
