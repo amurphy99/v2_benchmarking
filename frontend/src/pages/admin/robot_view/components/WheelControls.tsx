@@ -40,8 +40,8 @@ const WHEEL_TURN_DEG = 15;
 // What the wheels are doing ("unknown" before Buddy's first state, "unsupported" from an older robot build)
 export type WheelStatus = "unknown" | "unsupported" | "moving" | "locked" | "unlocked";
 
-// One step button: its direction, the word under its icon, the icon, its key, and its hover text
-type WheelButton = {direction: WheelDirection; label: string; icon: IconType; shortcut: string; hint: string};
+// One step button: its direction, the word under its icon, the icon, its key (as shown, and by its place on the keyboard), and its hover text
+type WheelButton = {direction: WheelDirection; label: string; icon: IconType; shortcut: string; code: string; hint: string};
 
 // Which way each drive key points while held, by its place on the keyboard (1 is forward or left)
 const DRIVE_KEYS: Record<string, WheelDrive> = {
@@ -58,13 +58,13 @@ const DRIVE_PRESSES: Record<string, () => void> = {};
 // Step pad, row by row: forward, the two turns beside Stop, and backward (null cells stay empty)
 const WHEEL_PAD: (WheelButton | "stop" | null)[] = [
     null,
-    {direction: "forward",    label: "Forward",  icon: LuArrowUp,   shortcut: "W", hint: `One slow step forward, about ${WHEEL_STEP_CM} cm (hold W to keep driving)` },
+    {direction: "forward",    label: "Forward",  icon: LuArrowUp,   shortcut: "W", code: "KeyW", hint: `One slow step forward, about ${WHEEL_STEP_CM} cm (hold W to keep driving)` },
     null,
-    {direction: "turn_left",  label: "Left",     icon: LuRotateCcw, shortcut: "A", hint: `Turn left in place, about ${WHEEL_TURN_DEG}° (hold A to keep turning)`      },
+    {direction: "turn_left",  label: "Left",     icon: LuRotateCcw, shortcut: "A", code: "KeyA", hint: `Turn left in place, about ${WHEEL_TURN_DEG}° (hold A to keep turning)`      },
     "stop",
-    {direction: "turn_right", label: "Right",    icon: LuRotateCw,  shortcut: "D", hint: `Turn right in place, about ${WHEEL_TURN_DEG}° (hold D to keep turning)`     },
+    {direction: "turn_right", label: "Right",    icon: LuRotateCw,  shortcut: "D", code: "KeyD", hint: `Turn right in place, about ${WHEEL_TURN_DEG}° (hold D to keep turning)`     },
     null,
-    {direction: "backward",   label: "Backward", icon: LuArrowDown, shortcut: "S", hint: `One slow step backward, about ${WHEEL_STEP_CM} cm (hold S to keep driving)`},
+    {direction: "backward",   label: "Backward", icon: LuArrowDown, shortcut: "S", code: "KeyS", hint: `One slow step backward, about ${WHEEL_STEP_CM} cm (hold S to keep driving)`},
     null,
 ];
 
@@ -88,14 +88,14 @@ export default function WheelControls({disabled, robotState, body, command, onSt
     const cannotStep      = disabled || (pending !== null) || (wheels !== "unlocked");
 
     // The drive keys work while the wheels are unlocked, moving or not (Buddy refuses a drive during a step)
-    const canDrive         = !disabled && ((wheels === "unlocked") || (wheels === "moving"));
-    const {way: drive, release} = useHeldKeys(canDrive, DRIVE_KEYS, NO_DRIVE, DRIVE_PRESSES, last, DRIVE_LABEL, onDrive);
+    const canDrive                      = !disabled && ((wheels === "unlocked") || (wheels === "moving"));
+    const {way: drive, stages, release} = useHeldKeys(canDrive, DRIVE_KEYS, NO_DRIVE, DRIVE_PRESSES, command, DRIVE_LABEL, onDrive);
 
     // Stop lets go of the keys too, so a key still held does not start Buddy again
     const cells = WHEEL_PAD.map((button: WheelButton | "stop" | null): PadCell | null => {
         if (button === null)   return null;
         if (button === "stop") return {id: "stop", label: "Stop", icon: null, hint: "Stop the wheels now", disabled, onPress: (): void => { release(); onStop(); }};
-        return {id: button.direction, label: button.label, icon: button.icon, shortcut: {key: button.shortcut, live: canDrive}, hint: button.hint, disabled: cannotStep, onPress: (): void => onStep(button.direction)};
+        return {id: button.direction, label: button.label, icon: button.icon, shortcut: {key: button.shortcut, live: canDrive}, stage: stages[button.code] ?? null, hint: button.hint, disabled: cannotStep, onPress: (): void => onStep(button.direction)};
     });
 
     // Why the last step or drive ended early (null when it finished, or before any)

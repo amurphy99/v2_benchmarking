@@ -34,19 +34,19 @@ import        HeadMap                                   from "./HeadMap";
 // Size of one step (`LOOK_STEP_DEG` in the robot app's `HeadMotors`)
 const HEAD_STEP_DEG = 15;
 
-// One step button: its direction, the word under its icon, the icon, its key, and its hover text
-type HeadButton = {direction: HeadDirection; label: string; icon: IconType; shortcut: string; hint: string};
+// One step button: its direction, the word under its icon, the icon, its key (as shown, and by its place on the keyboard), and its hover text
+type HeadButton = {direction: HeadDirection; label: string; icon: IconType; shortcut: string; code: string; hint: string};
 
 // Look pad, row by row: the four steps around Stop (null cells stay empty; Center sits under the head map)
 const HEAD_PAD: (HeadButton | "stop" | null)[] = [
     null,
-    {direction: "up",    label: "Up",    icon: LuChevronUp,    shortcut: "↑", hint: `One ${HEAD_STEP_DEG}° step up (hold ↑ to keep turning)`   },
+    {direction: "up",    label: "Up",    icon: LuChevronUp,    shortcut: "↑", code: "ArrowUp",    hint: `One ${HEAD_STEP_DEG}° step up (hold ↑ to keep turning)`   },
     null,
-    {direction: "left",  label: "Left",  icon: LuChevronLeft,  shortcut: "←", hint: `One ${HEAD_STEP_DEG}° step left (hold ← to keep turning)` },
+    {direction: "left",  label: "Left",  icon: LuChevronLeft,  shortcut: "←", code: "ArrowLeft",  hint: `One ${HEAD_STEP_DEG}° step left (hold ← to keep turning)` },
     "stop",
-    {direction: "right", label: "Right", icon: LuChevronRight, shortcut: "→", hint: `One ${HEAD_STEP_DEG}° step right (hold → to keep turning)`},
+    {direction: "right", label: "Right", icon: LuChevronRight, shortcut: "→", code: "ArrowRight", hint: `One ${HEAD_STEP_DEG}° step right (hold → to keep turning)`},
     null,
-    {direction: "down",  label: "Down",  icon: LuChevronDown,  shortcut: "↓", hint: `One ${HEAD_STEP_DEG}° step down (hold ↓ to keep turning)` },
+    {direction: "down",  label: "Down",  icon: LuChevronDown,  shortcut: "↓", code: "ArrowDown",  hint: `One ${HEAD_STEP_DEG}° step down (hold ↓ to keep turning)` },
     null,
 ];
 
@@ -75,15 +75,15 @@ export default function HeadControls({disabled, head, command, onMove, onLook, o
     onStop   : () => void;                           // Stop the head now
 }): ReactElement {
     // The arrow keys turn the head while held, and C straightens it, whenever a command can go out
-    const {pending, last} = command;
-    const waiting         = disabled || (pending !== null);
-    const {way, release}  = useHeldKeys(!disabled, LOOK_KEYS, NO_LOOK, {KeyC: (): void => onMove("center")}, last, LOOK_LABEL, onLook);
+    const {pending, last}        = command;
+    const waiting                = disabled || (pending !== null);
+    const {way, stages, release} = useHeldKeys(!disabled, LOOK_KEYS, NO_LOOK, {KeyC: (): void => onMove("center")}, command, LOOK_LABEL, onLook);
 
     // A step waits for Buddy's ack of the last press; Stop needs only the socket, and lets go of the keys too
     const cells = HEAD_PAD.map((button: HeadButton | "stop" | null): PadCell | null => {
         if (button === null)   return null;
         if (button === "stop") return {id: "stop", label: "Stop", icon: null, hint: "Stop the head now, where it is", disabled, onPress: (): void => { release(); onStop(); }};
-        return {id: button.direction, label: button.label, icon: button.icon, shortcut: {key: button.shortcut, live: !disabled}, hint: button.hint, disabled: waiting, onPress: (): void => onMove(button.direction)};
+        return {id: button.direction, label: button.label, icon: button.icon, shortcut: {key: button.shortcut, live: !disabled}, stage: stages[button.code] ?? null, hint: button.hint, disabled: waiting, onPress: (): void => onMove(button.direction)};
     });
 
     // The line under the pad (an accepted step has only started; a refusal says why)

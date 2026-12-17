@@ -68,16 +68,19 @@ own screen, and only when its distance and ledge sensors allow it.
    button shows its key in its corner): Buddy drives at the same slow speeds until the
    keys are let go, and two together, such as W and A, drive a curve. Switching to
    another window or tab, pressing **Stop**, or Buddy refusing or cutting the drive short
-   lets go of the keys, and they have to be pressed again. Wheel steps ran on the robot
-   on December 14, 2026, with its sensor checks off; driving has not been run on it yet.
-   The map beside the pad shows Buddy from above as a solid circle 35 cm across, in the
-   middle of a round map 2 m across in 25 cm squares: each distance sensor's view is a
-   faint wedge, an object it sees is an arc at the distance it reads (red inside the 15
-   cm stop distance), and a sensor in error or switched off is a red cross. Where each
-   sensor sits and looks is an estimate. Under it, the seven ledge sensors are numbered
-   dots (green quiet, red alarm, amber error), since where each sits is not known yet.
-   Ledge sensor 3 is ignored by the page's warnings, so it never turns the **Ledge** row
-   red; its dot is dimmed but still shows what it reports.
+   lets go of the keys, and they have to be pressed again. While a key is held its button
+   turns blue until Buddy answers, green once Buddy has taken it up, and amber from the
+   key's release until Buddy answers that; the head's arrow keys do the same. A click
+   keeps its own look. Wheel steps ran on the robot on December 14, 2026, with its sensor
+   checks off; driving has not been run on it yet. The map beside the pad shows Buddy
+   from above as a solid circle 35 cm across, in the middle of a round map 2 m across in
+   25 cm squares: each distance sensor's view is a faint wedge, an object it sees is an
+   arc at the distance it reads (red inside the 15 cm stop distance), and a sensor in
+   error or switched off is a red cross. Where each sensor sits and looks is an estimate.
+   Under it, the seven ledge sensors are numbered dots (green quiet, red alarm, amber
+   error), since where each sits is not known yet. Ledge sensor 3 is ignored by the
+   page's warnings, so it never turns the **Ledge** row red; its dot is dimmed but still
+   shows what it reports.
 6. In the Robot Controls header, pick a **Camera FPS** (5, 10, 15, or 20). **FPS** beside
    the picture shows the rate arriving. **Video stream** in the Telemetry tab shows
    whether Buddy and the network keep up: frames asked for and arriving, Buddy's capture
