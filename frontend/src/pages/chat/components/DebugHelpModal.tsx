@@ -69,7 +69,7 @@ function HelpDialog({onClose}: {onClose: () => void}): ReactElement {
                 {/* The switches, then the numbers */}
                 <div className="flex flex-col gap-6 overflow-y-auto px-6 pb-6 sm:px-7">
                     <HelpSection entries={[SUBTITLES_LABEL, CUES_LABEL, ...Object.values(FEATURE_LABELS), PROP_LABEL]} title="Switches" />
-                    <HelpSection entries={Object.values(TIMING_LABELS)} intro="Each number shows the latest value, then what's typical for this chat (the median). Click Total wait for the latest reply's breakdown." title="Timing" />
+                    <HelpSection entries={Object.values(TIMING_LABELS)} intro="A reply's number shows the latest value, then what's typical for this chat (the median). Server ↔ Page shows a recent average, then the whole session's. Click Total wait for the latest reply's breakdown. How the voice detector compares with Google is on the chat's history page." title="Timing" />
                     <HelpSection entries={Object.values(STAGE_LABELS)} intro="The parts of a reply's wait, in the order they happen." title="The breakdown" />
                 </div>
             </div>

@@ -36,7 +36,8 @@ the same way, and closes the browser's audio timeline with it.
 Commands go out through `sendCommand`, and every ack's control state is kept
 (`controlState`). For debug mode, the page can hide the backend's cues on the
 avatar (`hideCues`, `useCueHiding`), ping the backend to time the round trip
-(`pingMs`, `onLatency`), and hear each reply's timing (`onReplyTiming`).
+(`pingMs`, `onLatency`), and hear each reply's timing (`onReplyTiming`) and each
+voice the voice detector hears start and stop (`onVoiceActivity`).
 
 */
 import      { useQueryClient                           } from "@tanstack/react-query";
@@ -98,6 +99,7 @@ export default function useLiveChat({
     extraQuery = "",   // The chat type's socket parameters, already encoded ("chat_type=map_task")
     onCommandAck,      // A command's ack arrived (its control state is kept as `controlState` too)
     onReplyTiming,     // Debug mode: a reply's timing arrived (once it is saved, and again once its audio started)
+    onVoiceActivity,   // Debug mode: the voice detector heard a voice start (true) or stop
     onLatency,         // A ping's round trip came back, in ms
     pingMs   = null,   // Ping the backend this often while connected (null: never)
     hideCues = false,  // Keep the backend's cues off the avatar (debug mode's switch acts in the browser only)
@@ -121,6 +123,7 @@ export default function useLiveChat({
     extraQuery        ?: string;
     onCommandAck      ?: (ack    : CommandAck       ) => void;
     onReplyTiming     ?: (timing : ReplyTimingFrame ) => void;
+    onVoiceActivity   ?: (voice  : boolean          ) => void;
     onLatency         ?: (ms     : number           ) => void;
     pingMs            ?: number | null;
     hideCues          ?: boolean;
@@ -264,6 +267,7 @@ export default function useLiveChat({
         onCommandAck       : onAck,
         onControlState     : setControlState,
         onReplyTiming      : (timing: ReplyTimingFrame) => onReplyTiming?.(timing),
+        onVoiceActivity    : (voice: boolean) => onVoiceActivity?.(voice),
         onPong             : (clientTs: number) => onLatency?.(Date.now() - clientTs),
 	});
     socketSendRef.current = send;

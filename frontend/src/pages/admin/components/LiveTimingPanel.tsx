@@ -16,16 +16,15 @@ import type { ReactElement } from "react";
 
 // From this project
 import type { ReplyTimingFrame                                } from "@/hooks/live-chat/debugFrames";
-import type { TimingName                                      } from "@/pages/common/debug/debugLabels";
 import      { STAGE_LABELS, TIMING_LABELS                     } from "@/pages/common/debug/debugLabels";
-import type { ChatTimings, ReplyStage                         } from "@/pages/common/debug/useChatTimings";
+import type { ChatTimings, ReplyNumberName, ReplyStage        } from "@/pages/common/debug/useChatTimings";
 import      { featuresOff, formatMs, replyStages, replyWaitMs } from "@/pages/common/debug/useChatTimings";
 
 // Replies the tab lists (the typical values count every reply)
 const LIVE_TIMING_RECENT_REPLIES = 12;
 
 // The numbers the tab shows, in order (the page's own round trip is its Latency pill)
-const LIVE_TIMING_NUMBERS: TimingName[] = ["delay", "llm", "check", "tts"];
+const LIVE_TIMING_NUMBERS: ReplyNumberName[] = ["delay", "llm", "check", "tts"];
 
 
 // ================================================================================
@@ -42,7 +41,7 @@ export function LiveTimingPanel({timings, replies, withProp}: {
         <div className="flex flex-col gap-3">
             {/* Each number (hover one for what it measures) */}
             <div className="grid grid-cols-2 gap-2">
-                {LIVE_TIMING_NUMBERS.map((name: TimingName) => (
+                {LIVE_TIMING_NUMBERS.map((name: ReplyNumberName) => (
                     <div key={name} className="rounded-xl border border-admin-border bg-admin-panel shadow-sm px-3 py-2" title={TIMING_LABELS[name].help}>
                         <div className="text-[11px] uppercase font-semibold tracking-wide text-admin-subtext">{TIMING_LABELS[name].label}</div>
                         <div className="text-lg font-semibold text-admin-text">{formatMs(timings[name].last)}</div>

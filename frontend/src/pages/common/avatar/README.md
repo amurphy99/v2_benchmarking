@@ -771,6 +771,8 @@ avatar back to listening with its map down (the shared `BackToListening` cue). S
      │
      ├── common/debug/                     # What the chat page's debug mode and the admin pages share
      │   ├── useChatTimings.ts             # Each reply's timing and the round trips, the averages, and the breakdown helpers
+     │   ├── voiceComparison.ts            # The voice detector beside Google, over a chat's replies (the history page's card)
+     │   ├── VoiceComparisonTable.tsx      # That comparison, drawn as three small tables
      │   └── debugLabels.ts                # What each switch and timing number is called, and one line on each
      │
      ├── chat/

@@ -9,7 +9,7 @@ frame type goes to its own callback. The frames only some chat types send
 where they arrive: a malformed avatar frame gets one warning and a rejection
 sent back (`onAvatarRejected`), and a task card or reveal this page can't show
 is dropped with a warning. Command acks and the debug-mode frames
-(`control_state`, `reply_timing`, `pong`) are checked here too (`debugFrames`),
+(`control_state`, `reply_timing`, `voice_activity`, `pong`) are checked here too (`debugFrames`),
 and one that doesn't match is dropped with a warning. So is a committed message
 echo (`message`) without a role and text; the page counts the echoes, and plays
 replies from `llm_response`. The frames about a reply's audio after it was sent
@@ -29,6 +29,7 @@ import type { AvatarFeedback, AvatarPlan, AvatarSetup } from "@/hooks/live-chat/
 import type { ReplyTimingFrame                        } from "@/hooks/live-chat/debugFrames";
 import      { parseCommandAck, parseControlState      } from "@/hooks/live-chat/debugFrames";
 import      { parsePong, parseReplyTiming             } from "@/hooks/live-chat/debugFrames";
+import      { parseVoiceActivity                      } from "@/hooks/live-chat/debugFrames";
 import type { TaskCard                                } from "@/hooks/live-chat/taskCardFrame";
 import      { parseTaskCard                           } from "@/hooks/live-chat/taskCardFrame";
 import type { TaskReveal                              } from "@/hooks/live-chat/taskRevealFrame";
@@ -67,6 +68,7 @@ export default function useChatSocket({
     onCommandAck       = (ack       : CommandAck      ) => {},  // A command's ack arrived, with the complete control state
     onControlState     = (state     : ControlState    ) => {},  // Debug mode: an admin's command changed the control state
     onReplyTiming      = (timing    : ReplyTimingFrame) => {},  // Debug mode: a reply's timing (again once its audio started)
+    onVoiceActivity    = (voice     : boolean         ) => {},  // Debug mode: the voice detector heard a voice start (true) or stop
     onPong             = (clientTs  : number          ) => {},  // A ping came back (its own send time, on this page's clock)
 }) {
     // WebSocket setup    
@@ -84,10 +86,10 @@ export default function useChatSocket({
     // --------------------------------------------------------------------------------
     // Callback props often receive a new identity on every parent render. Keep the WebSocket
     // message handler stable while still invoking the newest callback implementations.
-    const handlersRef = useRef({onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong});
+    const handlersRef = useRef({onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onVoiceActivity, onPong});
     useEffect(() => {
-        handlersRef.current = {onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong};
-    }, [onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onPong]);
+        handlersRef.current = {onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onVoiceActivity, onPong};
+    }, [onLLMResponse, onScores, onUserUtt, onAudio, onRobotAction, onStreamStatus, onChatClosed, onRecordingStatus, onCancelAudio, onPauseAudio, onResumeAudio, onReplyCutOff, onAvatarSetup, onAvatarPlan, onAvatarRejected, onTaskCard, onTaskReveal, onCommittedMessage, onConnectionClosed, onCommandAck, onControlState, onReplyTiming, onVoiceActivity, onPong]);
 
     const onMessage = useCallback((event: MessageEvent) => {
         // One malformed backend frame should not break handling of later socket messages
@@ -181,6 +183,11 @@ export default function useChatSocket({
             const timing = parseReplyTiming(data);
             if (timing !== null) { handlers.onReplyTiming(timing); }
             else                 { console.warn("Dropped a malformed reply_timing frame"); }
+        }
+        else if (type === "voice_activity"  ) {
+            const voice = parseVoiceActivity(data);
+            if (voice !== null) { handlers.onVoiceActivity(voice); }
+            else                { console.warn("Dropped a malformed voice_activity frame"); }
         }
 
         // A ping coming back (its fields sit at the frame's top level)

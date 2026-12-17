@@ -1,14 +1,18 @@
-/* Reply timing for debug mode and the admin pages: each reply's stages, and what's typical.
+/* Reply timing for debug mode and the admin pages: stages and typical values.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/common/debug/useChatTimings`
 
 The hook keeps every reply's timing from the backend's `reply_timing` frames (a
 later frame for the same reply replaces the earlier one, adding the wait the
 participant heard) and every ping's round trip, and works out each number the
-pills show: the latest value, and the chat's typical one (its median, which one
-odd reply can't move). A reply without that stage (a scripted line makes no
-model call) leaves it out of that number. The chat page's debug mode and the
-admin live chat page both use it.
+pills show. A reply's number shows the latest value, and the chat's typical one
+(its median, which one odd reply can't move). A reply without that stage (a
+scripted line makes no model call) leaves it out of that number. The round trip
+is timed every few seconds, so one ping says little: it shows a recent average
+that leans on the newest pings, and the whole session's average, as the robot
+page shows its own (`RunningStat`, which that page uses too). The hook also keeps
+whether the voice detector hears a voice right now (`voice_activity`, debug mode
+only). The chat page's debug mode and the admin live chat page both use it.
 
 The helpers read one reply's record (`ReplyTiming`, live or saved with its
 message), so the admin history page uses them too: the wait the participant
@@ -36,17 +40,27 @@ const REPLY_CHECK_LABEL = "check";
 // The soonest Google returns a final after the last word (a record that says sooner has its clock off)
 const FINAL_SOONEST_MS = 500;
 
-// A wait shorter than this is only the reply starting, so a breakdown leaves it out
-const REPLY_WAIT_SHOWN_MS = 100;
+// A wait shorter than this is only the reply starting, so a breakdown or a table leaves it out
+export const REPLY_WAIT_SHOWN_MS = 100;
+
+// Share of a recent average the newest sample takes (the robot page's backend uses the same: `RECENT_READING_SHARE`
+// in `experimental/buddy/config.py`)
+const RECENT_SAMPLE_SHARE = 0.125;
 
 // One model call in a reply's timing
 export type ModelCall = ReplyTiming["calls"][number];
 
-// One number on the pills: the latest value, and their median (both null before the first)
+// One reply number on the pills: the latest value, and their median (both null before the first)
 export type TimingStat = {last: number | null; typical: number | null};
 
-// Everything the pills and the breakdown show: each number, and the latest reply's whole record
-export type ChatTimings = Record<TimingName, TimingStat> & {lastReply: ReplyTimingFrame | null};
+// The numbers each reply gives (every timing number but the round trip)
+export type ReplyNumberName = Exclude<TimingName, "network">;
+
+// What two averages need: one that leans on the newest samples, and one of every sample (no list is kept)
+export type RunningStat = {recent: number | null; sum: number; count: number};
+
+// Everything the pills and the breakdown show: each reply number, the round trip, and the latest reply's whole record
+export type ChatTimings = Record<ReplyNumberName, TimingStat> & {network: RunningStat; lastReply: ReplyTimingFrame | null};
 
 // One stage of a reply's wait: which, how long it took, and any detail on it
 export type ReplyStage = {name: StageName; ms: number | null; parts?: string[]};
@@ -69,6 +83,11 @@ export function replyWaitMs(timing: ReplyTiming): number | null {
     if (timing.delay_ms === null) return null;
     const asked = (timing.wait_for === "paused") || (timing.wait_for === "manual");
     return timing.delay_ms - ((asked ? timing.stt_ms : timing.avatar_until_ms) ?? 0);
+}
+
+// Their last word -> Google's final text (before version 2 of the record, any wait to start was in it too)
+export function replyFinalMs(timing: ReplyTiming): number | null {
+    return timing.final_ms ?? timing.stt_ms;
 }
 
 // Whether a record's word times can't be right (see the NOTE above)
@@ -110,8 +129,8 @@ export function replyStages(timing: ReplyTiming): ReplyStage[] {
     const {stt_ms, generate_ms, tts_ms, hold_ms, delay_ms} = timing;
 
     // Before version 2, recognition and any wait were one number
-    const finalMs = timing.final_ms ?? stt_ms;
-    const waitMs  = timing.wait_ms  ?? null;
+    const finalMs = replyFinalMs(timing);
+    const waitMs  = timing.wait_ms ?? null;
 
     // Starting to play counts from when the reply could: it was made, and the avatar's last one was over
     const starting = ((stt_ms !== null) && (tts_ms !== null) && (delay_ms !== null))
@@ -163,6 +182,24 @@ export function timingStat(values: (number | null)[]): TimingStat {
 }
 
 
+// --------------------------------------------------------------------------------
+// Running Averages
+// --------------------------------------------------------------------------------
+// A stat before its first sample
+export const EMPTY_STAT: RunningStat = {recent: null, sum: 0, count: 0};
+
+// Add one sample (the recent average starts as the first sample, then moves a share of the way to each new one)
+export function addSample(stat: RunningStat, value: number): RunningStat {
+    const recent = (stat.recent === null) ? value : stat.recent + ((value - stat.recent) * RECENT_SAMPLE_SHARE);
+    return {recent, sum: stat.sum + value, count: stat.count + 1};
+}
+
+// Average of every sample so far (null before the first)
+export function averageOf(stat: RunningStat): number | null {
+    return (stat.count > 0) ? (stat.sum / stat.count) : null;
+}
+
+
 // ================================================================================
 // Chat Timings
 // ================================================================================
@@ -170,11 +207,14 @@ export function timingStat(values: (number | null)[]): TimingStat {
 export function useChatTimings(): {
     timings         : ChatTimings;                         // Each number, and the latest reply's record
     replies         : ReplyTimingFrame[];                  // Every reply's record, oldest first
+    voiceHeard      : boolean;                             // The voice detector hears a voice right now
     noteReplyTiming : (timing: ReplyTimingFrame) => void;  // A `reply_timing` frame arrived
     noteLatency     : (ms: number) => void;                // A ping's round trip came back
+    noteVoice       : (voice: boolean) => void;            // A `voice_activity` frame arrived: a voice started, or stopped
 } {
-    const [replies, setReplies] = useState<ReplyTimingFrame[]>([]);
-    const [pings,   setPings  ] = useState<number[]>([]);
+    const [replies,    setReplies   ] = useState<ReplyTimingFrame[]>([]);
+    const [network,    setNetwork   ] = useState<RunningStat>(EMPTY_STAT);
+    const [voiceHeard, setVoiceHeard] = useState(false);
 
     // A reply's later frame replaces its earlier one in place
     const noteReplyTiming = useCallback((timing: ReplyTimingFrame): void => {
@@ -183,18 +223,20 @@ export function useChatTimings(): {
             : [...known, timing]);
     }, []);
 
-    // Each ping's round trip
-    const noteLatency = useCallback((ms: number): void => { setPings((known: number[]) => [...known, ms]); }, []);
+    // Each ping's round trip, and each voice the detector hears start and stop
+    const noteLatency = useCallback((ms: number): void => { setNetwork((stat: RunningStat) => addSample(stat, ms)); }, []);
+    const noteVoice   = useCallback((voice: boolean): void => { setVoiceHeard(voice); }, []);
 
-    // Each number's latest value and typical one
+    // Each reply number's latest value and typical one, and the round trip's two averages
     const timings = useMemo((): ChatTimings => ({
-        network   : timingStat(pings),
+        network,
         delay     : timingStat(replies.map(replyWaitMs)),
+        stt       : timingStat(replies.map(replyFinalMs)),
         llm       : timingStat(replies.map(replyLlmMs)),
         check     : timingStat(replies.map(replyCheckMs)),
         tts       : timingStat(replies.map((reply: ReplyTimingFrame) => reply.tts_ms)),
         lastReply : (replies.length > 0) ? replies[replies.length - 1] : null,
-    }), [replies, pings]);
+    }), [replies, network]);
 
-    return {timings, replies, noteReplyTiming, noteLatency};
+    return {timings, replies, voiceHeard, noteReplyTiming, noteLatency, noteVoice};
 }

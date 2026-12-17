@@ -3,9 +3,10 @@
 `@frontend/src/hooks/live-chat/debugFrames`
 
 Every command the page sends gets a `command_ack` carrying the complete control
-state. In debug mode the backend also sends each reply's timing (`reply_timing`)
-and any control state an admin's command changed (`control_state`), and the page's
-pings get a `pong`. The shapes are in
+state. In debug mode the backend also sends each reply's timing (`reply_timing`),
+any control state an admin's command changed (`control_state`), and each voice
+the voice detector hears start and stop (`voice_activity`), and the page's pings
+get a `pong`. The shapes are in
 `backend/chat_app/websocket/consumers/CLIENT_PROTOCOL.md` (§2.7, §3.6, §3.9).
 Each is checked here, where it arrives: one that doesn't match comes back as
 null, for the socket to drop with a warning.
@@ -121,6 +122,11 @@ export function parseCommandAck(data: unknown): CommandAck | null {
     if ((typeof id !== "string") || ((name !== null) && (typeof name !== "string")) || (typeof ok !== "boolean")) return null;
     if (((message !== null) && (typeof message !== "string")) || (state === null))                               return null;
     return {id, name, ok, message, state};
+}
+
+// Whether the voice detector hears a voice now, from a `voice_activity` frame's data
+export function parseVoiceActivity(data: unknown): boolean | null {
+    return (isRecord(data) && (typeof data.voice === "boolean")) ? data.voice : null;
 }
 
 // The client timestamp a `pong` echoes (the whole frame: `client_ts` sits at its top level)

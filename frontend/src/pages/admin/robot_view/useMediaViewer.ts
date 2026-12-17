@@ -32,14 +32,16 @@ first image whose count has reached the ack's is the one.
 import { createContext, useCallback, useEffect, useRef, useState } from "react";
 
 // From this project
-import      { getAccess                                                         } from "@/context/AuthProvider";
-import type { DrivenPath                                                        } from "./drivenPath";
-import      { extendPath                                                        } from "./drivenPath";
-import type { ClockSample, RunningStat                                          } from "./linkTiming";
-import      { EMPTY_STAT, addSample, clockSample, keepClockSample, videoDelayMs } from "./linkTiming";
-import      { parseImageMessage, parseViewerFrame                               } from "./mediaFrames";
-import      { isMoving                                                          } from "./useHeldKeys";
-import      { VisionStore                                                       } from "./visionStore";
+import      { getAccess                                  } from "@/context/AuthProvider";
+import type { RunningStat                                } from "@/pages/common/debug/useChatTimings";
+import      { EMPTY_STAT, addSample                      } from "@/pages/common/debug/useChatTimings";
+import type { DrivenPath                                 } from "./drivenPath";
+import      { extendPath                                 } from "./drivenPath";
+import type { ClockSample                                } from "./linkTiming";
+import      { clockSample, keepClockSample, videoDelayMs } from "./linkTiming";
+import      { parseImageMessage, parseViewerFrame        } from "./mediaFrames";
+import      { isMoving                                   } from "./useHeldKeys";
+import      { VisionStore                                } from "./visionStore";
 import type { HeadDrive, ImageHeader, LinkState, MediaSession, ProgramFrame, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample, VisionCommand, WheelDrive } from "./mediaFrames";
 
 // Delay before reconnecting an interrupted viewer socket

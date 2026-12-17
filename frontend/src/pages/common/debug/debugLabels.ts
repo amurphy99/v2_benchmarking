@@ -7,8 +7,12 @@ and the admin live chat page (its feature switches and Timing tab), and the
 protocol designer (its prop setting). A shared feature is keyed by its backend
 name (the `set_feature` command's `feature`, as `ChatMode.features` and the
 control state list it), and a prop level by the `set_prop` command's `level`.
-Each switch also has an icon for its pill. The stages are the parts of a reply's
-wait, in the order they happen.
+Each switch also has an icon for its pill. A timing pill's name is short so all
+six fit in one row. The stages are the parts of a reply's wait, in the order they
+happen. The history page groups them in three, each in its own color: Google
+recognizing their words (STT), writing the reply, and its speech (TTS: making it,
+then getting it to the page and playing it). The voice detector's rows name what
+its comparison with Google shows there (`voiceComparison.ts`).
 
 */
 import type { IconType                                                                                                  } from "react-icons";
@@ -24,11 +28,18 @@ export type DebugLabel = {label: string; help: string};
 export type SwitchLabel = DebugLabel & {icon: IconType};
 
 // The timing numbers, by the field `useChatTimings` keeps each one in
-export type TimingName = "network" | "delay" | "llm" | "check" | "tts";
+export type TimingName = "network" | "delay" | "stt" | "llm" | "check" | "tts";
 
-// The stages of a reply's wait (`replyStages`), and one's name: in full, and short for a line of them
+// The stages of a reply's wait (`replyStages`), and one's name (in full, and short for a line of them)
 export type StageName  = "recognizing" | "waiting" | "writing" | "speech" | "starting";
 export type StageLabel = DebugLabel & {short: string};
+
+// The history page's groups of stages, and one's name and color (its headings' highlight, and its part of the bar)
+export type StageGroupName  = "stt" | "writing" | "tts";
+export type StageGroupLabel = StageLabel & {color: string};
+
+// The rows of the voice detector's comparison with Google (`VoiceComparison`)
+export type VoiceRowName = "listening" | "thinking" | "early" | "given" | "clashed" | "noise" | "noVoice";
 
 // The chat page's own switches (both act in that browser only)
 export const SUBTITLES_LABEL: SwitchLabel = {label: "Subtitles", icon: BsBadgeCc, help: "What the participant said and the avatar's reply, as text under the avatar."};
@@ -69,20 +80,39 @@ export const REPLY_CHECK_FEATURES: readonly string[] = ["turn_end", "misheard"];
 
 // The timing numbers, in the order the pills show them
 export const TIMING_LABELS: Record<TimingName, DebugLabel> = {
-    delay   : {label: "Total wait", help: "The silence before the avatar spoke: from the end of the participant's last word. If they spoke over the avatar it counts from when the avatar stopped, and if the chat was paused, from when it resumed."},
-    network : {label: "Network",    help: "The round trip between this page and the server, from a ping every few seconds. It's the part of every wait that depends on where the browser is."},
-    llm     : {label: "Model",      help: "The language model writing the reply (the reply check isn't counted)."},
-    check   : {label: "Check",      help: "The reply check's own model call, which runs alongside the reply."},
-    tts     : {label: "Speech",     help: "Making the speech for the reply's first sentence (the rest is made while it plays)."},
+    delay   : {label: "Total wait",    help: "The silence before the avatar spoke: from the end of the participant's last word. If they spoke over the avatar it counts from when the avatar stopped, and if the chat was paused, from when it resumed."},
+    stt     : {label: "STT Delay",     help: "From the end of the participant's last word to Google's final text of what they said. The microphone lights up while the voice detector hears a voice (it only watches: nothing in the chat waits for it)."},
+    llm     : {label: "Response",      help: "The language model writing the reply (the reply check isn't counted)."},
+    check   : {label: "Reply Check",   help: "The reply check's own model call, which runs alongside the reply."},
+    tts     : {label: "TTS Synth",     help: "Google making the speech for the reply's first sentence: from asking for it until all its audio has come back and gone out to the page. The rest is made while it plays."},
+    network : {label: "Server ↔ Page", help: "Round trip: this page's ping to the server and back, every few seconds. The big number is a recent average, which leans on the newest pings; the small one is the whole session's average."},
 };
 
 // The stages of a reply's wait, in order
 export const STAGE_LABELS: Record<StageName, StageLabel> = {
-    recognizing : {short: "Recognizing", label: "Recognizing their words", help: "From the end of the participant's last word to Google's final text of what they said."},
-    waiting     : {short: "Waiting",     label: "Waiting to start",        help: "The text was ready, but the reply couldn't start yet: the avatar was still talking, or the chat was paused."},
-    writing     : {short: "Writing",     label: "Writing the reply",       help: "Everything it took to work the reply out: the model, the reply check beside it, and any time the reply was held back."},
-    speech      : {short: "Speech",      label: "Making the speech",       help: TIMING_LABELS.tts.help},
-    starting    : {short: "Starting",    label: "Starting to play",        help: "Saving the reply, sending its audio, and the short buffer the browser keeps before it plays."},
+    recognizing : {short: "STT",              label: "STT Delay",         help: "From the end of the participant's last word to Google's final text of what they said."},
+    waiting     : {short: "Wait",             label: "Wait?",             help: "The text was ready, but the reply couldn't start yet: the avatar was still talking, the chat was paused, replies were off until asked for, or a reply that was cut off was being recorded."},
+    writing     : {short: "Writing",          label: "Writing the reply", help: "Everything it took to work the reply out: the model, the reply check beside it, and any time the reply was held back."},
+    speech      : {short: "TTS Synth",        label: "TTS Synthesis",     help: TIMING_LABELS.tts.help},
+    starting    : {short: "Network + buffer", label: "Network + buffer",  help: "Saving the reply, sending its audio to the page, and the short buffer the browser keeps before it plays."},
+};
+
+// The history page's groups of stages, in order, each in its own color
+export const STAGE_GROUP_LABELS: Record<StageGroupName, StageGroupLabel> = {
+    stt     : {short: "STT", label: "STT", color: "bg-sky-300",    help: STAGE_LABELS.recognizing.help},
+    writing : {...STAGE_LABELS.writing,          color: "bg-violet-300"},
+    tts     : {short: "TTS", label: "TTS", color: "bg-amber-300",  help: "The reply's first sentence becoming sound: Google synthesizing it, then the network and the browser's buffer until it plays."},
+};
+
+// The voice detector's comparison with Google, row by row
+export const VOICE_LABELS: Record<VoiceRowName, DebugLabel> = {
+    listening : {label: "Listening light, after they start", help: "How soon after the participant starts speaking the avatar can show it's listening. Now: when Google's first words come. With the detector: when it hears their voice."},
+    thinking  : {label: "Thinking light, after they stop",   help: "How soon after the participant stops speaking the reply starts. Now: when Google's final text comes. With the detector: once their pause is as long as the one picked to end a turn."},
+    early     : {label: "Replies started too early",         help: "Pauses inside a turn at least this long: a reply would have started there and been dropped when they went on. Now: the replies dropped because they went on."},
+    given     : {label: "Given",                             help: "Signs of listening (\"mm-hm\") at pauses at least this long, by the rules the avatar uses now: a few words first, and a few seconds since its last sign. Now: the signs given at pauses."},
+    clashed   : {label: "…just as they went on talking",     help: "Of those signs, the ones given less than an \"mm-hm\"'s length before the participant went on, or after they already had."},
+    noise     : {label: "Voices with no words",              help: "Sounds the detector took for a voice, with no words from Google in them: background noise, the avatar's own voice reaching the microphone, or a word Google missed."},
+    noVoice   : {label: "Words with no voice",               help: "Words Google heard where the detector heard no voice. Google may have made them up from noise."},
 };
 
 // Why a reply waited to start, in words (`ReplyTiming.wait_for`)

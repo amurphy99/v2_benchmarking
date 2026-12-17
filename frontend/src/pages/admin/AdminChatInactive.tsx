@@ -15,19 +15,22 @@ planning, or speech elicitation chat also gets a button beside it, styled like
 its chat type's pill on the session cards, that opens its task details page
 (`AdminTaskDetails`: its maps, decisions, or threads, with stats). Under it all,
 the Response timing card shows how long each reply took (`ResponseTimingCard`),
-and the header marks a session started in debug mode.
+the Voice detection card what the avatar's cues would have done if they followed
+the voice detector (`VoiceComparisonCard`, for a chat it heard), and the header
+marks a session started in debug mode.
 
 */
 import { useNavigate, useParams } from "react-router-dom";
 import { LuChevronRight, LuPlay } from "react-icons/lu";
 
 // Components
-import { SessionHeader      } from "./components/admin_header/SessionHeader";
-import { SessionHistory     } from "./components/common/SessionHistory";
-import { AnalysisPanel      } from "./components/analysis/AnalysisPanel";
-import { ResponseTimingCard } from "./components/ResponseTimingCard";
-import { AdminPage          } from "./components/ui/AdminPage";
-import { AdminButton        } from "./components/ui/AdminButton";
+import { SessionHeader       } from "./components/admin_header/SessionHeader";
+import { SessionHistory      } from "./components/common/SessionHistory";
+import { AnalysisPanel       } from "./components/analysis/AnalysisPanel";
+import { ResponseTimingCard  } from "./components/ResponseTimingCard";
+import { VoiceComparisonCard } from "./components/VoiceComparisonCard";
+import { AdminPage           } from "./components/ui/AdminPage";
+import { AdminButton         } from "./components/ui/AdminButton";
 
 // Misc. Helpers
 import { useChatSession                                             } from "@/hooks/queries/useChatSessions";
@@ -92,9 +95,10 @@ export function AdminChatInactive() {
 
             {/* Page Body (a task chat's task is on its details page) */}
             <div className="px-4 md:px-6 pt-4 pb-6 flex flex-col gap-6">
-                <AnalysisPanel      session={session} />
-                <SessionHistory     session={session} />
-                <ResponseTimingCard session={session} />
+                <AnalysisPanel       session={session} />
+                <SessionHistory      session={session} />
+                <ResponseTimingCard  session={session} />
+                <VoiceComparisonCard session={session} />
             </div>
         </AdminPage>
     );

@@ -1,4 +1,4 @@
-/* Latency math for the robot page: running stats, clocks, and video delay.
+/* Latency math for the robot page: clocks and video delay.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/linkTiming`
 
@@ -11,35 +11,13 @@ gives the video delay: how old the picture is when it arrives.
 
 Each offset takes the other side's clock reading as the middle of one round
 trip, so it can be wrong by up to half that round trip. The quickest recent
-round trip is used, and the delay is shown as an estimate.
+round trip is used, and the delay is shown as an estimate. The averages the
+page shows beside each reading are shared with the chat page's debug mode
+(`RunningStat` in `pages/common/debug/useChatTimings`).
 
 */
 // Recent pongs the backend's clock offset is picked from (the quickest one)
 const CLOCK_SAMPLES_KEPT = 10;
-
-// Share of a recent average the newest sample takes (`RECENT_READING_SHARE` in the backend's `config.py`)
-const RECENT_SAMPLE_SHARE = 0.125;
-
-
-// --------------------------------------------------------------------------------
-// Running Stats
-// --------------------------------------------------------------------------------
-// What two averages need: one that leans on the newest samples, and one of every sample (no list is kept)
-export type RunningStat = {recent: number | null; sum: number; count: number};
-
-// A stat before its first sample
-export const EMPTY_STAT: RunningStat = {recent: null, sum: 0, count: 0};
-
-// Add one sample (the recent average starts as the first sample, then moves a share of the way to each new one)
-export function addSample(stat: RunningStat, value: number): RunningStat {
-    const recent = (stat.recent === null) ? value : stat.recent + ((value - stat.recent) * RECENT_SAMPLE_SHARE);
-    return {recent, sum: stat.sum + value, count: stat.count + 1};
-}
-
-// Average of every sample so far (null before the first)
-export function averageOf(stat: RunningStat): number | null {
-    return (stat.count > 0) ? (stat.sum / stat.count) : null;
-}
 
 
 // --------------------------------------------------------------------------------

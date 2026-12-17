@@ -30,12 +30,13 @@ admin Participants page) also gets the debug panel under the controls and the
 timing pills under the title. The panel switches the subtitles, the cues (in
 this browser only, so its chats always run `condition=cues`), and the chat
 type's shared features (`useFeatureSwitches`). The pills show the round trip to
-the backend and each reply's stages (`useChatTimings`). The panel's subtitles
-switch never changes what the socket sent as the chat started.
+the backend and each reply's stages (`useChatTimings`), and the voice detector's
+light while it hears a voice (out whenever the microphone is). The panel's
+subtitles switch never changes what the socket sent as the chat started.
 
 */
 import type { ReactElement, ReactNode } from "react";
-import      { useState                } from "react";
+import      { useEffect, useState     } from "react";
 import        toast                     from "react-hot-toast";
 import type { IconType                } from "react-icons";
 import      { BsLockFill, BsSliders   } from "react-icons/bs";
@@ -99,7 +100,7 @@ export function Chat(): ReactElement {
     const debugMode = isFetchedAfterMount && settings.debug_mode;
     const [cuesShown,     setCuesShown    ] = useState(true);
     const [showDebugHelp, setShowDebugHelp] = useState(false);
-    const { timings, noteReplyTiming, noteLatency } = useChatTimings();
+    const { timings, voiceHeard, noteReplyTiming, noteLatency, noteVoice } = useChatTimings();
 
     // --------------------------------------------------------------------------------
     // The Chat
@@ -117,14 +118,18 @@ export function Chat(): ReactElement {
     const stage = useChatStage({
         model,
         subtitles,
-        query         : (setup: ChatStartSetup | null): string => chatModeQuery(mode, variant, debugMode || cues, setup),
+        query           : (setup: ChatStartSetup | null): string => chatModeQuery(mode, variant, debugMode || cues, setup),
         onCommandAck,
-        onReplyTiming : noteReplyTiming,
-        onLatency     : noteLatency,
-        pingMs        : debugMode ? CHAT_PING_MS : null,
-        hideCues      : debugMode && !cuesShown,
+        onReplyTiming   : noteReplyTiming,
+        onVoiceActivity : noteVoice,
+        onLatency       : noteLatency,
+        pingMs          : debugMode ? CHAT_PING_MS : null,
+        hideCues        : debugMode && !cuesShown,
     });
     const { started, chatOver } = stage;
+
+    // The voice detector's light goes out with the microphone (a pause or the chat's end)
+    useEffect(() => { if (!stage.recording) noteVoice(false); }, [stage.recording, noteVoice]);
 
     // Debug mode's switches for the chat type's shared features, and its choice of the avatar's prop level
     // (debug mode's chats always run with cues, so the prop starts where cues start it)
@@ -180,7 +185,7 @@ export function Chat(): ReactElement {
             </div>
 
             {/* Debug mode: each reply's total delay and its stages, and the round trip */}
-            {debugMode ? <TimingPills features={mode.features} timings={timings} /> : null}
+            {debugMode ? <TimingPills features={mode.features} timings={timings} voiceHeard={voiceHeard} /> : null}
         </header>
     );
 

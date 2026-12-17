@@ -38,10 +38,9 @@ import type { IconType     } from "react-icons";
 import      { BsArrowLeftRight, BsCameraVideo, BsJoystick, BsRobot, BsWifi } from "react-icons/bs";
 
 // From this project
-import      { formatMs    } from "@/pages/common/debug/useChatTimings";
-import      { averageOf   } from "../linkTiming";
-import type { LinkState   } from "../mediaFrames";
-import type { PageLatency } from "../useMediaViewer";
+import      { averageOf, formatMs } from "@/pages/common/debug/useChatTimings";
+import type { LinkState           } from "../mediaFrames";
+import type { PageLatency         } from "../useMediaViewer";
 
 // One tile: what it measures, its two averages, and its look
 type LatencyTile = {

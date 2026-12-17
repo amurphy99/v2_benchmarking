@@ -21,8 +21,9 @@ Ending asks first. The page shows its own question while `askingToEnd` is set
 `cancelEnd`. Nothing here leaves the page when the chat ends, however it ends:
 `chatOver` is set, and the page swaps the controls for its own end bar.
 
-A page in debug mode also hears each command's ack and each reply's timing,
-times the round trip to the backend, and can hide the cues in its browser.
+A page in debug mode also hears each command's ack, each reply's timing, and
+each voice the voice detector hears start and stop, times the round trip to the
+backend, and can hide the cues in its browser.
 
 */
 import type { RefObject                   } from "react";
@@ -79,18 +80,19 @@ export type ChatStageState = {
 // Chat Stage
 // ================================================================================
 // Run one chat, and keep what its page shows and where it is
-export function useChatStage({model, subtitles, query, onCommandAck, onReplyTiming, onLatency, pingMs = null, hideCues = false}: {
+export function useChatStage({model, subtitles, query, onCommandAck, onReplyTiming, onVoiceActivity, onLatency, pingMs = null, hideCues = false}: {
     // The chat
     model     : string | null;                              // The avatar showing (null while the settings load)
     subtitles : boolean;                                    // Whether the caption shows now (the first start sends it)
     query     : (setup: ChatStartSetup | null) => string;   // The socket's query: what the chat is, with its setup once it has started
 
     // What a page in debug mode adds
-    onCommandAck?  : ((ack: CommandAck) => void) | undefined;            // A command's ack arrived
-    onReplyTiming? : ((timing: ReplyTimingFrame) => void) | undefined;   // A reply's timing arrived
-    onLatency?     : ((ms: number) => void) | undefined;                 // A ping's round trip came back, in ms
-    pingMs?        : number | null | undefined;                          // Time the round trip this often (null: never)
-    hideCues?      : boolean | undefined;                                // Keep the backend's cues off the avatar
+    onCommandAck?    : ((ack: CommandAck) => void) | undefined;           // A command's ack arrived
+    onReplyTiming?   : ((timing: ReplyTimingFrame) => void) | undefined;  // A reply's timing arrived
+    onVoiceActivity? : ((voice: boolean) => void) | undefined;            // The voice detector heard a voice start (true) or stop
+    onLatency?       : ((ms: number) => void) | undefined;                // A ping's round trip came back, in ms
+    pingMs?          : number | null | undefined;                         // Time the round trip this often (null: never)
+    hideCues?        : boolean | undefined;                               // Keep the backend's cues off the avatar
 }): ChatStageState {
     const avatarRef = useRef<AvatarHandle>(null);
 
@@ -144,6 +146,7 @@ export function useChatStage({model, subtitles, query, onCommandAck, onReplyTimi
         avatarModel        : model,
         onCommandAck,
         onReplyTiming,
+        onVoiceActivity,
         onLatency,
         pingMs,
         hideCues,
