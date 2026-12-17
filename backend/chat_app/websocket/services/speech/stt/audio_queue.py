@@ -21,8 +21,9 @@ import asyncio
 # Store one timestamped block of PCM audio waiting to be sent to Google
 @dataclass(frozen=True, slots=True)
 class AudioChunk:
-    received_at : float
-    data        : bytes
+    received_at  : float  # Monotonic time it was handed to the provider
+    first_sample : int    # Where it starts in the chat's audio (`audio_clock.py`)
+    data         : bytes  # Its PCM bytes
 
 # --------------------------------------------------------------------------------
 # Audio Barrier
@@ -68,8 +69,8 @@ class AudioInputQueue:
 
     # Add one timestamped audio block
     # (tracks monotonic time that the raw PCM audio was forwarded to Google)
-    def put_audio(self, *, received_at: float, data: bytes) -> None:
-        self._items.put(AudioChunk(received_at, data))
+    def put_audio(self, *, received_at: float, first_sample: int, data: bytes) -> None:
+        self._items.put(AudioChunk(received_at, first_sample, data))
 
     # Insert (or reuse an existing) a boundary marker after all of the items currently queued
     def put_barrier(self, barrier: AudioBarrier | None = None) -> AudioBarrier:

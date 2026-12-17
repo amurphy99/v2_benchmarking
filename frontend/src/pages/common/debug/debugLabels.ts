@@ -7,14 +7,15 @@ and the admin live chat page (its feature switches and Timing tab), and the
 protocol designer (its prop setting). A shared feature is keyed by its backend
 name (the `set_feature` command's `feature`, as `ChatMode.features` and the
 control state list it), and a prop level by the `set_prop` command's `level`.
-Each switch also has an icon for its pill.
+Each switch also has an icon for its pill. The stages are the parts of a reply's
+wait, in the order they happen.
 
 */
 import type { IconType                                                                                                  } from "react-icons";
 import      { BsBadgeCc, BsChatDots, BsEar, BsHourglassSplit, BsLightbulb, BsLightningCharge, BsPauseCircle, BsPostcard } from "react-icons/bs";
 
 // From this project
-import type { PropLevel } from "@/api";
+import type { PropLevel, ReplyWait } from "@/api";
 
 // One switch or number: its name on the page, and what it does or measures
 export type DebugLabel = {label: string; help: string};
@@ -24,6 +25,10 @@ export type SwitchLabel = DebugLabel & {icon: IconType};
 
 // The timing numbers, by the field `useChatTimings` keeps each one in
 export type TimingName = "network" | "delay" | "llm" | "check" | "tts";
+
+// The stages of a reply's wait (`replyStages`), and one's name: in full, and short for a line of them
+export type StageName  = "recognizing" | "waiting" | "writing" | "speech" | "starting";
+export type StageLabel = DebugLabel & {short: string};
 
 // The chat page's own switches (both act in that browser only)
 export const SUBTITLES_LABEL: SwitchLabel = {label: "Subtitles", icon: BsBadgeCc, help: "What the participant said and the avatar's reply, as text under the avatar."};
@@ -64,11 +69,29 @@ export const REPLY_CHECK_FEATURES: readonly string[] = ["turn_end", "misheard"];
 
 // The timing numbers, in the order the pills show them
 export const TIMING_LABELS: Record<TimingName, DebugLabel> = {
-    delay   : {label: "Total Delay", help: "From the end of the participant's last word to the avatar's voice starting: the wait they hear."},
-    network : {label: "Network",     help: "The round trip between this page and the server, from a ping every few seconds. It's the part of every wait that depends on where the browser is."},
-    llm     : {label: "LLM",         help: "The reply's own model calls, added up (the reply check isn't counted)."},
-    check   : {label: "Check",       help: "The reply check's model call, which runs alongside the reply."},
-    tts     : {label: "TTS",         help: "Making the speech for the reply's first sentence (the rest is made while it plays)."},
+    delay   : {label: "Total wait", help: "The silence before the avatar spoke: from the end of the participant's last word. If they spoke over the avatar it counts from when the avatar stopped, and if the chat was paused, from when it resumed."},
+    network : {label: "Network",    help: "The round trip between this page and the server, from a ping every few seconds. It's the part of every wait that depends on where the browser is."},
+    llm     : {label: "Model",      help: "The language model writing the reply (the reply check isn't counted)."},
+    check   : {label: "Check",      help: "The reply check's own model call, which runs alongside the reply."},
+    tts     : {label: "Speech",     help: "Making the speech for the reply's first sentence (the rest is made while it plays)."},
+};
+
+// The stages of a reply's wait, in order
+export const STAGE_LABELS: Record<StageName, StageLabel> = {
+    recognizing : {short: "Recognizing", label: "Recognizing their words", help: "From the end of the participant's last word to Google's final text of what they said."},
+    waiting     : {short: "Waiting",     label: "Waiting to start",        help: "The text was ready, but the reply couldn't start yet: the avatar was still talking, or the chat was paused."},
+    writing     : {short: "Writing",     label: "Writing the reply",       help: "Everything it took to work the reply out: the model, the reply check beside it, and any time the reply was held back."},
+    speech      : {short: "Speech",      label: "Making the speech",       help: TIMING_LABELS.tts.help},
+    starting    : {short: "Starting",    label: "Starting to play",        help: "Saving the reply, sending its audio, and the short buffer the browser keeps before it plays."},
+};
+
+// Why a reply waited to start, in words (`ReplyTiming.wait_for`)
+export const REPLY_WAIT_LABELS: Record<ReplyWait, string> = {
+    ""      : "another reply was still going",
+    avatar  : "the avatar was still talking",
+    paused  : "the chat was paused",
+    manual  : "replies were off until asked for",
+    cut_off : "the last reply's cut-off was being recorded",
 };
 
 

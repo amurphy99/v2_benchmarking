@@ -196,16 +196,33 @@ export type PropLevel = (typeof PROP_LEVELS)[number];
 export type PropSetting = PropLevel | "";
 
 // How long one assistant reply took, stage by stage (`ChatMessage.timing`, and the body of the live `reply_timing` frame)
+// What a reply had to wait for once its words were ready ("": nothing), and what asked for it
+// (copied from `HeldFor` in the backend's `websocket/services/chat_state.py`, with the "cut_off"
+// that `reply_timing.py` adds, and from `ResponseTrigger` in `websocket/harnesses/base.py`)
+export const REPLY_WAITS    = ["", "avatar", "paused", "manual", "cut_off"] as const;
+export const REPLY_TRIGGERS = ["automatic", "reply_now", "harness"] as const;
+export type ReplyWait    = (typeof REPLY_WAITS)[number];
+export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number];
+
 // Mirrors `ReplyTiming.record()` in backend/chat_app/websocket/services/reply_timing.py
+// (a reply saved before version 2 lacks the fields marked `?`, and its times can be too short)
 export interface ReplyTiming {
-  stt_ms      : number | null;                                 // The user's last word ended -> the reply started (mostly Google finishing the transcript; null without word times)
-  generate_ms : number;                                        // The chat type worked the reply out (its whole `generate`, holds included)
-  calls       : {label: string; at_ms: number; ms: number}[];  // Each model call: its label ("check" is the reply check), when it started in the reply, and how long it took
-  hold_ms     : number | null;                                 // The reply gate held the reply this long (null when it didn't)
-  tts_ms      : number | null;                                 // The first sentence's speech synthesized (null until then, and when the backend doesn't speak)
-  delay_ms    : number | null;                                 // The user's last word ended -> the client reported the reply's audio started (null until then)
-  features    : Record<string, boolean>;                       // The chat type's shared features, as switched for this reply
-  prop?       : PropSetting;                                   // The level the avatar's prop was set to for this reply (missing on a reply saved before the setting existed)
+  version?         : number;                                        // Which records these are (2: words dated on the audio clock, and waiting told apart)
+  stt_ms           : number | null;                                 // The user's last word ended -> the reply started: `final_ms` and `wait_ms` together (null without word times)
+  final_ms?        : number | null;                                 // ...their last word ended -> Google's final text
+  wait_ms?         : number | null;                                 // ...the final text -> the reply started
+  wait_for?        : ReplyWait;                                     // What it waited for
+  trigger?         : ReplyTrigger;                                  // What asked for the reply
+  dropped?         : number;                                        // Replies to the same words dropped before it, because the user went on
+  generate_ms      : number;                                        // The chat type worked the reply out (its whole `generate`, holds included)
+  calls            : {label: string; at_ms: number; ms: number}[];  // Each model call: its label ("check" is the reply check), when it started in the reply, and how long it took
+  hold_ms          : number | null;                                 // The reply gate held the reply this long (null when it didn't)
+  save_ms?         : number | null;                                 // The exchange saved, and the reply's text sent (null until then)
+  tts_ms           : number | null;                                 // The first sentence's speech synthesized (null until then, and when the backend doesn't speak)
+  avatar_until_ms? : number | null;                                 // The user's last word ended -> the avatar stopped saying its last reply (null when it already had)
+  delay_ms         : number | null;                                 // The user's last word ended -> the client reported the reply's audio started (null until then)
+  features         : Record<string, boolean>;                       // The chat type's shared features, as switched for this reply
+  prop?            : PropSetting;                                   // The level the avatar's prop was set to for this reply (missing on a reply saved before the setting existed)
 }
 
 // `ChatMessage.source` of words said over the avatar's voice only to show the user was listening

@@ -67,9 +67,9 @@ async def process_audio_biomarkers(consumer: ChatConsumer, message: ChatMessage,
     if not words: return
 
     # Snapshot state in case this background callback races with incoming audio or
-    # disconnect
+    # disconnect (each chunk dated on the clock the words are dated on)
     session_id   = consumer.session_id
-    audio_chunks = list(consumer._audio_chunks)
+    audio_chunks = [(consumer.audio_clock.time_at(first_sample), pcm) for first_sample, pcm in consumer._audio_chunks]
     spans        = await extract_audio_biomarkers(audio_chunks, consumer.overlapped_speech_count, words)
 
     # Reset the per-utterance overlap counter even when no scores were produced

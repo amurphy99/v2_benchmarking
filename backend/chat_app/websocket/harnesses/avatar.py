@@ -47,8 +47,9 @@ import asyncio, base64
 from ..consumers.utils.groups import format_send_actions_command
 
 if TYPE_CHECKING:
-    from ..consumers.consumers import ChatConsumer
-    from  .languages           import ChatLanguage
+    from ..consumers.consumers            import ChatConsumer
+    from ..services.speech.tts.tts_google import TextToSpeechProvider
+    from  .languages                      import ChatLanguage
 
 # Moods the LLM may choose (`frontend/src/pages/admin/capabilities/profiles.ts` copies them)
 # TODO: Add these to the response model
@@ -105,18 +106,22 @@ async def synthesize_sounds(words: dict[str, str], language: ChatLanguage) -> Av
     # Imported here so the harness modules still load where the Google client isn't installed
     from ..services.speech.tts.tts_google import TextToSpeechProvider
 
-    # Each voice's clip is made once, off the event loop (the provider's call blocks)
-    voice    = language.tts_voice
-    missing  = [text for text in words.values() if (voice, text) not in _sound_clips]
-    provider = TextToSpeechProvider(language) if missing else None
-    for text in missing:
-        pcm, sample_rate, _, _ = await asyncio.to_thread(provider.synthesize_speech, text)
-
-        # A session saved with a cue set must have run with that set's sounds
-        if not pcm: raise RuntimeError(f"No audio was synthesized for the avatar sound {text!r}")
-        _sound_clips[(voice, text)] = {"audio": base64.b64encode(pcm).decode("ascii"), "sample_rate": sample_rate}
+    # Each voice's clip is made once, and the missing ones all together (a connecting chat waits)
+    voice   = language.tts_voice
+    missing = {text for text in words.values() if (voice, text) not in _sound_clips}
+    if missing:
+        provider = TextToSpeechProvider(language)
+        await asyncio.gather(*(_make_clip(provider, voice, text) for text in missing))
 
     return {name: _sound_clips[(voice, text)] for name, text in words.items()}
+
+# Make one clip off the event loop (the provider's call blocks)
+async def _make_clip(provider: TextToSpeechProvider, voice: str, text: str) -> None:
+    pcm, sample_rate, _, _ = await asyncio.to_thread(provider.synthesize_speech, text)
+
+    # A session saved with a cue set must have run with that set's sounds
+    if not pcm: raise RuntimeError(f"No audio was synthesized for the avatar sound {text!r}")
+    _sound_clips[(voice, text)] = {"audio": base64.b64encode(pcm).decode("ascii"), "sample_rate": sample_rate}
 
 
 # --------------------------------------------------------------------------------

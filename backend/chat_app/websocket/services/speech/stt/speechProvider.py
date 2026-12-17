@@ -23,6 +23,10 @@ which model (`recognition_api.py`). This class owns the audio queue and every
 stream's lifecycle either way, so both APIs give the chat the same interims,
 finals, and word times.
 
+Google times a word by its position in the stream's audio. The chat's audio clock
+(`audio_clock.py`) counts every chunk accepted here, and turns that position into
+when the word was said, however long its audio waited to be handled.
+
 """
 from __future__ import annotations
 
@@ -44,6 +48,7 @@ from ....consumers.processing.speech import handle_final, handle_interim
 from ....harnesses.base              import FinalUtterance, InterimSpeech
 from  ...bg_helpers                  import threadsafe_fire_and_log as thread_FL
 from  ...chatHelpers                 import ChatHandler
+from   ..audio_recorder              import AUDIO_SAMPLE_RATE
 from    .audio_queue                 import AudioBarrier, AudioChunk, AudioInputQueue
 from    .recognition_api             import recognition_api
 from    .stream_state                import InterimProgressTracker
@@ -51,6 +56,7 @@ from    .stream_state                import InterimProgressTracker
 if TYPE_CHECKING:
     from ....consumers.consumers import ChatConsumer
     from ....harnesses.languages import ChatLanguage
+    from   ..audio_clock         import AudioClock
 
 # Config
 KEEP_ALIVE_SEC = 0.100                 # Seconds between silence frames while waiting for audio
@@ -74,9 +80,14 @@ class SpeechToTextProvider:
         consumer : ChatConsumer,               # Chat connection whose speech this recognizes (kept as a weak reference)
         loop     : asyncio.AbstractEventLoop,  # The consumer's event loop, which every result is handed to
         language : ChatLanguage,               # The chat's language, which picks the Google API and its model
+        clock    : AudioClock,                 # The chat's audio clock, which counts each chunk accepted here
     ) -> None:
         # The Google API that recognizes this chat's language (its client and settings are built once)
         self._api = recognition_api(language)
+
+        # When each moment of the chat's audio was captured, and where the stream's audio starts in it
+        self._clock               = clock
+        self._stream_first_sample = None                # Google's times count from here (set from each stream's first chunk)
 
         # Stream lifecycle
         self._audio_buffer        = AudioInputQueue()   # Custom class that takes "action" objects in addition to audio chunks
@@ -85,7 +96,6 @@ class SpeechToTextProvider:
         self._state_lock          = threading.Lock()    # Protects lifecycle state shared with the Google worker thread
         self._thread              = None                # The thread we use for streaming
         self._pause_barrier       = None                # Boundary after audio accepted before the latest listening pause
-        self._stream_start_dt     = None                # Wall-clock anchor for word-time offsets (set from each stream's first chunk)
         self._last_result_at      = now_ts()            # When Google last returned a result (a quiet moment has none for a while)
         self._last_result_final   = True                # Whether that result was a final (after an interim, the user is mid-utterance)
 
@@ -156,8 +166,8 @@ class SpeechToTextProvider:
             lag = now_ts() - max(item.received_at, started)
             if lag > 0.25: logger.warning(f"{STT_MAIN} audio queue delay={lag:.3f}s qsize≈{self._audio_buffer.qsize()}{RESET}")
 
-            # Google's word offsets count from this stream's first chunk, so anchor them to when it arrived
-            if self._stream_start_dt is None: self._stream_start_dt = datetime.now(timezone.utc) - timedelta(seconds=now_ts() - item.received_at)
+            # Google's times count from this stream's first chunk
+            if self._stream_first_sample is None: self._stream_first_sample = item.first_sample
             yield item.data
 
     # A stream this old can end now: its last result was a final, and nothing has come since
@@ -184,7 +194,7 @@ class SpeechToTextProvider:
     # --------------------------------------------------------------------------------
     # Prepare one Google stream while the caller owns the lifecycle lock
     def _prepare_stream(self) -> threading.Thread:
-        self._stream_start_dt = None  # The request generator anchors it to the stream's first chunk
+        self._stream_first_sample = None  # The request generator sets it from the stream's first chunk
         self._interim_progress.reset()
 
         # A fresh stream has heard nothing yet
@@ -293,7 +303,9 @@ class SpeechToTextProvider:
                 logger.info(f"{STT_MAIN} Restarting streaming. {RESET}")
                 thread = self._prepare_stream()
 
-            self._audio_buffer.put_audio(received_at=now_ts(), data=audio_bytes)
+            # Count the chunk on the audio clock, and queue it with where it starts
+            first_sample = self._clock.note(audio_bytes, datetime.now(timezone.utc))
+            self._audio_buffer.put_audio(received_at=now_ts(), first_sample=first_sample, data=audio_bytes)
 
         if thread is not None: thread.start()
         return True
@@ -361,7 +373,7 @@ class SpeechToTextProvider:
                         text       = transcript,
                         new_speech = self._interim_progress.has_new_speech(result_end, transcript),
                         stability  = result.stability,
-                        ended_at   = self._stream_start_dt + result_end,
+                        ended_at   = self._time_at(result_end, end=True),
                     )
                     self._loop.call_soon_threadsafe(handle_interim, consumer, speech)
 
@@ -379,12 +391,8 @@ class SpeechToTextProvider:
                 valid, transcript = self._check_transcript(transcript)
                 if not valid: continue
 
-                # 2) Format the word-level timestamps how we want them
-                # Anchor to stream-start so absolute times reflect when each word was actually spoken
-                words = (
-                    self._get_word_timestamps(self._stream_start_dt, result.alternatives[0].words)
-                    if result.alternatives[0].words else []
-                )
+                # 2) Format the word-level timestamps how we want them (when each word was actually spoken)
+                words = self._get_word_timestamps(result.alternatives[0].words)
 
                 # 3) Prepare references to the ChatConsumer's methods
                 consumer = self._consumer()
@@ -409,12 +417,14 @@ class SpeechToTextProvider:
     # ================================================================================
     # Format STT results with timestamps
     # ================================================================================
-    def _get_word_timestamps(self, stream_start: datetime, words: Iterable[Any]) -> list[dict[str, object]]:
-        """
-        Stream start allows us to get the real, wall-clock time for each word.
-        """
+    # Each word with when it was said, on the wall clock
+    def _get_word_timestamps(self, words: Iterable[Any]) -> list[dict[str, object]]:
         timestamps = []
         for word in words:
             start, end = self._api.word_times(word)
-            timestamps.append({"word": word.word, "start": stream_start + start, "end": stream_start + end})
+            timestamps.append({"word": word.word, "start": self._time_at(start), "end": self._time_at(end, end=True)})
         return timestamps
+
+    # When a moment of this stream's audio was captured (`end`: the moment ends something)
+    def _time_at(self, offset: timedelta, *, end: bool = False) -> datetime:
+        return self._clock.time_at(self._stream_first_sample + round(offset.total_seconds() * AUDIO_SAMPLE_RATE), end=end)

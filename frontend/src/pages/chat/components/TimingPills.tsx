@@ -1,20 +1,21 @@
-/* Debug mode's timing pills: the total delay, each stage, and the network.
+/* Debug mode's timing pills: the total wait, its main parts, and the network.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/chat/components/TimingPills`
 
-Shown under the chat's title in debug mode, the total delay first. Each pill
+Shown under the chat's title in debug mode, the total wait first. Each pill
 stacks what it measures (a small label with its icon) over its numbers: the
-latest value, then the chat's average (`useChatTimings`; left out on phones, so
+latest value, then the chat's typical one (`useChatTimings`; left out on phones, so
 the pills fit the screen). Stacked, all five fit in one row on a laptop screen.
 Hovering a pill says what it measures. Each kind of number has its own color
 and icon, and the reply's own model calls and the reply check share a color, as
 both are model calls. The times sit in slots of a fixed width, so a pill keeps
 its size as its numbers change, and in a chat type with a reply check the Check
-pill holds its place from the start. The Total Delay pill opens the latest
-reply's breakdown: how its delay splits into Google finishing the transcript,
-the reply being worked out (its model calls, the reply check beside them, and
-any hold), the first sentence's speech, and delivery (the rest: the network
-both ways, and the page's audio buffer).
+pill holds its place from the start. The Total wait pill opens the latest
+reply's breakdown, stage by stage (`replyStages`): Google recognizing their
+words, any wait to start and why, the reply being written (its model calls, the
+reply check beside them, and any hold), the first sentence's speech, and
+starting to play. When they spoke over the avatar, or the chat was paused, the
+wait counts from when that ended, and the breakdown says so.
 
 */
 import type { ReactElement } from "react";
@@ -23,11 +24,11 @@ import type { IconType     } from "react-icons";
 import      { BsChevronDown, BsCpu, BsPatchCheck, BsSoundwave, BsStopwatch, BsWifi } from "react-icons/bs";
 
 // From this project
-import type { ReplyTimingFrame                    } from "@/hooks/live-chat/debugFrames";
-import type { TimingName                          } from "@/pages/common/debug/debugLabels";
-import      { REPLY_CHECK_FEATURES, TIMING_LABELS } from "@/pages/common/debug/debugLabels";
-import type { ChatTimings, ReplyStage, TimingStat } from "@/pages/common/debug/useChatTimings";
-import      { formatMs, replyStages               } from "@/pages/common/debug/useChatTimings";
+import type { ReplyTimingFrame                                   } from "@/hooks/live-chat/debugFrames";
+import type { TimingName                                         } from "@/pages/common/debug/debugLabels";
+import      { REPLY_CHECK_FEATURES, STAGE_LABELS, TIMING_LABELS  } from "@/pages/common/debug/debugLabels";
+import type { ChatTimings, ReplyStage, TimingStat                } from "@/pages/common/debug/useChatTimings";
+import      { formatMs, replyStages, replyWaitMs, waitCountsFrom } from "@/pages/common/debug/useChatTimings";
 
 // The pills' shape: label over numbers (`!`: Bootstrap's border, padding, and fonts win otherwise)
 const TIMING_PILL_CLASS = "flex flex-col items-start gap-0.5 whitespace-nowrap rounded-xl! border! px-3! py-1.5! text-left";
@@ -51,10 +52,10 @@ const TIMING_PILL_LOOKS: Record<TimingName, PillLook> = {
 // --------------------------------------------------------------------------------
 // Pill Pieces
 // --------------------------------------------------------------------------------
-// One number: its icon and name, over its latest value and the chat's average (not on phones)
+// One number: its icon and name, over its latest value and the chat's typical one (not on phones)
 function PillText({name, stat, expanded}: {
     name      : TimingName;  // Which number
-    stat      : TimingStat;  // Its latest value and average
+    stat      : TimingStat;  // Its latest value and typical one
     expanded? : boolean;     // Whether the breakdown it opens is open (left out for a pill that opens nothing)
 }): ReactElement {
     const look = TIMING_PILL_LOOKS[name];
@@ -68,10 +69,10 @@ function PillText({name, stat, expanded}: {
                 {(expanded !== undefined) ? <BsChevronDown aria-hidden="true" className={`ml-auto shrink-0 ${expanded ? "rotate-180" : ""}`} /> : null}
             </span>
 
-            {/* The latest value, then the average */}
+            {/* The latest value, then the typical one */}
             <span className="flex items-baseline gap-1.5">
                 <span className={`${TIMING_SLOT_CLASS} text-base font-semibold leading-5 ${look.value}`}>{formatMs(stat.last)}</span>
-                <span className="hidden items-baseline gap-1 text-xs sm:flex">avg <span className={TIMING_SLOT_CLASS}>{formatMs(stat.average)}</span></span>
+                <span className="hidden items-baseline gap-1 text-xs sm:flex">typical <span className={TIMING_SLOT_CLASS}>{formatMs(stat.typical)}</span></span>
             </span>
         </>
     );
@@ -86,7 +87,7 @@ function TimingPill({name, stat}: {name: TimingName; stat: TimingStat}): ReactEl
 // ================================================================================
 // Timing Pills
 // ================================================================================
-// Every number's latest value and average, Total Delay first (it opens the reply breakdown)
+// Every number's latest value and typical one, Total wait first (it opens the reply breakdown)
 export default function TimingPills({timings, features}: {
     timings  : ChatTimings;  // Every number, and the latest reply's record (`useChatTimings`)
     features : string[];     // The chat type's shared features (one that runs the reply check shows the Check pill at once)
@@ -125,23 +126,26 @@ export default function TimingPills({timings, features}: {
 // --------------------------------------------------------------------------------
 // Reply Breakdown
 // --------------------------------------------------------------------------------
-// The latest reply's delay, stage by stage (a stage it didn't have, or that hasn't come in yet, shows "—")
+// The latest reply's wait, stage by stage (a stage that hasn't come in yet shows "—")
 function ReplyBreakdown({reply}: {reply: ReplyTimingFrame | null}): ReactElement {
     if (reply === null) return <div className="text-sm text-chat-subtext">No reply timed yet.</div>;
+
+    // Usually the stages add up to the wait, but it can count from later than the first one
+    const countsFrom = waitCountsFrom(reply);
     return (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-chat-panel/70 px-4! py-2! text-sm text-chat-subtext">
             <span className="font-semibold text-chat-text">Latest reply:</span>
-            {replyStages(reply, reply.delay_ms).map((stage: ReplyStage, index: number) => (
-                <span key={stage.label} className="flex items-center gap-2!">
+            {replyStages(reply).map((stage: ReplyStage, index: number) => (
+                <span key={stage.name} className="flex items-center gap-2!" title={STAGE_LABELS[stage.name].help}>
                     {(index > 0) ? <span aria-hidden="true">→</span> : null}
                     <span>
-                        {stage.label} <span className="font-semibold text-chat-text">{formatMs(stage.ms)}</span>
+                        {STAGE_LABELS[stage.name].short} <span className="font-semibold text-chat-text">{formatMs(stage.ms)}</span>
                         {(stage.parts !== undefined) ? <span> ({stage.parts.join(", ")})</span> : null}
                     </span>
                 </span>
             ))}
-            <span aria-hidden="true">=</span>
-            <span>{TIMING_LABELS.delay.label} <span className="font-semibold text-chat-text">{formatMs(reply.delay_ms)}</span></span>
+            <span aria-hidden="true">{(countsFrom === null) ? "=" : "·"}</span>
+            <span>{TIMING_LABELS.delay.label} <span className="font-semibold text-chat-text">{formatMs(replyWaitMs(reply))}</span>{(countsFrom === null) ? "" : ` (${countsFrom})`}</span>
         </div>
     );
 }

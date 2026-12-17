@@ -47,6 +47,8 @@ from chat_app.websocket.harnesses.speech_elicitation                   import be
 from chat_app.websocket.harnesses.speech_elicitation.response_models   import ElicitationTurn
 from chat_app.websocket.routing                                        import websocket_urlpatterns
 from chat_app.websocket.services.chatHelpers                           import ChatHandler
+from chat_app.websocket.services.speech.audio_clock                    import AudioClock
+from chat_app.websocket.services.speech.audio_recorder                 import AUDIO_SAMPLE_RATE
 from chat_app.websocket.services.speech.stt.recognition_api            import STT_V2_MAX_REQUEST_BYTES, RecognitionV1, RecognitionV2, recognition_api
 from chat_app.websocket.services.speech.stt.speechProvider             import SpeechToTextProvider
 from chat_app.websocket.services.speech.tts                            import tts_google, tts_streaming
@@ -405,7 +407,7 @@ class RecognizedSpeechTests(RecognitionTestCase):
     Either API's results reach the chat as the same interim and the same word
     times, each on the wall clock from the moment the stream's audio began.
     """
-    # When the stand-in stream's first audio arrived
+    # When the stand-in stream's first audio was captured
     STREAM_START = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
 
     # One interim and one final with a word, as each API's results carry them
@@ -425,8 +427,11 @@ class RecognizedSpeechTests(RecognitionTestCase):
         consumer = type("WeakConsumer", (), {})()  # The provider only keeps a weak reference to it
         stage    = AsyncMock()
         with patch(f"{STT_PROVIDER}.handle_interim") as heard, patch(f"{STT_PROVIDER}.handle_final"), patch.object(ChatHandler, "stage_and_schedule", new=stage):
-            provider = SpeechToTextProvider(consumer=consumer, loop=asyncio.get_running_loop(), language=language)
-            provider._stream_start_dt = self.STREAM_START
+            clock    = AudioClock()
+            provider = SpeechToTextProvider(consumer=consumer, loop=asyncio.get_running_loop(), language=language, clock=clock)
+
+            # The stream's audio began at its start, and two seconds of it have arrived
+            provider._stream_first_sample = clock.note(b"\x00\x00" * (2 * AUDIO_SAMPLE_RATE), self.STREAM_START + timedelta(seconds=2))
             provider._listen_responses([SimpleNamespace(results=self.RESULTS[language.stt_api])], [])
             await asyncio.sleep(0.05)
         return heard.call_args.args[1], stage.await_args.args[3]

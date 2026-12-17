@@ -25,8 +25,9 @@ from  ..services.chatHelpers               import ChatHandler
 from  ..services.chat_state                import StagedUtteranceBuffer
 from  ..services.speech.stt.speechProvider import SpeechToTextProvider
 
+from chat_app.websocket.services.speech.audio_clock    import AudioClock
 from chat_app.websocket.services.speech.audio_recorder import SessionAudioRecorder
-from chat_app.services.session_audio_storage             import delete_recording
+from chat_app.services.session_audio_storage           import delete_recording
 
 # Consumer-specific utilities
 from .utils   .logging      import ChatConsumerLogging as log
@@ -185,12 +186,14 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         # Define group ("room") names & join them
         await join_chat_consumer_groups(self)
 
-        # Create speech provider instance (the chat's language picks its recognizer)
-        self.stt_provider     = SpeechToTextProvider(consumer=self, loop=asyncio.get_running_loop(), language=self.language)
+        # Create speech provider instance (the chat's language picks its recognizer), and the clock
+        # that dates the user's audio (the words, the recording, and the biomarkers share it)
+        self.audio_clock      = AudioClock()
+        self.stt_provider     = SpeechToTextProvider(consumer=self, loop=asyncio.get_running_loop(), language=self.language, clock=self.audio_clock)
         self.streaming_active = True
 
-        # Rolling timestamped audio chunk buffer for audio biomarkers
-        # Contains: (datetime_received, raw_pcm_bytes). Pruned by processing.audio
+        # Rolling audio chunk buffer for audio biomarkers
+        # Contains: (first sample on the audio clock, raw_pcm_bytes). Pruned by processing.audio
         self._audio_chunks = collections.deque()
 
         # Setup the audio recorded and toggle control for audio saving1
@@ -198,7 +201,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         #       chat ends based on the default setting the user has + whether or not an admin user
         #       changed that toggle mid-chat.
         self.save_audio     = await db_s2a(ChatService.get_audio_recording_default)(self.session_id)
-        self.audio_recorder = SessionAudioRecorder(self.session_id)
+        self.audio_recorder = SessionAudioRecorder(self.session_id, self.audio_clock)
 
         # Biomarkers run only when the profile has them turned on, and only in a language
         # their models can score (fixed for the whole chat)
@@ -500,6 +503,7 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self._sent_replies    = {}    # Replies whose audio the backend sent, by response ID, until each finishes or is cut off
         self._cut_off_pending = None  # The cut-off report the next reply attempt waits for
         self._cut_off         = None  # What the next reply attempt is told about a reply that was cut off
+        self._avatar_quiet_at = None  # When the avatar last stopped talking (a wait counts from then, if the user spoke over it)
 
         # Chat status tracking (not always used)
         self.streaming_active = False  # True while STT stream is active (paused state)

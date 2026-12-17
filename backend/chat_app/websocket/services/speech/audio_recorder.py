@@ -14,6 +14,10 @@ Frontend systems have the option to report when TTS playback started and/or
 completed, and we use those messages to add proper start/end timestamps to
 assistant messages.
 
+The recording's start is read from the chat's audio clock (`audio_clock.py`) as it
+is finalized. The words are dated on the same clock, so the playback page finds
+each one at its place in the recording.
+
 """
 from __future__ import annotations
 
@@ -23,12 +27,15 @@ logger = logging.getLogger(__name__)
 from dataclasses import asdict, dataclass
 from datetime    import datetime
 from pathlib     import Path
+from typing      import TYPE_CHECKING
 
 from django.conf import settings
 
 # From this project
 from ....services.logging_utils         import RESET, AUDIO_REC, AR_H, AR_R
 from ....services.session_audio_storage import build_recording_object_key, store_recording
+
+if TYPE_CHECKING: from .audio_clock import AudioClock
 
 # Constants
 AUDIO_SAMPLE_RATE     = 16_000  # Sample rate required from every accepted microphone chunk
@@ -67,8 +74,8 @@ class SessionAudioRecorder:
     disconnection, where, based on the settings for that ChatSession, we either
     save it to storage or delete it forever.
     """
-    # Initialize a new temporary WAV file and wave writer
-    def __init__(self, session_id: int) -> None:
+    # Initialize a new temporary WAV file and wave writer (the clock dates the recording's start)
+    def __init__(self, session_id: int, clock: AudioClock) -> None:
         temp_root = Path(settings.SESSION_AUDIO_TEMP_ROOT)
         temp_root.mkdir(parents=True, exist_ok=True)
 
@@ -82,8 +89,9 @@ class SessionAudioRecorder:
         temp_file.close()
 
         self._session_id         = session_id
+        self._clock              = clock
         self._wave               = wave.open(str(self._temp_path), "wb")
-        self._started_at         = None
+        self._first_sample       = None  # Where the recording starts in the chat's audio (None until its first chunk)
         self._frame_count        = 0
         self._paused             = False
         self._pause_started_mono = None
@@ -96,15 +104,15 @@ class SessionAudioRecorder:
     # --------------------------------------------------------------------------------
     # Add one valid microphone chunk to the temporary WAV file
     # --------------------------------------------------------------------------------
-    def write_user_audio(self, pcm_bytes: bytes, received_at: datetime, received_mono: float) -> None:
+    def write_user_audio(self, pcm_bytes: bytes, first_sample: int, received_mono: float) -> None:
         # Guard for validity
         if (self._closed) or (self._paused) or (not pcm_bytes):  return
         if len(pcm_bytes) % AUDIO_SAMPLE_WIDTH:
             logger.warning(f"{AUDIO_REC} Ignoring an incomplete PCM sample.{RESET}")
             return
 
-        # Set the `_started_at` timestamp upon receiving the first bytes
-        if self._started_at is None: self._started_at = received_at
+        # The first chunk is where the recording starts
+        if self._first_sample is None: self._first_sample = first_sample
 
         # Write the bytes to our file            
         self._write_pending_pause_silence(received_mono)
@@ -133,7 +141,7 @@ class SessionAudioRecorder:
         self._closed = True
         self._wave.close()
 
-        if (not persist) or (not self._frame_count) or (self._started_at is None):
+        if (not persist) or (not self._frame_count):
             self._temp_path.unlink(missing_ok=True)
             return None
 
@@ -151,7 +159,7 @@ class SessionAudioRecorder:
         return RecordingArtifact(
             storage_backend  = storage_backend,
             object_key       = object_key,
-            started_at       = self._started_at,
+            started_at       = self._clock.time_at(self._first_sample),
             sample_rate      = AUDIO_SAMPLE_RATE,
             channels         = AUDIO_CHANNELS,
             bits_per_sample  = AUDIO_SAMPLE_WIDTH * 8,

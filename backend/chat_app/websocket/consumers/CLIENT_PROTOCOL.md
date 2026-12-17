@@ -426,6 +426,10 @@ boundaries so the assistant message gets accurate `start_ts` / `end_ts` in the d
 | `responseId` | integer | Must be the exact integer from the `llm_response` message. Booleans are explicitly rejected; strings are rejected. |
 | `state` | string | `"started"`, `"finished"`, or `"cut_off"` (below, for clients that play backend TTS). |
 
+Report each moment as it reaches the speakers, not as the audio is handed to them: Bluetooth
+speakers can be a few tenths of a second behind. Report a reply's `finished` before the next
+reply's `started`.
+
 Do **not** send a timestamp -- all timing is stamped on the backend so everything shares one
 clock. Skipping these messages entirely is fine and fully supported; it just means the
 assistant messages have no audible-interval timing, and a chat type that times the user's
@@ -857,24 +861,32 @@ features can be switched, and its prop's level set, partway through, so what ran
 from its `condition`.
 
 `reply_timing` says how long one reply took, stage by stage, and what it ran with. It is
-sent once the reply is
-saved, and again once the client reports that the reply's audio started (`tts_playback`),
-now with `tts_ms` and `delay_ms`; the later one replaces the earlier. Admin listeners get the
-same frames for every session, and the record is saved with the reply (`ChatMessage.timing`).
+sent once the reply is saved, and again once the client reports that the reply's audio started
+(`tts_playback`), now with `save_ms`, `tts_ms`, `avatar_until_ms`, and `delay_ms`; the later one
+replaces the earlier. Admin listeners get the same frames for every session, and the record is
+saved with the reply (`ChatMessage.timing`).
 
 ```json
 {
   "type": "reply_timing",
   "data": {
-    "response_id" : 4471,
-    "stt_ms"      : 640,
-    "generate_ms" : 1980,
-    "calls"       : [{"label": "check", "at_ms": 2, "ms": 612}, {"label": "reply", "at_ms": 3, "ms": 1340}],
-    "hold_ms"     : null,
-    "tts_ms"      : 420,
-    "delay_ms"    : 3100,
-    "features"    : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true},
-    "prop"        : "used"
+    "response_id"     : 4471,
+    "version"         : 2,
+    "stt_ms"          : 1060,
+    "final_ms"        : 1040,
+    "wait_ms"         : 20,
+    "wait_for"        : "",
+    "trigger"         : "automatic",
+    "dropped"         : 0,
+    "generate_ms"     : 1360,
+    "calls"           : [{"label": "check", "at_ms": 2, "ms": 612}, {"label": "reply", "at_ms": 3, "ms": 1340}],
+    "hold_ms"         : null,
+    "save_ms"         : 30,
+    "tts_ms"          : 920,
+    "avatar_until_ms" : null,
+    "delay_ms"        : 3580,
+    "features"        : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true},
+    "prop"            : "used"
   }
 }
 ```
@@ -882,18 +894,27 @@ same frames for every session, and the record is saved with the reply (`ChatMess
 | Field | Type | Meaning |
 |---|---|---|
 | `response_id` | integer | The reply's `responseId` (`llm_response`) |
-| `stt_ms` | integer or null | The user's last word ended -> the reply started, mostly Google finishing the transcript (null without word timings: a text client, or a turn the avatar started itself) |
+| `version` | integer | Which records these are. A saved record without it is from before December 2026: its words can be dated too late, which makes `stt_ms` and `delay_ms` too short or negative (below), and it lacks `final_ms`, `wait_ms`, `wait_for`, `trigger`, `dropped`, `save_ms`, and `avatar_until_ms` |
+| `stt_ms` | integer or null | The user's last word ended -> the reply started: `final_ms` and `wait_ms` together (null without word timings: a text client, or a turn the avatar started itself) |
+| `final_ms` | integer or null | The user's last word ended -> the final text of it arrived from speech recognition |
+| `wait_ms` | integer or null | That final arrived -> the reply started. Usually close to 0 |
+| `wait_for` | string | What the reply waited for: `"avatar"` (the user spoke over the avatar, so their words waited for it to finish), `"paused"` (listening was paused before the final came), `"manual"` (automatic replies were off), `"cut_off"` (the report of a reply that was cut off), or `""` (nothing) |
+| `trigger` | string | What asked for the reply: `"automatic"` (a finished utterance), `"reply_now"`, or `"harness"` (a turn of the avatar's own) |
+| `dropped` | integer | Replies to the same words dropped before this one, because the user went on talking |
 | `generate_ms` | integer | The chat type worked the reply out, any hold included |
 | `calls` | array | Each model call: its `label` (`check` is the reply check), when it started (`at_ms`, from the reply's start), and how long it took (`ms`). Calls can overlap, since the reply check runs beside the reply |
 | `hold_ms` | integer or null | The reply gate held the reply this long while the user seemed mid-thought (null when it didn't) |
+| `save_ms` | integer or null | The exchange saved, and the reply's text sent (null until then) |
 | `tts_ms` | integer or null | The first sentence's speech synthesized (null until then, and when the backend doesn't speak) |
+| `avatar_until_ms` | integer or null | The user's last word ended -> the avatar stopped saying its last reply, when they had spoken over it (null when it had already stopped). The silence the user heard is `delay_ms` less this |
 | `delay_ms` | integer or null | The user's last word ended -> the client reported the reply's audio started (null until then, and without word timings) |
 | `features` | object of booleans | The chat type's shared features, as switched for this reply |
 | `prop` | string | The level the avatar's prop was set to for this reply (section 3.6; `""` for a chat type without the setting). A reply saved before the setting existed has no `prop` in its saved record |
 
-All times are milliseconds on the backend's clock. `delay_ms` is close to the silence the user
-heard: the word times count from when the audio reached the backend, and the report reaches the
-backend a network trip after the audio started, so the two one-way trips roughly cancel.
+All times are milliseconds on the backend's clock. The word times come from the chat's audio
+clock (`websocket/services/speech/audio_clock.py`), which dates a moment by when it was captured,
+late by one network trip. The client's report arrives one trip after the audio started, so in
+`delay_ms` the two trips cancel.
 
 `control_state` is the complete control state (section 3.6), sent when an admin's command
 changes it, so a page showing the state stays current. The client's own commands still get

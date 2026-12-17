@@ -29,7 +29,7 @@ robots we also have configured to work with our system), such as expressions
 (e.g. happy, sad, thinking) or movements (e.g. nodding yes or no). A chat type
 that sends a task view gets its own tab ("Map" for the Map Task: both maps and
 where the avatar has been). "Timing" shows each reply's stages and the waits
-the participant heard (the latest one's delay is also a header pill), from the
+the participant heard (the latest one is also a header pill), from the
 backend's `reply_timing` frames. "Biomarkers" holds the live biomarker scores,
 and shows only when the participant's chats run biomarkers.
 
@@ -58,6 +58,7 @@ import      { useLocalChatSession      } from "@/hooks/live-chat";
 import      { useLocalBiomarkers       } from "@/hooks/chat-listener/data_utils/useLocalBiomarkers";
 import type { TaskMonitor              } from "@/hooks/chat-listener/data_utils/taskMonitor";
 import      { hasProp                  } from "@/pages/chat/chatModes";
+import      { TIMING_LABELS            } from "@/pages/common/debug/debugLabels";
 import      { formatMs, useChatTimings } from "@/pages/common/debug/useChatTimings";
 
 // Components
@@ -172,7 +173,7 @@ export function AdminChat() {
     const robotViewButton = (sessionInfo?.source === "buddyrobot") ? <AdminButton size="sm" variant="outline" onClick={() => navigate(`/admin/chat/${id}/robot`)}>Robot view</AdminButton> : null;
 
     // The participant's latest wait for a reply, and the chat's average (once a reply's audio has started)
-    const delayPill = (timings.delay.last !== null) ? <Pill label="Reply delay" value={`${formatMs(timings.delay.last)} · avg ${formatMs(timings.delay.average)}`} /> : null;
+    const delayPill = (timings.delay.last !== null) ? <Pill label={TIMING_LABELS.delay.label} value={`${formatMs(timings.delay.last)} · typical ${formatMs(timings.delay.typical)}`} /> : null;
 
     // End the chat normally, after asking (nothing is left to end once the participant's side closed)
     const endChat       = (): void => { if (window.confirm(END_CHAT_QUESTION)) actions.endChat(); };

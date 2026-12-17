@@ -25,6 +25,7 @@ from chat_app.websocket.consumers.utils.groups               import claim_primar
 from chat_app.websocket.harnesses.languages                  import CHAT_LANGUAGES, STT_LONG_MODEL
 from chat_app.websocket.services.chatHelpers                import ChatHandler
 from chat_app.websocket.services.chat_state                 import StagedUtteranceBuffer
+from chat_app.websocket.services.speech.audio_clock         import AudioClock
 from chat_app.websocket.services.speech.stt.audio_queue     import AudioBarrier, AudioChunk, AudioInputQueue
 from chat_app.websocket.services.speech.stt.speechProvider  import SpeechToTextProvider
 from chat_app.websocket.services.speech.stt.stream_state    import InterimProgressTracker
@@ -82,10 +83,10 @@ class AudioBarrierTests(unittest.IsolatedAsyncioTestCase):
     # Order the marker between older and newer audio; dequeuing it says nothing about recognition
     async def test_queue_orders_barrier_between_older_and_newer_audio(self) -> None:
         audio_queue = AudioInputQueue()
-        audio_queue.put_audio(received_at=1.0, data=b"a")
-        audio_queue.put_audio(received_at=2.0, data=b"b")
+        audio_queue.put_audio(received_at=1.0, first_sample=0, data=b"a")
+        audio_queue.put_audio(received_at=2.0, first_sample=1, data=b"b")
         barrier = audio_queue.put_barrier()
-        audio_queue.put_audio(received_at=3.0, data=b"c")
+        audio_queue.put_audio(received_at=3.0, first_sample=2, data=b"c")
 
         first  = audio_queue.get()
         second = audio_queue.get()
@@ -122,7 +123,7 @@ class AudioBarrierTests(unittest.IsolatedAsyncioTestCase):
     # Fail an unreached boundary instead of leaving its coordinator blocked on shutdown
     async def test_aborting_queue_releases_an_unreached_barrier(self) -> None:
         audio_queue = AudioInputQueue()
-        audio_queue.put_audio(received_at=1.0, data=b"old")
+        audio_queue.put_audio(received_at=1.0, first_sample=0, data=b"old")
         barrier = audio_queue.put_barrier()
 
         audio_queue.abort()
@@ -179,7 +180,7 @@ class SpeechFlushTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(patcher.stop)
 
         self.consumer = type("WeakConsumer", (), {})()  # The provider only keeps a weakref to it
-        self.provider = SpeechToTextProvider(consumer=self.consumer, loop=asyncio.get_running_loop(), language=FLUSH_LANGUAGE)
+        self.provider = SpeechToTextProvider(consumer=self.consumer, loop=asyncio.get_running_loop(), language=FLUSH_LANGUAGE, clock=AudioClock())
         self.addCleanup(self.provider.shutdown)
 
     # The waiter wakes with the last utterance staged; audio after the request starts a new stream

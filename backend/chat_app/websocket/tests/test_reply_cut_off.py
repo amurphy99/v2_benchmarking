@@ -108,6 +108,7 @@ def make_cut_off_consumer(*, undo: bool = False) -> SimpleNamespace:
         _sent_replies    = {},
         _cut_off_pending = None,
         _cut_off         = None,
+        _avatar_quiet_at = None,
     )
     consumer.harness = RecordingHarness(consumer, undo=undo)
     return consumer

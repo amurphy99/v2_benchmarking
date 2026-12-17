@@ -104,6 +104,7 @@ def make_consumer(gate: asyncio.Event | None = None) -> SimpleNamespace:
         _sent_replies             = {},
         _cut_off_pending          = None,
         _cut_off                  = None,
+        _avatar_quiet_at          = None,
         _close_scheduled          = False,
         _staged_utterances        = StagedUtteranceBuffer(),
         _stt_progress_revision    = 0,

@@ -50,18 +50,20 @@ Three things the papers argue against, which we left out:
 
 ### Our own numbers, for comparison
 
-From saved test chats in the local development database on 2026-12-10 (97 timed replies in 8 chats, 63 of them with usable word times). These are test chats, so treat them as rough.
+From saved test chats in the local development database (97 timed replies in 8 chats from November 20, 2026). These are test chats, so treat them as rough.
+
+Corrected on 2026-12-16: in some of these chats every word was dated up to 4 s too late, so the rows marked * now count only the 48 replies whose times are right. The first version had 1.0 s, 4.0 s (3.1 to 5.6 s), and 1.5 s there.
 
 | Stage | Median | Middle half |
 |---|---|---|
-| Last word to the transcript's final | 1.0 s | 0.7 to 1.2 s |
+| Last word to the transcript's final * | 1.1 s | 1.0 to 1.25 s |
 | Final to the reply check's verdict | 0.85 s | 0.6 to 1.9 s |
 | Final to the reply being ready | 1.25 s | 0.8 to 2.3 s |
 | First sentence's speech | 1.2 s | 0.95 to 1.4 s |
-| Last word to the avatar's voice | 4.0 s | 3.1 to 5.6 s |
-| End of a reply's audio to the participant's first word (181 turns, 21 chats) | 1.5 s | 0.5 to 2.6 s; 14% started before it ended |
+| Last word to the avatar's voice * | 4.0 s | 3.2 to 5.7 s |
+| End of a reply's audio to the participant's first word * (44 turns, 5 chats) | 0.9 s | 0.0 to 1.9 s; 25% started before it ended |
 
-Our 4 s wait is the "slow reply" case of the 2010 study (4.5 s), which is where its light helped most. The last row is the measure the 2015 study used (its robot's best cue got 854 ms), and the completed chat page now shows it for every reply ("Gap after" on the Response timing card), so chats with and without the lights can be compared.
+Our 4 s wait is the "slow reply" case of the 2010 study (4.5 s), which is where its light helped most. The last row is the measure the 2015 study used (its robot's best cue got 854 ms), and the completed chat page now shows it for every reply ("They answered after" on the Response timing card), so chats with and without the lights can be compared.
 
 
 
