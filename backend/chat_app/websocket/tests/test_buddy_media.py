@@ -147,6 +147,14 @@ class BuddyChatTestCase(TransactionTestCase):
             frame = json.loads(message)
             if frame["type"] == frame_type: return frame.get("data")
 
+    # Every JSON frame already waiting on a socket
+    async def waiting_frames(self, socket: WebsocketCommunicator) -> list[dict]:
+        frames = []
+        while not await socket.receive_nothing():
+            message = await socket.receive_from()
+            if isinstance(message, str): frames.append(json.loads(message))
+        return frames
+
     # Read until the backend sends one named command
     async def next_command(self, socket: WebsocketCommunicator, name: str) -> dict:
         while True:
@@ -195,7 +203,7 @@ class InputModeTests(BuddyChatTestCase):
         await self.close_all(primary)
 
         self.assertEqual(set(ack),          {"id", "name", "ok", "message", "state"})
-        self.assertEqual(set(ack["state"]), {"listening", "response_mode", "recording_enabled", "features"})
+        self.assertEqual(set(ack["state"]), {"listening", "response_mode", "recording_enabled", "features", "prop"})
 
     # A stale revision changes nothing; a change increments; asking for the current mode keeps the revision
     async def test_revision_rules(self) -> None:
@@ -394,7 +402,7 @@ class MediaSocketTests(BuddyChatTestCase):
         self.assertEqual((ack["timing"]["name"], ack["timing"]["page_rtt_ms"]), ("move_head", 40))
         self.assertEqual(ack["timing"]["total_ms"], ack["timing"]["robot_ms"] + 40)
 
-    # A wheel step, the wheel stop, and a frame rate change are relayed the same way, body and all
+    # A head drive, the head stop, a wheel step, a drive, the wheel stop, and a frame rate change are relayed the same way, body and all
     async def test_wheel_and_video_commands_are_relayed(self) -> None:
         primary, connection_id, session_id = await self.open_probed_primary()
         media,  _, _ = await self.open_media (connection_id, self.robot_user)
@@ -402,7 +410,7 @@ class MediaSocketTests(BuddyChatTestCase):
         media_session_id = await self.start_media(media)
 
         # Buddy accepts each one; the viewer gets each ack under the ID it chose
-        sent    = {"move_wheels": {"direction": "forward"}, "stop_wheels": None, "set_video_config": {"fps": 10}}
+        sent    = {"drive_head": {"pitch": 1, "yaw": -1}, "stop_head": None, "move_wheels": {"direction": "forward"}, "drive_wheels": {"forward": 1, "left": 0}, "stop_wheels": None, "set_video_config": {"fps": 10}}
         relayed = {}
         for name, body in sent.items():
             await viewer.send_json_to({"type": "command", "data": {"id": name, "name": name, "data": body}})
@@ -436,3 +444,40 @@ class MediaSocketTests(BuddyChatTestCase):
         await self.close_all(viewer, primary)
 
         self.assertEqual((ack["ok"], ack["message"]), (False, "Robot video is off"))
+
+
+# ================================================================================
+# Vision Frames
+# ================================================================================
+# What the vision program and the pages send one another over the viewer socket
+class VisionFrameTests(BuddyChatTestCase):
+    # A result reaches the other viewers as it was sent, and not its sender or Buddy
+    async def test_result_reaches_only_the_other_viewers(self) -> None:
+        primary, connection_id, session_id = await self.open_probed_primary()
+        media,   _, _ = await self.open_media (connection_id, self.robot_user)
+        program, _, _ = await self.open_viewer(session_id,    self.staff)
+        page,    _, _ = await self.open_viewer(session_id,    self.staff)
+
+        result = {"media_session_id": "m-1", "image_seq": 7, "layer": "objects", "took_ms": 50, "result": [{"name": "chair", "score": 0.8, "box": [10, 20, 30, 40]}]}
+        await program.send_json_to({"type": "vision", "data": result})
+        received = await self.next_frame(page, "vision")
+        echoed   = [frame["type"] for frame in await self.waiting_frames(program)]
+        at_buddy = [frame["type"] for frame in await self.waiting_frames(media)]
+        await self.close_all(page, program, media, primary)
+
+        self.assertEqual(received, result)
+        self.assertNotIn("vision", echoed)
+        self.assertNotIn("vision", at_buddy)
+
+    # A page's command to the program works with Video off, since it never goes to Buddy
+    async def test_page_command_reaches_the_program_without_video(self) -> None:
+        primary, _, session_id = await self.open_probed_primary()
+        program, _, _ = await self.open_viewer(session_id, self.staff)
+        page,    _, _ = await self.open_viewer(session_id, self.staff)
+
+        command = {"name": "set_layers", "data": {"depth": True}}
+        await page.send_json_to({"type": "vision_command", "data": command})
+        received = await self.next_frame(program, "vision_command")
+        await self.close_all(page, program, primary)
+
+        self.assertEqual(received, command)

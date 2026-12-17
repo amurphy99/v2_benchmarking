@@ -56,6 +56,7 @@ class ChatService:
         condition : str,              # Cue set ("" when the chat type has none)
         variant   : str,              # Task content ("" when the chat type has none)
         features  : dict[str, bool],  # The chat type's shared features as it starts, each on or off ({} when it has none)
+        prop      : str,              # The level its avatar's prop starts at ("" when the chat type has no prop setting)
 
         # How the client started it
         avatar    : str,          # Avatar it showed ("" when the client left it out)
@@ -69,8 +70,8 @@ class ChatService:
         Returns the single active ChatSession for the user or creates one if needed. A new
         session starts in debug mode when the profile's switch is on. A chat that runs a
         condition or a variant (a task chat) records them on its `ChatRun`, with the shared
-        features it starts with, its starting setup, and the language it runs in; other
-        chats have none. A reused session keeps the setup it started with.
+        features and the prop level it starts with, its starting setup, and the language it
+        runs in; other chats have none. A reused session keeps the setup it started with.
 
         A study session step's chat always records a run, which names the step, and never
         starts in debug mode.
@@ -93,6 +94,7 @@ class ChatService:
                 condition     = condition,
                 variant       = variant,
                 features      = features,
+                prop          = prop,
                 avatar        = avatar,
                 subtitles     = subtitles,
                 language      = language,

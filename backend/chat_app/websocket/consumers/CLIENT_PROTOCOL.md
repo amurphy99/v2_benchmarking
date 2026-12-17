@@ -21,8 +21,9 @@ the implementation is authoritative.
 > first; it describes that loop and the rules the audio stream has to follow.
 >
 > **Harness frames:** chat types that drive a capable avatar from the backend
-> (`map_task`, `cooperative_planning`, and `speech_elicitation`) also send `avatar_setup` and
-> `avatar_plan` (the first two `task_card` too), send `task_reveal` as the chat ends, and accept
+> (`map_task`, `cooperative_planning`, `negotiation`, and `speech_elicitation`) also send
+> `avatar_setup` and `avatar_plan` (the first three `task_card` too), send `task_reveal` as the
+> chat ends, and accept
 > `avatar_feedback`. They are documented separately in `HARNESS_PROTOCOL.md` beside this file.
 > A client that never picks those chat types never receives them, and can skip that file.
 
@@ -121,7 +122,7 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
 
 | Parameter | Values | Default |
 |---|---|---|
-| `chat_type` | `unguided` \| `active_listening` \| `activity` \| `map_task` \| `cooperative_planning` | `unguided` |
+| `chat_type` | `unguided` \| `active_listening` \| `activity` \| `map_task` \| `cooperative_planning` \| `negotiation` \| `speech_elicitation` | `unguided` |
 | `condition` | One of the chat type's cue sets | The chat type's first one |
 | `variant`   | One of the chat type's task contents (a map, a scenario) | The chat type's first one |
 
@@ -133,10 +134,14 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
 - `map_task` -- the Map Task. The user gives directions from their map, and the avatar follows
   them on its own map, which differs in places. `variant` picks the map: `demo` (the default) is
   a made-up test map, and `hcrc_1` to `hcrc_4` are maps 1 to 4 of the HCRC Map Task Corpus.
-  `condition` is `cues` (the default: the avatar holds its own map, is
+  The avatar has a map of its own, and a setting of its own says how much it does with it
+  (`set_prop`, section 2.3): each condition only names the level a chat starts at.
+  `condition` is `cues` (the default: it reads and looks at that map as the turn goes, is
   driven by plans, gives signs of listening, some audible, when the user pauses, holds its
-  reply while the user seems mid-direction, and may ask about a landmark name it likely
-  misheard instead of replying) or `no_cues` (it only idles). The avatar speaks first, in either
+  reply while the user seems mid-direction, may ask about a landmark name it likely misheard
+  instead of replying, and shows on its lights whether it is idle, listening, or thinking) or
+  `no_cues` (it holds its map, leaves it alone, and only idles). The avatar speaks first, in
+  either
   condition: it says what the task is and asks whether the user has done one before, and tells
   anyone new to it how it works before waiting for the first direction. It sends the
   participant's map as a `task_card`, drives the avatar with the frames in `HARNESS_PROTOCOL.md`,
@@ -144,35 +149,51 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
   the avatar reaches the finish, or once the user confirms it's there after the avatar says where
   it is, a closing line goes out and the backend sends `chat_ended`. The client can end the chat
   at any time.
-- `cooperative_planning` -- the user and the avatar work out a plan together (two friends
-  planning an event, or a hotel guest and the receptionist), agreeing on one choice for each
+- `cooperative_planning` -- the user and the avatar, two friends, work out a plan together (a
+  dinner party, a day trip, an apartment to share), agreeing on one choice for each
   item while each side has private constraints. The avatar speaks first, with the same intro as
   `map_task` (what the task is, and how it works for anyone new to it) and then the scenario's
   first line. A yes to either side's idea puts it on the card at once. Once every item is agreed,
   the avatar reads the plan back and asks whether the user would change anything, and once the
   user approves it the avatar says goodbye and the backend sends `chat_ended`.
   `variant` picks the scenario: `dinner_party` (the default), `day_trip`, `birthday_party`,
-  `movie_night`, `hotel_room`, `weekend_activity`, `club_event`, `house_party`,
-  `apartment_hunt`, `camping_trip`, or `flight_rebooking`. `condition` is `cues` (the default:
-  the avatar holds its own card, is driven by plans, gives signs of listening, some audible,
-  when the user pauses, holds its reply while the user seems mid-thought, and may ask about a
-  word it likely misheard instead of replying) or `no_cues` (it only idles).
+  `movie_night`, `weekend_activity`, `club_event`, `house_party`, `apartment_hunt`, or
+  `camping_trip`. The avatar has a card of its own, and a setting of its own says how much it
+  does with it (`set_prop`, section 2.3): each condition only names the level a chat starts
+  at. `condition` is `cues` (the default: it reads and looks at that card as the turn goes, is
+  driven by plans, gives signs of listening, some audible, when the user pauses, holds its
+  reply while the user seems mid-thought, may ask about a word it likely misheard instead of
+  replying, and shows on its lights whether it is idle, listening, or thinking) or `no_cues`
+  (it holds its card, leaves it alone, and only idles).
   It drives the avatar with the frames in `HARNESS_PROTOCOL.md` and sends no `robot_action`.
+- `negotiation` -- the same task between a customer and staff: the user has a problem to sort
+  out, and the avatar plays the member of staff who holds the options and the limits. It runs
+  exactly as `cooperative_planning` does (the intro, a yes puts a choice on the card at once,
+  the read-back, the same `condition` values, and the same frames), with a professional's
+  words in place of a friend's, and its `task_card` and `task_reveal` carry `negotiation` as
+  their `kind`. `variant` picks the scenario: `hotel_room` (the default: a hotel guest with
+  complaints about their room, and the receptionist) or `flight_rebooking` (a traveler whose
+  flight was cancelled, and the airline's desk agent). Both were `cooperative_planning`
+  variants until 2026-12-12, and are refused under that chat type now. Its avatar's prop
+  depends on the avatar the client says it shows (`avatar`, Step 5): `robot` works at a
+  laptop in place of the card, and any other avatar, or none named, holds the card
+  (`HARNESS_PROTOCOL.md` §10).
 - `speech_elicitation` -- the avatar opens with one light question and keeps the user talking:
   every reply reacts to what they said and ends with another question, and it speaks up again
   after a long silence. `variant` picks the question: `pet_person` (the default),
   `mountains_or_beaches`, or `retirement_spot`. `condition` is `cues` (the default: the avatar
   is driven by plans, gives signs of listening, some of them audible, when the user pauses,
-  holds its reply while the user seems mid-thought, and may ask about a word it likely
-  misheard instead of replying) or `no_cues` (it only idles). It
+  holds its reply while the user seems mid-thought, may ask about a word it likely
+  misheard instead of replying, and shows on its lights whether it is idle, listening, or
+  thinking) or `no_cues` (it only idles). Its avatar has no prop, in either condition. It
   sends no `task_card` and no `robot_action`. There is nothing to finish and no spoken
   end-chat; the client ends the chat when the participant is done.
 
-Those three also send one more frame just before the backend closes the socket, on either normal
+Those four also send one more frame just before the backend closes the socket, on either normal
 end (`end_chat`, or a chat that ends itself): `task_reveal`, what the participant is shown once
 the chat is over (`HARNESS_PROTOCOL.md` §14).
 
-Only `map_task`, `cooperative_planning`, and `speech_elicitation` take a `variant` or a `condition` so far. Sending a `condition` or `variant` the chat type doesn't
+Only `map_task`, `cooperative_planning`, `negotiation`, and `speech_elicitation` take a `variant` or a `condition` so far. Sending a `condition` or `variant` the chat type doesn't
 have is refused. Values are exact (they are not lowercased the way `source` is). The chat
 type, condition, and variant are saved with the session. The list lives in
 `websocket/harnesses/registry.py`; `websocket/harnesses/README.md` explains the chat types.
@@ -180,7 +201,7 @@ type, condition, and variant are saved with the session. The list lives in
 ### Step 5 (optional): Report how the chat starts
 
 Two more optional query parameters say how the client presents the chat when it starts. A
-task chat (`map_task`, `cooperative_planning`, or `speech_elicitation`) saves them on its run,
+task chat (`map_task`, `cooperative_planning`, `negotiation`, or `speech_elicitation`) saves them on its run,
 together with the language the chat runs in. Other chat types check them but save nothing.
 
 The language is not a parameter: it is the account's `Profile.language` when the chat type has
@@ -200,7 +221,9 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=map_task&avat
 
 Values are exact, and any other value is refused with `4005`. They describe the start only:
 a change partway through the chat (the web app's debug mode can switch subtitles) is not
-reported. The avatars are `ChatRun.AVATAR_CHOICES` (`chat_app/models/runs/run.py`). The web
+reported. `avatar` is also what the chat's harness is built for: a chat type whose avatar
+has a prop only some avatars are drawn with sends that prop's plans only to a client that
+named one of them (`negotiation`, Step 4), so a client must name the avatar it really shows. The avatars are `ChatRun.AVATAR_CHOICES` (`chat_app/models/runs/run.py`). The web
 app's chat page sends both.
 
 ### Step 6 (study accounts only): Run a study session's step
@@ -218,10 +241,11 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&study_step=87&avatar=ro
 | `study_step` | The id of the chat step the account's session is on (`GET /api/study/session/` gives it) | Refused for a study account. Every other account leaves it out |
 
 The step supplies the chat type, the condition, the variant, each shared feature's switch,
-and the language (the session's), so the client is never told which condition runs. The
-chat is saved as an attempt at that step. It never starts in debug mode, a step can keep
-the `task_reveal` frame from going out as the chat ends, and the `set_feature` command is
-rejected for it, so the chat runs as its step says from start to end.
+the level of the avatar's prop, and the language (the session's), so the client is never
+told which condition runs. The chat is saved as an attempt at that step. It never starts in
+debug mode, a step can keep the `task_reveal` frame from going out as the chat ends, and the
+`set_feature` and `set_prop` commands are rejected for it, so the chat runs as its step says
+from start to end.
 
 `avatar` and `subtitles` (Step 5) may still be sent. The step's own `subtitles` setting is
 what is saved, and so is its avatar when it fixes one; a step that leaves the avatar to the
@@ -348,7 +372,8 @@ accepted from a primary client (the robot), not just from the admin page.
 | `pause_and_listen` | *(none)* | Shortcut: enters manual mode **and** cancels any response in progress. |
 | `resume_and_respond` | *(none)* | Shortcut: restores automatic mode **and** immediately replies. |
 | `set_recording` | `{"enabled": true}` | Sets whether the session audio recording is kept at the end of the chat. |
-| `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard"\|"overlap", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. So is every `set_feature` in a chat that runs as a study session's step (Step 6 of section 1): its switches hold for the whole chat. |
+| `set_feature` | `{"feature": "backchannels"\|"turn_end"\|"misheard"\|"overlap"\|"state_lights", "on": false}` | Switches one of the chat type's shared features on or off for the rest of the chat (`websocket/harnesses/features/`). The features a chat type has are the keys of `state.features` (section 3.6); any other name, or a chat type with none, is rejected. So is every `set_feature` in a chat that runs as a study session's step (Step 6 of section 1): its switches hold for the whole chat. |
+| `set_prop` | `{"level": "none"\|"shown"\|"used"}` | Sets the level of the avatar's prop for the rest of the chat (`websocket/harnesses/features/props/`): `none` is no prop at all, `shown` is a prop the avatar holds or has out and never uses (it doesn't raise it, read it, or look at it), and `used` is a prop it also uses as the turn goes. `map_task`, `cooperative_planning`, and `negotiation` take all three. `speech_elicitation`, whose avatar has no prop, takes only `none`. Any other level is rejected, and so is the command for a chat type without the setting (its `state.prop` is `""`, section 3.6), and in a chat that runs as a study session's step: its level holds for the whole chat. Set partway through a chat, the prop goes at once to where the new level leaves it. |
 | `get_control_state` | *(none)* | No-op that just returns current state in the ack. Useful as a "where am I?" probe after reconnecting. |
 | `end_chat` | *(none)* | Ends the chat normally, once the command's ack has gone out. From an admin listener, the primary client is sent `chat_ended` (section 3.7) and the socket closes with `1000`: this is how a researcher ends a participant's chat. From the primary client itself it does what the `end_chat` message does (section 2.4), after an ack. |
 
@@ -400,6 +425,10 @@ boundaries so the assistant message gets accurate `start_ts` / `end_ts` in the d
 |---|---|---|
 | `responseId` | integer | Must be the exact integer from the `llm_response` message. Booleans are explicitly rejected; strings are rejected. |
 | `state` | string | `"started"`, `"finished"`, or `"cut_off"` (below, for clients that play backend TTS). |
+
+Report each moment as it reaches the speakers, not as the audio is handed to them: Bluetooth
+speakers can be a few tenths of a second behind. Report a reply's `finished` before the next
+reply's `started`.
 
 Do **not** send a timestamp -- all timing is stamped on the backend so everything shares one
 clock. Skipping these messages entirely is fine and fully supported; it just means the
@@ -668,7 +697,8 @@ Every command you send produces exactly one of these, on the same socket
       "listening"        : "active",
       "response_mode"    : "automatic",
       "recording_enabled": false,
-      "features"         : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}
+      "features"         : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true},
+      "prop"             : "used"
     }
   }
 }
@@ -684,7 +714,7 @@ Every command you send produces exactly one of these, on the same socket
 
 The `state` object is the authoritative source for control state, and it is the only place a
 primary client can read it -- `control_state` broadcasts go to admin listeners only (and to a
-client in debug mode, section 3.9). Its four fields:
+client in debug mode, section 3.9). Its five fields:
 
 | Field | Values | Meaning |
 |---|---|---|
@@ -692,6 +722,7 @@ client in debug mode, section 3.9). Its four fields:
 | `response_mode` | `"automatic"` \| `"manual"` | Whether a finalized utterance triggers a reply on its own |
 | `recording_enabled` | boolean | Whether the session recording will be kept at the end of the chat |
 | `features` | object of booleans | The chat type's shared features by name, each on or off (`{}` for a chat type without any). `set_feature` switches one |
+| `prop` | `"none"` \| `"shown"` \| `"used"` \| `""` | The level the avatar's prop is set to: no prop, a prop that is shown and never used, or a prop in use (`""` for a chat type without the setting). `set_prop` sets it |
 
 Since there is no toggle-on-omit, this is what you read before sending a state-setting command
 if you want to flip something. Send `get_control_state` to resynchronize after a reconnect.
@@ -826,25 +857,36 @@ and is not sent again.
 A participant whose profile has debug mode on (`Profile.debug_mode`, switched on the admin
 Participants page) gets two more messages, so the chat page can show what the backend is
 doing. Each session that starts in debug mode is marked (`ChatSession.debug_mode`): its
-features can be switched partway through, so what ran may differ from its `condition`.
+features can be switched, and its prop's level set, partway through, so what ran may differ
+from its `condition`.
 
-`reply_timing` says how long one reply took, stage by stage. It is sent once the reply is
-saved, and again once the client reports that the reply's audio started (`tts_playback`),
-now with `tts_ms` and `delay_ms`; the later one replaces the earlier. Admin listeners get the
-same frames for every session, and the record is saved with the reply (`ChatMessage.timing`).
+`reply_timing` says how long one reply took, stage by stage, and what it ran with. It is
+sent once the reply is saved, and again once the client reports that the reply's audio started
+(`tts_playback`), now with `save_ms`, `tts_ms`, `avatar_until_ms`, and `delay_ms`; the later one
+replaces the earlier. Admin listeners get the same frames for every session, and the record is
+saved with the reply (`ChatMessage.timing`).
 
 ```json
 {
   "type": "reply_timing",
   "data": {
-    "response_id" : 4471,
-    "stt_ms"      : 640,
-    "generate_ms" : 1980,
-    "calls"       : [{"label": "check", "at_ms": 2, "ms": 612}, {"label": "reply", "at_ms": 3, "ms": 1340}],
-    "hold_ms"     : null,
-    "tts_ms"      : 420,
-    "delay_ms"    : 3100,
-    "features"    : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true}
+    "response_id"     : 4471,
+    "version"         : 2,
+    "stt_ms"          : 1060,
+    "final_ms"        : 1040,
+    "wait_ms"         : 20,
+    "wait_for"        : "",
+    "trigger"         : "automatic",
+    "dropped"         : 0,
+    "generate_ms"     : 1360,
+    "calls"           : [{"label": "check", "at_ms": 2, "ms": 612}, {"label": "reply", "at_ms": 3, "ms": 1340}],
+    "hold_ms"         : null,
+    "save_ms"         : 30,
+    "tts_ms"          : 920,
+    "avatar_until_ms" : null,
+    "delay_ms"        : 3580,
+    "features"        : {"backchannels": true, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true},
+    "prop"            : "used"
   }
 }
 ```
@@ -852,24 +894,34 @@ same frames for every session, and the record is saved with the reply (`ChatMess
 | Field | Type | Meaning |
 |---|---|---|
 | `response_id` | integer | The reply's `responseId` (`llm_response`) |
-| `stt_ms` | integer or null | The user's last word ended -> the reply started, mostly Google finishing the transcript (null without word timings: a text client, or a turn the avatar started itself) |
+| `version` | integer | Which records these are. A saved record without it is from before December 2026: its words can be dated too late, which makes `stt_ms` and `delay_ms` too short or negative (below), and it lacks `final_ms`, `wait_ms`, `wait_for`, `trigger`, `dropped`, `save_ms`, and `avatar_until_ms` |
+| `stt_ms` | integer or null | The user's last word ended -> the reply started: `final_ms` and `wait_ms` together (null without word timings: a text client, or a turn the avatar started itself) |
+| `final_ms` | integer or null | The user's last word ended -> the final text of it arrived from speech recognition |
+| `wait_ms` | integer or null | That final arrived -> the reply started. Usually close to 0 |
+| `wait_for` | string | What the reply waited for: `"avatar"` (the user spoke over the avatar, so their words waited for it to finish), `"paused"` (listening was paused before the final came), `"manual"` (automatic replies were off), `"cut_off"` (the report of a reply that was cut off), or `""` (nothing) |
+| `trigger` | string | What asked for the reply: `"automatic"` (a finished utterance), `"reply_now"`, or `"harness"` (a turn of the avatar's own) |
+| `dropped` | integer | Replies to the same words dropped before this one, because the user went on talking |
 | `generate_ms` | integer | The chat type worked the reply out, any hold included |
 | `calls` | array | Each model call: its `label` (`check` is the reply check), when it started (`at_ms`, from the reply's start), and how long it took (`ms`). Calls can overlap, since the reply check runs beside the reply |
 | `hold_ms` | integer or null | The reply gate held the reply this long while the user seemed mid-thought (null when it didn't) |
+| `save_ms` | integer or null | The exchange saved, and the reply's text sent (null until then) |
 | `tts_ms` | integer or null | The first sentence's speech synthesized (null until then, and when the backend doesn't speak) |
+| `avatar_until_ms` | integer or null | The user's last word ended -> the avatar stopped saying its last reply, when they had spoken over it (null when it had already stopped). The silence the user heard is `delay_ms` less this |
 | `delay_ms` | integer or null | The user's last word ended -> the client reported the reply's audio started (null until then, and without word timings) |
 | `features` | object of booleans | The chat type's shared features, as switched for this reply |
+| `prop` | string | The level the avatar's prop was set to for this reply (section 3.6; `""` for a chat type without the setting). A reply saved before the setting existed has no `prop` in its saved record |
 
-All times are milliseconds on the backend's clock. `delay_ms` is close to the silence the user
-heard: the word times count from when the audio reached the backend, and the report reaches the
-backend a network trip after the audio started, so the two one-way trips roughly cancel.
+All times are milliseconds on the backend's clock. The word times come from the chat's audio
+clock (`websocket/services/speech/audio_clock.py`), which dates a moment by when it was captured,
+late by one network trip. The client's report arrives one trip after the audio started, so in
+`delay_ms` the two trips cancel.
 
 `control_state` is the complete control state (section 3.6), sent when an admin's command
 changes it, so a page showing the state stays current. The client's own commands still get
 their state back in their acks.
 
 ```json
-{"type": "control_state", "data": {"listening": "active", "response_mode": "automatic", "recording_enabled": false, "features": {"backchannels": false, "turn_end": true, "misheard": true, "overlap": true}}}
+{"type": "control_state", "data": {"listening": "active", "response_mode": "automatic", "recording_enabled": false, "features": {"backchannels": false, "turn_end": true, "misheard": true, "overlap": true, "state_lights": true}, "prop": "shown"}}
 ```
 
 ### 3.10 Quiet chats (web app only)
@@ -1097,6 +1149,7 @@ Things most likely to trip up a new client:
 | `audio_chunk` | `websocket/services/speech/tts/tts_streaming.py` |
 | `ping` and `pong` | `consumers/handlers/ws_events.py` |
 | `set_feature` and the shared features (`features` in the control state) | `consumers/processing/commands.py`, `websocket/harnesses/features/` |
+| `set_prop` and the prop's levels (`prop` in the control state) | `consumers/processing/commands.py`, `websocket/harnesses/features/props/setting.py` (each chat type's levels: its harness's `PROP_LEVELS`) |
 | `reply_timing` | `websocket/services/reply_timing.py` (model calls and holds: `chat_app/services/step_timing.py`) |
 | Debug mode (`control_state` to the client, the session's mark) | `consumers/handlers/ch_events.py`, `chat_app/services/db_services.py` |
 | Mood vocabulary (`ResponseMood`) and mood send | `websocket/harnesses/avatar.py` |

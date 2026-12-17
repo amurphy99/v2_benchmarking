@@ -32,7 +32,7 @@ class ChatMessageInline(admin.TabularInline):
 class ChatRunInline(admin.StackedInline):
     model           = ChatRun
     extra           = 0
-    readonly_fields = ("condition", "variant", "features", "avatar", "subtitles", "language", "study_step")
+    readonly_fields = ("condition", "variant", "features", "prop", "avatar", "subtitles", "language", "study_step")
     can_delete      = False
 
     def has_add_permission(self, request, obj=None):

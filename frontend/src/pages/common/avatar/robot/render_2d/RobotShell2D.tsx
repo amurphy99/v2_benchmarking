@@ -10,7 +10,9 @@ does. The ear pads and antennas are behind the shell, and each ear pad's end is
 in front of it, showing only on the side that swings toward the viewer.
 
 The antenna tips are lit in their zone of the robot's lights, as bright as the
-face's `glow`, and their halos swell and fade a little with each breath.
+face's `glow`. Their halos alternate between a low and a high, in how far they
+reach and in how bright they are: with each breath, or with a pulsing light's
+pulse while one shows (`ROBOT_HALO_REACH`, `ROBOT_HALO_GLOW`).
 
 */
 import type { ReactElement } from "react";
@@ -20,8 +22,8 @@ import      { useId        } from "react";
 import      { mixRgb, rgbString, verticalGradient  } from "@/pages/common/avatar/smiley/render_2d/gradients2D";
 import type { FaceState, RGB                       } from "@/pages/common/avatar/smiley/state/faceState";
 import        RobotAntenna2D                         from "./RobotAntenna2D";
-import type { ShellShades                          } from "./robotColors";
-import      { breathPulse                          } from "./robotColors";
+import type { ShellShades, SwellRanges             } from "./robotColors";
+import      { swellBetween                         } from "./robotColors";
 import type { EarPadGeometry                       } from "./robotDrawing2D";
 import      { earPadGeometry, headBox, ROBOT_EAR_R } from "./robotDrawing2D";
 import      { ROBOT_HEAD_TOP, ROBOT_HEAD_W         } from "./robotDrawing2D";
@@ -50,16 +52,38 @@ const ROBOT_EAR_CORNER_R    = 5;
 const ROBOT_EAR_HUB         = 0.42;
 const ROBOT_EAR_HUB_OPACITY = 0.45;
 
-// Antenna tips: the ball's color with its light off, the share of the light's color it keeps then, and the halo at full glow
-const ROBOT_TIP_OFF_RGB      = [84, 92, 104] as const;
-const ROBOT_TIP_OFF_SHARE    = 0.2;
-const ROBOT_TIP_SHINE_MIX    = 0.75;   // How far the ball's lit spot mixes toward white
-const ROBOT_TIP_SHADE        = 0.5;    // Share of every channel kept at the ball's dark edge
-const ROBOT_TIP_HALO_OPACITY = 0.6;
+// Antenna tips: the ball's color with its light off, and the share of the light's color it keeps then
+const ROBOT_TIP_OFF_RGB   = [84, 92, 104] as const;
+const ROBOT_TIP_OFF_SHARE = 0.20;
+const ROBOT_TIP_SHINE_MIX = 0.75;   // How far the ball's lit spot mixes toward white
+const ROBOT_TIP_SHADE     = 0.50;   // Share of every channel kept at the ball's dark edge
 
-// Shares of the halo's brightness and reach that a full breath adds (and the bottom of one takes away)
-const ROBOT_TIP_HALO_BREATH_GLOW  = 0.35;
-const ROBOT_TIP_HALO_BREATH_REACH = 0.2;
+// --------------------------------------------------------------------------------
+// Halo Lows and Highs
+// --------------------------------------------------------------------------------
+// The halo around each antenna tip alternates between two values, [low, high], in each row:
+//   `breath` : with no pulsing light (the lights off, or a steady light such as idle's), it follows the breath.
+//              Low at the bottom of a waking breath, high at its top (a deeper breath goes past them in proportion)
+//   a state  : while that conversation state's light pulses, it follows the pulse.
+//              Low at the pulse's dimmest, high at its fullest
+
+// How far the halo reaches, as a multiple of the ball's radius
+const ROBOT_HALO_REACH: SwellRanges = {
+    breath    : [2.60, 2.80],
+    idle      : [1.50, 3.25],  // [unused in the current presets]
+    listening : [1.60, 2.50],  // Smaller final radius; maybe that's less distracting (?)
+    thinking  : [1.65, 2.75],  // Not as small a little smaller
+    speaking  : [1.50, 2.25],  // Smallest radius; it isn't really "thinking" while it talks
+};
+
+// How bright the halo is at its center, as its opacity at a full `glow` (the `breath` pair sits around 0.40; originally 0.60)
+const ROBOT_HALO_GLOW: SwellRanges = {
+    breath    : [0.38, 0.42],
+    idle      : [0.25, 0.55],  // [unused in the current presets]
+    listening : [0.25, 0.45],  // More subtle glow; hopefully less distracting
+    thinking  : [0.35, 0.55],  // Glow used as indicator of underlying activity
+    speaking  : [0.25, 0.35],  // Same as with the size
+};
 
 
 // ================================================================================
@@ -90,10 +114,9 @@ export default function RobotShell2D({face, shades, lightRgb}: {
     const tipShine : RGB = mixRgb(tipRgb, [255, 255, 255], ROBOT_TIP_SHINE_MIX);
     const tipShade : RGB = [tipRgb[0] * ROBOT_TIP_SHADE, tipRgb[1] * ROBOT_TIP_SHADE, tipRgb[2] * ROBOT_TIP_SHADE];
 
-    // Their halos: as bright as the lights, swelling and reaching further with the breath
-    const pulse     = breathPulse(face);
-    const haloGlow  = ROBOT_TIP_HALO_OPACITY * face.glow * (1 + (ROBOT_TIP_HALO_BREATH_GLOW * pulse));
-    const haloReach = 1 + (ROBOT_TIP_HALO_BREATH_REACH * pulse);
+    // Their halos: as bright as the lights, between this frame's low and high (the breath's, or a pulsing light's)
+    const haloGlow  = swellBetween(face, ROBOT_HALO_GLOW) * face.glow;
+    const haloReach = swellBetween(face, ROBOT_HALO_REACH);
 
     // Both ear pads, turned with the head
     const ears: EarPadGeometry[] = [earPadGeometry(-1, face), earPadGeometry(1, face)];

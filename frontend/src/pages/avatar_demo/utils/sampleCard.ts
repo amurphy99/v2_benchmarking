@@ -6,7 +6,7 @@ The card examples (`planExamples`) look at these spots, and the card section
 draws them (`SampleCardPicture`). The content is the dinner party scenario's
 avatar side (`backend/.../cooperative_planning/scenarios/dinner_party.json`),
 and the spots are where the planning harness looks
-(`backend/.../cooperative_planning/behaviors.py`): card coordinates as the
+(`backend/.../harnesses/planning/behaviors.py`): card coordinates as the
 avatar reads its card, 0 to 1 across and down from its top-left corner
 (`backend/chat_app/websocket/consumers/HARNESS_PROTOCOL.md` §8.2).
 

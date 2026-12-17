@@ -15,13 +15,13 @@ from __future__ import annotations
 from typing     import TYPE_CHECKING
 
 # From this project
-from ..websocket.harnesses.cooperative_planning.harness    import PLANNING_SCENARIOS
-from ..websocket.harnesses.cooperative_planning.plan_state import planning_history
-from ..websocket.harnesses.languages                       import CHAT_LANGUAGES, DEFAULT_CHAT_LANGUAGE
-from ..websocket.harnesses.map_task.harness                import MAP_TASK_MAPS
-from ..websocket.harnesses.map_task.maps                   import follower_view, giver_view
-from ..websocket.harnesses.speech_elicitation.harness      import elicitation_history
-from ..websocket.harnesses.speech_elicitation.topics       import ELICITATION_TOPICS
+from ..websocket.harnesses.cooperative_planning.harness import CooperativePlanningHarness
+from ..websocket.harnesses.languages                    import CHAT_LANGUAGES, DEFAULT_CHAT_LANGUAGE
+from ..websocket.harnesses.map_task.harness             import MAP_TASK_MAPS
+from ..websocket.harnesses.map_task.maps                import follower_view, giver_view
+from ..websocket.harnesses.planning.plan_state          import planning_history
+from ..websocket.harnesses.speech_elicitation.harness   import elicitation_history
+from ..websocket.harnesses.speech_elicitation.topics    import ELICITATION_TOPICS
 
 if TYPE_CHECKING: from ..models import ChatSession
 
@@ -43,8 +43,8 @@ def session_task_history(session: ChatSession) -> dict[str, object]:
     if (session.chat_type == "map_task") and (run.variant in MAP_TASK_MAPS[content]):
         task_map = MAP_TASK_MAPS[content][run.variant]
         view = {"kind": "map_task", "giver": giver_view(task_map), "follower": follower_view(task_map), "path": None, "position": None, "replies": None}
-    elif (session.chat_type == "cooperative_planning") and (run.variant in PLANNING_SCENARIOS[content]):
-        view = planning_history(PLANNING_SCENARIOS[content][run.variant], None)
+    elif (session.chat_type == "cooperative_planning") and (run.variant in CooperativePlanningHarness.SCENARIOS[content]):
+        view = planning_history(CooperativePlanningHarness.STYLE, CooperativePlanningHarness.SCENARIOS[content][run.variant], None)
     elif (session.chat_type == "speech_elicitation") and (run.variant in ELICITATION_TOPICS[content]):
         view = elicitation_history(ELICITATION_TOPICS[content][run.variant], None)
     return {"recorded": False, "view": view}

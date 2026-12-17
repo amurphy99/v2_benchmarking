@@ -4,7 +4,9 @@
 
 Google TTS arrives as raw PCM chunks. The hook schedules those chunks on one Web
 Audio timeline and reports when each persisted assistant message starts and finishes
-playing. Cancelling a response invalidates all callbacks from the previous timeline.
+playing, as it reaches the speakers (Bluetooth ones can be a few tenths of a second
+behind the timeline). Cancelling a response invalidates all callbacks from the
+previous timeline.
 
 As each chunk is scheduled, the hook also measures its loudness in the vowel
 band (300-1000 Hz, where an open mouth's sound is) in 10 ms frames, stamped
@@ -82,10 +84,10 @@ interface AudioPlayerOptions {
     onCutOff?        : (responseId: number, heardMs: number, pausedMs: number) => void;  // A reply's audio was dropped partway: how much of it was heard, and how long it had been paused
 }
 
+// One reply whose end hasn't been reported yet
 interface ResponsePlayback {
     started    : boolean;        // Whether the start event was already reported
-    finished   : boolean;        // Whether the finish event was already reported
-    startTimer : number | null;  // Timer aligned to the first chunk's scheduled start
+    startTimer : number | null;  // Timer aligned to when the first chunk is heard
 }
 
 // One scheduled chunk's vowel-band loudness, one value per frame
@@ -173,13 +175,23 @@ export function useAudioPlayer({
         }
     }, [sampleRate, bufferAhead]);
 
-    // Schedule a start report for the exact Web Audio time of the first response chunk
+    // Report that a reply finished, once (with its start first, if that was never reported)
+    const reportFinished = useCallback((responseId: number): void => {
+        const playback = responsePlaybackRef.current.get(responseId);
+        if (playback === undefined) return;
+        responsePlaybackRef.current.delete(responseId);
+
+        if (playback.startTimer !== null) window.clearTimeout(playback.startTimer);
+        if (!playback.started) playbackHandlerRef.current(responseId, "started");
+        playbackHandlerRef.current(responseId, "finished");
+    }, []);
+
+    // Schedule a start report for when the first response chunk reaches the speakers
     const schedulePlaybackStart = useCallback((responseId: number, startTime: number, generation: number) => {
         let playback = responsePlaybackRef.current.get(responseId);
         if (!playback) {
             playback = {
                 started    : false,
-                finished   : false,
                 startTimer : null,
             };
             responsePlaybackRef.current.set(responseId, playback);
@@ -189,17 +201,23 @@ export function useAudioPlayer({
         const player = playerRef.current;
         if (!player) return;
 
-        const delayMs = Math.max(0, (startTime - player.ctx.currentTime) * 1_000);
+        const delayMs = Math.max(0, (startTime - heardTime(player.ctx)) * 1_000);
 
         // Ignore this timer if cancellation has replaced its playback generation
         playback.startTimer = window.setTimeout(() => {
             if (generation !== playbackGenerationRef.current) return;
 
+            // Replies play in turn, so the ones before this have finished (their own reports can be late)
+            for (const earlier of responsePlaybackRef.current.keys()) {
+                if (earlier === responseId) break;
+                reportFinished(earlier);
+            }
+
             playback.started    = true;
             playback.startTimer = null;
             playbackHandlerRef.current(responseId, "started");
         }, delayMs);
-    }, []);
+    }, [reportFinished]);
 
     // Decode and schedule one raw backend TTS chunk
     const sendAudio = useCallback(async (payload: AudioChunkPayload) => {
@@ -271,22 +289,13 @@ export function useAudioPlayer({
             if (replyId !== null) noteReplyChunk(repliesRef.current, replyId, payload.sentence, payload.last === true, startTime, startTime + audioBuffer.duration, ctx);
 
             // Report completion and clear speaking state after scheduled audio ends
+            // (the reply's end is reported once it is heard; one cut off before then is reported as that)
             source.onended = () => {
                 if (generation !== playbackGenerationRef.current) return;
 
-                if ((payload.last) && (typeof payload.responseId === "number")) {
-                    const playback = responsePlaybackRef.current.get(payload.responseId);
-                    if ((playback) && (!playback.finished)) {
-                        if (playback.startTimer !== null) window.clearTimeout(playback.startTimer);
-                        if (!playback.started) {
-                            playback.started = true;
-                            playbackHandlerRef.current(payload.responseId, "started");
-                        }
-
-                        playback.finished = true;
-                        playbackHandlerRef.current(payload.responseId, "finished");
-                        responsePlaybackRef.current.delete(payload.responseId);
-                    }
+                if (payload.last && (replyId !== null)) {
+                    const lagMs = (ctx.currentTime - heardTime(ctx)) * 1_000;
+                    window.setTimeout(() => { if (generation === playbackGenerationRef.current) reportFinished(replyId); }, lagMs);
                 }
 
                 if (scheduleTimeRef.current <= ctx.currentTime + 0.01) {
@@ -299,7 +308,7 @@ export function useAudioPlayer({
         } catch (error) {
             console.error("Could not decode audio data: ", error);
         }
-    }, [sampleRate, numChannels, bitsPerSample, bufferAhead, schedulePlaybackStart, ttsStart, ttsEnd]);
+    }, [sampleRate, numChannels, bitsPerSample, bufferAhead, reportFinished, schedulePlaybackStart, ttsStart, ttsEnd]);
 
     // Cancel buffered audio and invalidate callbacks from its playback generation
     const stopPlayer = useCallback(() => {

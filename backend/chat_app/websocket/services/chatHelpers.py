@@ -51,7 +51,8 @@ if TYPE_CHECKING:
     from ...models              import ChatMessage
     from  ..consumers.consumers import ChatConsumer
     from  ..harnesses.avatar    import AvatarPlan, ResponseMood
-    from  ..harnesses.base      import ResponseOutcome, ResponseTrigger
+    from  ..harnesses.base      import ResponseOutcome, ResponseTrigger, SpeechRoute
+    from   .chat_state          import HeldFor
     from   .reply_cut_off       import SentReply
     from   .reply_timing        import ReplyTiming
 
@@ -78,7 +79,7 @@ class ChatHandler:
     async def stage_and_schedule(
         consumer  : ChatConsumer,                    # Active chat that owns staging and response state
         text      : str,                             # Finalized utterance text to stage
-        timestamp : float,                           # Source timestamp echoed to the primary frontend
+        timestamp : float,                           # When its final arrived (a text client's own time), echoed to the primary frontend
         words     : list[dict[str, object]] | None,  # Google word timing data, absent for direct text
     ) -> None:
         """
@@ -102,7 +103,8 @@ class ChatHandler:
                 return
 
             # 2) Stage text and word metadata atomically, before the first await
-            consumer._staged_utterances.append(text=text, words=words, timestamp=now_ts())
+            #    (with what its reply has to wait for, which the reply's timing reports)
+            consumer._staged_utterances.append(text=text, words=words, timestamp=timestamp, held_for=ChatHandler._held_for(consumer, route))
 
             # A final result is always meaningful STT progress. It must invalidate any
             # response attempt whose snapshot did not contain this utterance
@@ -143,6 +145,14 @@ class ChatHandler:
             # Create a new cancellable automatic response task
             consumer._pending_response_trigger = "automatic"
             consumer._pending_response_task = asyncio.create_task(ChatHandler._execute_response(consumer), name="chat::pending_response")
+
+    # What a finished utterance's reply has to wait for ("" when it can start at once)
+    @staticmethod
+    def _held_for(consumer: ChatConsumer, route: SpeechRoute) -> HeldFor:
+        if route == "hold":                    return "avatar"
+        if consumer.response_mode == "manual": return "manual"
+        if not consumer.streaming_active:      return "paused"
+        return ""
 
     # Answer the words staged while listening was paused, now that it resumed (newer speech cancels it)
     @staticmethod
@@ -339,7 +349,7 @@ class ChatHandler:
         """
         # A reply cut off just before this attempt is trimmed to the words heard first
         # (the client's report may still be on its way, `reply_cut_off.py`)
-        await settle_cut_off(consumer)
+        cut_off_wait = await settle_cut_off(consumer)
 
         # --------------------------------------------------------------------------------
         # 1) Build LLM Context (using staged text)
@@ -357,7 +367,7 @@ class ChatHandler:
         if (not combined_text.strip()) and (trigger != "harness"): return
 
         # Time the attempt from here (its reply is saved with the record, `reply_timing.py`)
-        timing = start_reply_timing(consumer, combined_words)
+        timing = start_reply_timing(consumer, staged_snapshot, trigger, cut_off_wait=cut_off_wait)
 
         # Build LLM context with staged message -- without modifying 'context_buffer' yet
         # (a reply that was just cut off carries a note saying what the user never heard)
@@ -410,6 +420,7 @@ class ChatHandler:
                 # Saved, but none of its audio will go out: where the backend speaks, nobody heard any of it
                 if consumer.use_backend_TTS: expect_cut_off(consumer, track_sent_reply(consumer, assistant_message.id, system_resp, system_ts, attempt, response_outcome))
                 raise
+            timing.saved()
 
             # --------------------------------------------------------------------------------
             # 3) Text-to-speech call that guards for cancelations
@@ -425,7 +436,10 @@ class ChatHandler:
             return system_resp
 
         # Tell the harness the reply was cancelled (once its commit started, the exchange is saved)
+        # (one dropped because the user went on counts in the timing of the reply that does answer them)
         except asyncio.CancelledError:
+            went_on = (response_revision != consumer._stt_progress_revision)
+            if went_on and staged_snapshot and (commit_task is None): consumer._staged_utterances.dropped_replies += 1
             consumer.harness.on_reply_cancelled(attempt, saved=(commit_task is not None))
             raise
 

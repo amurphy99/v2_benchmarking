@@ -56,8 +56,9 @@ class ActivityHarness(ChatHarness):
         condition : str,           # Always "" (the activity has no cue sets)
         variant   : str,           # Always "" (the activity has no task content to pick)
         language  : ChatLanguage,  # Language the whole chat runs in
+        avatar    : str = "",      # The avatar the client shows ("" when it didn't say)
     ) -> None:
-        super().__init__(consumer, condition=condition, variant=variant, language=language)
+        super().__init__(consumer, condition=condition, variant=variant, language=language, avatar=avatar)
         self.rag_state = {"current_scenario": START_SCENARIO}
 
     # Translate one pipeline turn into the outcome every chat type returns

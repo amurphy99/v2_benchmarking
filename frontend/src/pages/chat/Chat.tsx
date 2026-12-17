@@ -49,8 +49,10 @@ import      { CUES_LABEL                } from "@/pages/common/debug/debugLabels
 import      { useChatTimings            } from "@/pages/common/debug/useChatTimings";
 import type { ChatStartSetup            } from "./chatModes";
 import      { CHAT_MODES, chatModeQuery } from "./chatModes";
+import      { startingPropLevel         } from "./chatModes";
 import      { useChatStage              } from "./useChatStage";
 import      { useFeatureSwitches        } from "./useFeatureSwitches";
+import      { usePropLevel              } from "./usePropLevel";
 
 // Components
 import type { ChatConfig      } from "./components/ChatConfigModal";
@@ -105,8 +107,11 @@ export function Chat(): ReactElement {
     // Avatar picked for this chat, else the participant's settings (`UserSettings.modelChoice`); null until this visit's settings arrive
     const model = isFetchedAfterMount ? (avatarPick ?? settings.modelChoice) : null;
 
-    // A shared feature that couldn't be switched says why
-    const onCommandAck = (ack: CommandAck): void => { if ((ack.name === "set_feature") && !ack.ok) toast.error(`Couldn't switch that feature: ${ack.message}`); };
+    // A shared feature that couldn't be switched, or a prop level that couldn't be set, says why
+    const onCommandAck = (ack: CommandAck): void => {
+        if ((ack.name === "set_feature") && !ack.ok) toast.error(`Couldn't switch that feature: ${ack.message}`);
+        if ((ack.name === "set_prop")    && !ack.ok) toast.error(`Couldn't set the prop: ${ack.message}`);
+    };
 
     // The chat itself: what shows, where it is, and its buttons (its socket names the picked chat)
     const stage = useChatStage({
@@ -121,8 +126,10 @@ export function Chat(): ReactElement {
     });
     const { started, chatOver } = stage;
 
-    // Debug mode's switches for the chat type's shared features
+    // Debug mode's switches for the chat type's shared features, and its choice of the avatar's prop level
+    // (debug mode's chats always run with cues, so the prop starts where cues start it)
     const { switches, toggle } = useFeatureSwitches(debugMode ? mode.features : [], stage.controlState, stage.sendCommand);
+    const { prop, pickProp   } = usePropLevel(startingPropLevel(mode, true), stage.controlState, stage.sendCommand);
 
     // Apply the modal's choices (another chat type starts its task view fresh)
     const saveConfig = ({avatar, ...rest}: ChatConfig): void => {
@@ -193,7 +200,10 @@ export function Chat(): ReactElement {
                         onCues      = {setCuesShown}
                         onFeature   = {toggle}
                         onHelp      = {() => setShowDebugHelp(true)}
+                        onProp      = {pickProp}
                         onSubtitles = {(on: boolean) => setConfig({...config, subtitles: on})}
+                        prop        = {prop}
+                        propLevels  = {mode.propLevels}
                         subtitles   = {subtitles}
                         switches    = {switches}
                     />

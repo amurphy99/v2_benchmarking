@@ -39,6 +39,8 @@ import      { SessionHeader      } from "@/pages/admin/components/admin_header/S
 import type { StreamStatus       } from "@/pages/admin/components/admin_header/StatusComponents";
 import      { BiomarkerPanel     } from "@/pages/admin/components/common/BiomarkerPanel";
 import        AvatarActionsGroup   from "@/pages/admin/components/controlGroups/AvatarActionsGroup";
+import type { SideTab            } from "@/pages/admin/components/ui/SideTabs";
+import        SideTabs             from "@/pages/admin/components/ui/SideTabs";
 
 // Robot view
 import        ChatControlsTab    from "./components/ChatControlsTab";
@@ -46,8 +48,6 @@ import        ChatHistoryPanel   from "./components/ChatHistoryPanel";
 import        RobotConsole       from "./components/RobotConsole";
 import        RobotHeaderPills   from "./components/RobotHeaderPills";
 import type { InputModeState   } from "./components/RobotStatePanel";
-import type { SideTab          } from "./components/SideTabs";
-import        SideTabs           from "./components/SideTabs";
 import        TelemetryPanel     from "./components/TelemetryPanel";
 import      { useWideLayout    } from "./useWideLayout";
 
@@ -80,7 +80,7 @@ export function AdminRobotView(): ReactElement {
     // Chat control state, and the input mode the robot's chat socket reports
     const [streamStatus, setStreamStatus] = useState<StreamStatus>("active");
     const [inputMode,    setInputMode   ] = useState<InputModeState | null>(null);
-    const [controlState, setControlState] = useState<ControlState>({listening: "active", response_mode: "automatic", recording_enabled: false, features: {}});
+    const [controlState, setControlState] = useState<ControlState>({listening: "active", response_mode: "automatic", recording_enabled: false, features: {}, prop: ""});
 
     // Ack routing (useCommandAcks registers a handler; useChatListener calls it)
     const ackHandlerRef      = useRef<(ack: CommandAck) => void>((): void => {});
@@ -104,7 +104,7 @@ export function AdminRobotView(): ReactElement {
         onStreamStatus    : (st ) => { setStreamStatus(st.status); },
         onRecordingStatus : (st ) => { setControlState((s: ControlState): ControlState => ({...s, recording_enabled: st.enabled})); },
         onControlState    : (st ) => {
-            setControlState({listening: st.listening, response_mode: st.response_mode, recording_enabled: st.recording_enabled, features: st.features});
+            setControlState({listening: st.listening, response_mode: st.response_mode, recording_enabled: st.recording_enabled, features: st.features, prop: st.prop});
 
             // Only the robot's own commands carry the input mode (after its capability probe)
             if ((typeof st.input_mode === "string") && (typeof st.input_mode_revision === "number")) setInputMode({mode: st.input_mode, revision: st.input_mode_revision});
@@ -132,7 +132,7 @@ export function AdminRobotView(): ReactElement {
         {
             id      : "chat",
             label   : "Chat",
-            content : <ChatControlsTab connected={connected} controlState={controlState} pending={pending} actions={actions} featuresLocked={(sessionInfo !== null) && (typeof sessionInfo.study_step === "number")} />,
+            content : <ChatControlsTab connected={connected} chatType={sessionInfo?.chat_type ?? ""} controlState={controlState} pending={pending} actions={actions} featuresLocked={(sessionInfo !== null) && (typeof sessionInfo.study_step === "number")} />,
         },
         {
             id      : "avatar",
@@ -147,32 +147,35 @@ export function AdminRobotView(): ReactElement {
         },
     ];
 
+    // The page's header, which RobotConsole puts at the top of the first screen
+    const header = (
+        <SessionHeader
+            title         = "Robot View"
+            sessionId     = {id}
+            username      = {sessionInfo?.username ?? "unknown_username"}
+            source        = {sessionInfo?.source   ?? "unknown"}
+            mode          = "listener"
+            wsState       = {connected ? "connected" : "disconnected"}
+            inactive_chat = {false}
+            pills         = {<RobotHeaderPills streamStatus={streamStatus} lastEventAt={lastEventAt} connected={connected} />}
+        />
+    );
+
     // --------------------------------------------------------------------------------
     // Render
     // --------------------------------------------------------------------------------
     return (
-        <div className={`min-h-screen xl:h-screen flex flex-col bg-admin-surface text-admin-text xl:overflow-hidden ${ROBOT_VIEW_THEME}`}>
-            <SessionHeader
-                title         = "Robot View"
-                sessionId     = {id}
-                username      = {sessionInfo?.username ?? "unknown_username"}
-                source        = {sessionInfo?.source   ?? "unknown"}
-                mode          = "listener"
-                wsState       = {connected ? "connected" : "disconnected"}
-                inactive_chat = {false}
-                pills         = {<RobotHeaderPills streamStatus={streamStatus} lastEventAt={lastEventAt} connected={connected} />}
-            />
-
+        <div className={`min-h-screen flex flex-col bg-admin-surface text-admin-text ${ROBOT_VIEW_THEME}`}>
             {/* -------------------------------------------------------------------------------- */}
             {/* Robot Half, Around the Chat Column */}
             {/* -------------------------------------------------------------------------------- */}
-            <RobotConsole sessionId={id}>
+            <RobotConsole sessionId={id} header={header}>
                 <div className="h-full min-h-0 flex flex-col gap-3">
                     {/* The chat's length, a few messages at a time, and the message count (a tab on a narrower window) */}
                     {wide ? history : null}
 
                     {/* The tabs start over on their first one when the layout changes, since that tab is not the same */}
-                    <div className="flex-1 min-h-0"><SideTabs key={wide ? "wide" : "narrow"} tabs={tabs} /></div>
+                    <div className="flex-1 min-h-0"><SideTabs key={wide ? "wide" : "narrow"} label="Side panel" tabs={tabs} /></div>
                 </div>
             </RobotConsole>
         </div>

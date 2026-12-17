@@ -9,9 +9,13 @@ to three different objects:
   2. Optional session recording (store all bytes of audio and save to disk after chat ends)
   3. Rolling audio biomarker buffer (audio biomarkers use the last ~3-5 seconds of rolling audio)
 
+A chunk is kept by where it starts in the chat's audio, not by when it arrived: the
+audio sent while the chat is still connecting all arrives here at once, long after
+it was captured. The audio clock turns a position into a time
+(`websocket/services/speech/audio_clock.py`).
+
 """
 from __future__ import annotations
-from datetime   import datetime, timedelta, timezone
 from typing     import TYPE_CHECKING
 
 import base64, binascii, logging, time
@@ -39,27 +43,28 @@ async def ingest_audio_payload(consumer: ChatConsumer, data: dict[str, object]) 
     Forward one decoded audio chunk to backend STT and retain the same bytes for
     the incremental session recording and utterance-centered biomarker analysis.
 
-    The first accepted chunk establishes the `SessionAudio.started_at` anchor used
-    for frontend transcript seeking.
+    The first accepted chunk is where the recording starts: when it was captured is
+    the `SessionAudio.started_at` anchor used for frontend transcript seeking.
     """
     # 1) Validate and decode the untrusted payload
     pcm_bytes = _validate_audio_payload(data)
     if not pcm_bytes: return
 
-    # 2) Forward the chunk to STT; paused streams reject it consistently everywhere
+    # 2) Forward the chunk to STT, which counts it on the audio clock
+    #    (paused streams reject it consistently everywhere)
+    first_sample  = consumer.audio_clock.samples
     received_mono = time.monotonic()
-    received_at   = datetime.now(timezone.utc)
     if not consumer.stt_provider.send_audio(pcm_bytes): return
 
     # 3) Write the accepted user chunk directly to the temporary session WAV
-    consumer.audio_recorder.write_user_audio(pcm_bytes, received_at, received_mono)
+    consumer.audio_recorder.write_user_audio(pcm_bytes, first_sample, received_mono)
 
-    # 4) Retain a timestamped copy for utterance-centered audio biomarkers
-    consumer._audio_chunks.append((received_at, pcm_bytes))
+    # 4) Retain a copy for utterance-centered audio biomarkers, with where it starts
+    consumer._audio_chunks.append((first_sample, pcm_bytes))
 
     # 5) Prune audio older than the configured rolling window
-    cutoff = received_at - timedelta(seconds=AUDIO_CHUNKS_RETAIN_SEC)
-    while (consumer._audio_chunks) and (consumer._audio_chunks[0][0] < cutoff):
+    oldest = consumer.audio_clock.samples - (AUDIO_CHUNKS_RETAIN_SEC * EXPECTED_SAMPLE_RATE)
+    while (consumer._audio_chunks) and (consumer._audio_chunks[0][0] < oldest):
         consumer._audio_chunks.popleft()
 
 # --------------------------------------------------------------------------------

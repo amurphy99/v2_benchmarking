@@ -43,6 +43,20 @@ To switch:
 
 <br>
 
+## The audio clock
+
+`audio_clock.py` says when each moment of the user's audio was captured. Google gives a word's time as a position in the audio it was sent, and the recording and the biomarkers find their audio by position too, so one clock turns a position into a time for all of them.
+
+A chunk can be handled long after it was captured: everything the browser records while the chat is still connecting arrives at once when it is ready (about 4 s of it, in a speech elicitation chat right after a restart), and a stalled network does the same. So the time a chunk was handled only says when its audio was captured **at the latest**. The clock counts from the chunk that waited least.
+
+* **No word is dated after its own audio arrived,** so the time Google took to finish a word is never negative.
+* **After a gap** (listening paused, or the microphone's audio was lost), the count starts over from the audio after it. Each gap is logged: `The user's audio jumped ahead 3.0s`.
+* **Every time is late by one network trip,** since nothing says how long the quickest chunk took. A client's reports arrive one trip late too, so the two cancel in a wait measured from one to the other.
+
+Before December 2026 a stream's words were dated from when its first chunk was handled. In a chat's first stream (up to 4 minutes) they came out late by as long as the chat took to connect, and so did every cue that times a pause. A reply's saved timing has a `version` since then (`../reply_timing.py`).
+
+<br>
+
 TODO: 
 * Could move all `.env` variables + google authorization config files into this directory
 

@@ -1,12 +1,13 @@
 """Unit tests for incremental user-only WAV recording and local persistence."""
 import base64, tempfile, unittest, wave
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib  import Path
 
 from django.test import override_settings
 
 from chat_app.websocket.consumers.processing.audio import _validate_audio_payload
+from chat_app.websocket.services.speech.audio_clock    import AudioClock
 from chat_app.websocket.services.speech.audio_recorder import AUDIO_SAMPLE_RATE, SessionAudioRecorder
 from chat_app.services.session_audio_storage import local_recording_path
 
@@ -29,17 +30,20 @@ class SessionAudioRecorderTests(unittest.TestCase):
 
     # Persist a valid mono/16 kHz/16-bit WAV and insert silence across an explicit pause
     def test_incremental_recording_preserves_format_and_pause_timeline(self) -> None:
-        recorder  = SessionAudioRecorder(session_id=42)
-        started_at = datetime.now(timezone.utc)
+        clock     = AudioClock()
+        recorder  = SessionAudioRecorder(42, clock)
+        arrived   = datetime.now(timezone.utc)
         pcm_chunk = b"\x01\x00" * 1_024
 
-        recorder.write_user_audio(pcm_chunk, started_at, received_mono=10.0)
+        recorder.write_user_audio(pcm_chunk, clock.note(pcm_chunk, arrived), received_mono=10.0)
         recorder.pause(paused_at_mono=10.1)
         recorder.resume()
-        recorder.write_user_audio(pcm_chunk, started_at, received_mono=10.6)
+        recorder.write_user_audio(pcm_chunk, clock.note(pcm_chunk, arrived + timedelta(seconds=0.6)), received_mono=10.6)
         artifact = recorder.finalize(persist=True)
 
+        # It starts when its first sample was captured, one chunk's length before that chunk arrived
         self.assertIsNotNone(artifact)
+        self.assertEqual(artifact.started_at, arrived - timedelta(seconds=1_024 / AUDIO_SAMPLE_RATE))
         recording_path = local_recording_path(artifact.object_key)
         with wave.open(str(recording_path), "rb") as recording:
             self.assertEqual(recording.getframerate(), AUDIO_SAMPLE_RATE)
@@ -52,8 +56,8 @@ class SessionAudioRecorderTests(unittest.TestCase):
 
     # Delete the complete temporary WAV when the final recording state is disabled
     def test_disabled_recording_is_discarded_at_finalize(self) -> None:
-        recorder = SessionAudioRecorder(session_id=43)
-        recorder.write_user_audio(b"\x01\x00" * 64, datetime.now(timezone.utc), received_mono=1.0)
+        recorder = SessionAudioRecorder(43, AudioClock())
+        recorder.write_user_audio(b"\x01\x00" * 64, 0, received_mono=1.0)
 
         self.assertIsNone(recorder.finalize(persist=False))
         self.assertEqual(list((Path(self.temp_directory.name) / "temporary").glob("*.wav")), [])

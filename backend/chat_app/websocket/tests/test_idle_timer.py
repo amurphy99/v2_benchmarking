@@ -69,7 +69,7 @@ class IdleTimerTests(unittest.IsolatedAsyncioTestCase):
             streaming_active         = True,
             response_mode            = "automatic",
             save_audio               = False,
-            harness                  = SimpleNamespace(features={}, weighs_speech=lambda: False, on_interim=Mock(), on_final=Mock(), on_playback=Mock()),
+            harness                  = SimpleNamespace(features={}, prop_level="", weighs_speech=lambda: False, on_interim=Mock(), on_final=Mock(), on_playback=Mock()),
             stt_provider             = SimpleNamespace(start=Mock(), stop=Mock()),
             audio_recorder           = SimpleNamespace(resume=Mock(), pause=Mock()),
             send                     = AsyncMock(),

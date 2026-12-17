@@ -2,10 +2,11 @@
 --------------------------------------------------------------------------------
 `@frontend/src/pages/chat/components/PlanningCardPanel`
 
-Shown beside the avatar in the cooperative planning task, from the backend's
-`task_card` frames. The participant's brief (who they are and the situation) and
-their constraints are at the top (only they know them). Below, each item's line
-is written in, in handwriting, the moment both sides agree on a choice.
+Shown beside the avatar in a planning task (cooperative planning or
+negotiation), from the backend's `task_card` frames. The participant's brief
+(who they are and the situation) and their constraints are at the top (only they
+know them). Below, each item's line is written in, in handwriting, the moment
+both sides agree on a choice.
 
 Every word on the card comes from the frame, in the chat's language, and the
 card is marked with that language (`lang`), so a browser capitalizes the small

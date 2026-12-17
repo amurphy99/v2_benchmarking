@@ -1,6 +1,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CommandAck, PendingKey, SendFn, ControlState, RegisterAckHandler } from "./types";
+
+// From this project
+import type { PropLevel                                                        } from "@/api";
+import      { CommandAck, PendingKey, SendFn, ControlState, RegisterAckHandler } from "./types";
 
 // ================================================================================
 // Handler for sending commands to the backend & receiving "acks"
@@ -48,6 +51,9 @@ export function useCommandAcks({
         // Switch one of the chat type's shared features on or off (one flag for all of them)
         set_feature        : false,
 
+        // Set the level of the avatar's prop
+        set_prop           : false,
+
         // End the chat normally (the backend closes the participant's chat once it has acknowledged)
         end_chat           : false,
     });
@@ -76,6 +82,7 @@ export function useCommandAcks({
                     response_mode     : ack.state.response_mode     ?? s.response_mode,
                     recording_enabled : ack.state.recording_enabled ?? s.recording_enabled,
                     features          : ack.state.features          ?? s.features,
+                    prop              : ack.state.prop              ?? s.prop,
                 }));
             }
         });
@@ -142,6 +149,9 @@ export function useCommandAcks({
 
         // Switch one of the chat type's shared features on or off for the rest of the chat
         setFeature       : (feature: string, on: boolean) => {sendCommand("set_feature", "set_feature", { feature, on })},
+
+        // Set the level of the avatar's prop for the rest of the chat
+        setProp          : (level: PropLevel) => {sendCommand("set_prop", "set_prop", { level })},
 
         // End the chat normally: the participant's client is told, and its socket closes
         endChat          : () => {sendCommand("end_chat", "end_chat")},

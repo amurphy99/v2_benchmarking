@@ -47,9 +47,9 @@ finalized user text
     -> reply: REPLY goes out as usual
 
     REPLY (pipelines.py, the pipeline ROUTE_PIPELINES gives the route)
-    -> with cues, the avatar raises its map and reads it while this runs
+    -> while its map is in use (with cues), the avatar raises it and reads it while this runs
     -> FollowerReply: the words, what they do (act), the move, and the look as it says them (reaction)
-    -> with cues, the reply carries a plan showing what it did on the map
+    -> while its map is in use, the reply carries a plan showing what it did on the map
 
     MOVE (geometry.py)
     -> to a landmark's nearest edge (or above, below, left of, or right of it),
@@ -295,9 +295,13 @@ left.
 <!-- -------------------------------------------------------------------------------- -->
 ## Conditions, plans, and cues
 
-`condition` is `cues` (the default) or `no_cues`.
+`condition` is `cues` (the default) or `no_cues`. The avatar has a map of its own, and what
+it does with it is a setting of its own with three levels (`harnesses/features/props/`): used
+as the turn goes, shown and never used, or not there at all. Each condition only names the
+level a chat starts at (used with cues, shown without them), so the cues and the map can be
+set apart (`harnesses/README.md`, "The prop setting").
 
-**With cues** the avatar holds its own map (`behaviors.py`):
+**With cues** (`behaviors.py`), and its map in use:
 
 - **As the chat starts,** it gets the Map Task's `avatar_setup` (its own idle glances on, the
   thinking look, speech gaze, and listening sway off, and its one listening sound, "mm-hm")
@@ -339,8 +343,18 @@ left.
   only knows a landmark by its exact name. A name the avatar's map lacks is never treated as
   misheard. The check's notes are in `prompts.py`.
 
-**With `no_cues`** the avatar holds no map, no plans are sent, and it only idles. Everything
-else is the same: the same pipelines, the same moves, and the participant's map.
+**With `no_cues`**, and its map only shown, the avatar holds its map, lowered and unread,
+and each plan goes out cut down to the conversation state it sets, so it only idles.
+Everything else is the same: the same pipelines, the same moves, and the participant's map.
+
+**In any other mix**, each plan goes out in part (`avatar.prop_plan`). With cues and the map
+out of use, the avatar looks up and aside while it thinks, each reply keeps its nod, its
+raised eyebrow, and its reaction, and nothing raises, lowers, or looks at the map: no trace,
+no search, and no glance at what the user names. Shown, the map is still in its hands; with
+none, it never picks one up. Without cues and the map in use, the map alone acts: it is
+raised and read, the move is traced on it, and it comes down as the reply starts, with no
+face, nod, or look at the user. Without cues and with no map, the avatar is sent only its
+states, as it was before the map had levels.
 
 <br>
 

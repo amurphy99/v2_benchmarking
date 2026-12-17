@@ -23,10 +23,10 @@ from chat_app.models                   import Account, StudyProtocol
 from chat_app.services.study.protocols import StepsRejected, check_steps
 
 # The shared features every task chat type switches, all on (as the cues condition starts them)
-ALL_ON = {"backchannels": True, "turn_end": True, "misheard": True, "overlap": True}
+ALL_ON = {"backchannels": True, "turn_end": True, "misheard": True, "overlap": True, "state_lights": True}
 
 # One step of each kind, written out whole as the designer page saves them
-PLANNING_STEP      = {"kind": "chat", "chat_type": "cooperative_planning", "condition": "cues", "variant": "dinner_party", "features": ALL_ON, "subtitles": False, "avatar": "", "show_reveal": False, "gate": False}
+PLANNING_STEP      = {"kind": "chat", "chat_type": "cooperative_planning", "condition": "cues", "variant": "dinner_party", "features": ALL_ON, "prop": "used", "subtitles": False, "avatar": "", "show_reveal": False, "gate": False}
 QUESTIONNAIRE_STEP = {"kind": "questionnaire", "questionnaire": "sample_pre_session", "gate": False}
 TEXT_PAGE_STEP     = {"kind": "text_page", "text_page": "sample_break", "gate": True}
 
@@ -62,26 +62,41 @@ class StepCheckTests(unittest.TestCase):
         checked = check_steps([{"kind": "text_page", "text_page": "sample_break"}, planning_step(subtitles=None, avatar=None, show_reveal=None, gate=None)])
         self.assertEqual(checked, [{**TEXT_PAGE_STEP, "gate": False}, PLANNING_STEP])
 
-    # A chat type without conditions, variants, or features takes none
+    # A chat type without conditions, variants, features, or a prop setting takes none
     def test_an_open_conversation_names_nothing(self) -> None:
         step = {"kind": "chat", "chat_type": "unguided"}
-        self.assertEqual(check_steps([step]), [{**step, "condition": "", "variant": "", "features": {}, "subtitles": False, "avatar": "", "show_reveal": False, "gate": False}])
+        self.assertEqual(check_steps([step]), [{**step, "condition": "", "variant": "", "features": {}, "prop": "", "subtitles": False, "avatar": "", "show_reveal": False, "gate": False}])
         self.assertIn("`condition`", self.problem([{**step, "condition": "cues"}]))
+        self.assertIn("`prop`",      self.problem([{**step, "prop": "none"}]))
 
-    # A chat step names a condition, a variant, and every feature its chat type has, and only those
+    # A chat step names a condition, a variant, every feature its chat type has, and a level for its prop, and only those
     def test_a_chat_step_must_fit_its_chat_type(self) -> None:
         refused = {
             "there is no chat type"  : planning_step(chat_type="bingo"),
             "`condition` must be"    : planning_step(condition="loud"),
             "`variant` must be"      : planning_step(variant="hcrc_1"),
             "`features` must switch" : planning_step(features={**ALL_ON, "telepathy": True}),
+            "`prop` must be"         : planning_step(prop="raised"),
             "`avatar` must be"       : planning_step(avatar="dragon"),
         }
         for expected, step in refused.items(): self.assertIn(expected, self.problem([step]), expected)
 
         # Leaving one out is refused too: nothing a chat runs with is left to a default
-        for key in ("condition", "variant"): self.assertIn(f"`{key}` must be", self.problem([planning_step(**{key: None})]))
+        for key in ("condition", "variant", "prop"): self.assertIn(f"`{key}` must be", self.problem([planning_step(**{key: None})]))
         self.assertIn("`features` must switch", self.problem([planning_step(features={"backchannels": True})]))
+
+    # A chat type whose avatar has a prop takes any of the three levels, whatever its condition, and the task
+    # whose avatar has none takes `none` alone
+    def test_a_prop_level_must_be_one_its_chat_type_takes(self) -> None:
+        for chat_type, variant in (("cooperative_planning", "dinner_party"), ("map_task", "demo"), ("negotiation", "hotel_room")):
+            for condition in ("cues", "no_cues"):
+                for level in ("none", "shown", "used"):
+                    step = planning_step(chat_type=chat_type, variant=variant, condition=condition, prop=level)
+                    self.assertEqual(check_steps([step])[0]["prop"], level, (chat_type, condition, level))
+
+        talking = {"chat_type": "speech_elicitation", "variant": "pet_person"}
+        self.assertEqual(check_steps([planning_step(**talking, prop="none")])[0]["prop"], "none")
+        for level in ("shown", "used", ""): self.assertIn("`prop` must be one of: none", self.problem([planning_step(**talking, prop=level)]), level)
 
     # Each feature can be switched on its own, whatever the condition
     def test_features_are_switched_one_by_one(self) -> None:

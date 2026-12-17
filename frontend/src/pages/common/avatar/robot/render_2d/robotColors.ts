@@ -1,4 +1,4 @@
-/* The robot's own colors, and how an emotion or a plan's light changes them.
+/* The robot's own colors, and how an emotion or a light changes them.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/common/avatar/robot/render_2d/robotColors`
 
@@ -12,17 +12,21 @@ robot instead: its lights take the emotion's color, and its shell only a little
 of it. `faceTint` says how much of the face state's `faceRgb` is such a color.
 
 Its lights are three zones: the antenna tips, the face on the screen, and the
-glow that face throws on the glass. A plan's `light` action puts a color on some
-of them (`smiley/behavior/lights.ts`), over an emotion's tint. A color name
-means the robot's own shade of it, in `ROBOT_LIGHT_COLORS`. The lights also
-swell and fade a little with each breath (`breathPulse`).
+glow that face throws on the glass. The conversation state's light and a plan's
+`light` action each put a color on some of them (`smiley/behavior/lights.ts`),
+over an emotion's tint. A color name means the robot's own shade of it, in
+`ROBOT_LIGHT_COLORS`. Some lights also swell: the antenna halos and the glow on
+the glass each alternate between a low and a high, with the breath or with a
+pulsing light's pulse while one shows (`swellBetween`).
 
 */
-import type { LightZone                 } from "@/hooks/live-chat/avatarPlanFrames";
+import type { LightState, LightZone     } from "@/hooks/live-chat/avatarPlanFrames";
 import      { clampRange                } from "@/pages/common/avatar/smiley/actions/faceMotions";
+import      { SMILEY_BREATH_AWAKE       } from "@/pages/common/avatar/smiley/behavior/breathing";
 import type { LightPalette              } from "@/pages/common/avatar/smiley/behavior/lights";
 import      { mixRgb                    } from "@/pages/common/avatar/smiley/render_2d/gradients2D";
-import type { FaceState, RGB, ZoneLight } from "@/pages/common/avatar/smiley/state/faceState";
+import type { FaceState, PulsePoint     } from "@/pages/common/avatar/smiley/state/faceState";
+import type { RGB, ZoneLight            } from "@/pages/common/avatar/smiley/state/faceState";
 import      { SMILEY_BASE_FACE          } from "@/pages/common/avatar/smiley/state/faceState";
 
 // Shell: silver, shaded like the smiley's face (the edge keeps a cool share of each red, green, and blue channel)
@@ -36,10 +40,11 @@ const ROBOT_SHELL_TINT     = 0.2;                          // Share of an emotio
 // Lights: the face on the screen and the antenna tips (lilac)
 const ROBOT_LIGHT_RGB = [192, 170, 255] as const;
 
-// The breath at which the lights swell or fade the most (a sleeping breath; a waking one is well under half of it)
+// The deepest breath the lights follow, as a size change (a sleeping breath; one deeper, like a yawn's, moves them no further)
 const ROBOT_BREATH_FULL = 0.03;
 
-// The robot's shade of each color a plan's `light` can name (bright enough to read as light on the dark glass)
+// The robot's shade of each color a light can name (bright enough to read as light on the dark glass);
+// lilac is its own color
 export const ROBOT_LIGHT_COLORS: LightPalette = {
     red    : [255,  98,  98],
     orange : [255, 160,  72],
@@ -48,6 +53,7 @@ export const ROBOT_LIGHT_COLORS: LightPalette = {
     teal   : [ 80, 222, 214],
     blue   : [ 98, 168, 255],
     purple : [168, 118, 255],
+    lilac  : [...ROBOT_LIGHT_RGB],
     pink   : [255, 130, 190],
     white  : [240, 244, 255],
 };
@@ -59,6 +65,10 @@ export const ROBOT_LIGHT_COLORS: LightPalette = {
 // Shades of the shell's color, from its lit top to its outline
 export type ShellShades = {top: RGB; base: RGB; edge: RGB; deep: RGB};
 
+// What a light that swells has a [low, high] pair for: following the breath, and each conversation state's pulsing light
+export type SwellMode   = "breath" | LightState;
+export type SwellRanges = Record<SwellMode, readonly [number, number]>;
+
 // The robot's colors for one frame
 export type RobotColors = {
     lights : Record<LightZone, RGB>;   // Each zone of lights: the antenna tips, the face on the screen, and its glow on the glass
@@ -69,13 +79,13 @@ export type RobotColors = {
 // --------------------------------------------------------------------------------
 // Robot Colors
 // --------------------------------------------------------------------------------
-// This frame's colors: the robot's own, with the face's emotion color and a plan's light mixed in
+// This frame's colors: the robot's own, with the face's emotion color and the lights' colors mixed in
 export function robotColors(face: FaceState): RobotColors {
     // The lights take all of an emotion's color, the shell a little
     const light = tintedRgb(ROBOT_LIGHT_RGB, face, 1);
     const base  = tintedRgb(ROBOT_SHELL_RGB, face, ROBOT_SHELL_TINT);
 
-    // A plan's color takes over each zone by that zone's amount (its `rgb` is already scaled by it)
+    // A light's color takes over each zone by that zone's amount (its `rgb` is already scaled by it)
     const zone = ({rgb, amount}: ZoneLight): RGB => [(light[0] * (1 - amount)) + rgb[0], (light[1] * (1 - amount)) + rgb[1], (light[2] * (1 - amount)) + rgb[2]];
 
     // Shell shading: a near-white top, and a cool edge darkening to the outline color
@@ -91,10 +101,26 @@ export function robotColors(face: FaceState): RobotColors {
     };
 }
 
-// How far the lights swell (above 0) or fade (below it) with this frame's breath, -1 to 1
-// (a breath deeper than a sleeping one, like a yawn's, swells them no further)
-export function breathPulse(face: FaceState): number {
-    return clampRange(face.breath / ROBOT_BREATH_FULL, -1, 1);
+// Where a light that swells is this frame, between the lows and highs it is given
+export function swellBetween(face: FaceState, ranges: SwellRanges): number {
+    /*
+    With no pulsing light it follows the breath: the `breath` pair's low at the bottom of a waking breath and its
+    high at the top. A deeper breath (asleep, a yawn, the breath before speaking) goes proportionally past them.
+    While a conversation state's light pulses it follows the pulse instead: that state's low at the pulse's
+    dimmest and its high at its fullest. `pulseSwell.share` eases between the two, and `mix` from one pulse to the
+    next, so nothing takes over at a jump.
+    */
+    // 1) With the breath (-1 at the bottom of a waking breath, 1 at its top)
+    const [breathLow, breathHigh] = ranges.breath;
+    const breath    = clampRange(face.breath, -ROBOT_BREATH_FULL, ROBOT_BREATH_FULL) / SMILEY_BREATH_AWAKE.depth;
+    const breathing = ((breathLow + breathHigh) / 2) + (((breathHigh - breathLow) / 2) * breath);
+
+    // 2) With a pulsing light's pulse, in the state it pulses in (easing over from a pulse it took over from)
+    const {share, from, mix} = face.pulseSwell;
+    const at      = ({level, state}: PulsePoint): number => ranges[state][0] + ((ranges[state][1] - ranges[state][0]) * level);
+    const pulsing = (at(from) * (1 - mix)) + (at(face.pulseSwell) * mix);
+
+    return (breathing * (1 - share)) + (pulsing * share);
 }
 
 // One of the robot's own colors with `share` of the face's emotion color mixed in

@@ -46,6 +46,7 @@ def get_control_state(consumer: ChatConsumer) -> dict[str, object]:
         "response_mode"     : getattr(consumer, "response_mode", "automatic"),
         "recording_enabled" : getattr(consumer, "save_audio",    False      ),
         "features"          : {name: feature.on for name, feature in consumer.harness.features.items()},  # The chat type's shared features ({} for none)
+        "prop"              : consumer.harness.prop_level,                                                # The level its avatar's prop is set to ("" without the setting)
     }
 
 # Pull one required value out of a command body and check it against its vocabulary
@@ -169,6 +170,19 @@ async def _set_feature(consumer: ChatConsumer, payload: dict[str, object]) -> No
     features[name].on = value["on"]
     logger.info(f"{lu.CC_MAIN} Shared feature {lu.CC_H}{name}{lu.CC_R} switched {'on' if value['on'] else 'off'}.{lu.RESET}")
 
+# Set the level of the avatar's prop for the rest of the chat (`harnesses/features/props/`)
+async def _set_prop(consumer: ChatConsumer, payload: dict[str, object]) -> None:
+    # A study step's chat keeps the level its step set, so what ran is what the session's record says
+    if consumer.study_step_id is not None: raise CommandRejected("This chat runs as a study step, so its prop can't be set")
+
+    # The levels its chat type takes (one level alone for a task whose avatar has no prop)
+    levels = consumer.harness.PROP_LEVELS
+    if not levels: raise CommandRejected("This chat type has no prop to set")
+
+    level = _required_choice(payload, "level", levels)
+    consumer.harness.props.level = level
+    logger.info(f"{lu.CC_MAIN} The avatar's prop set to {lu.CC_H}{level}{lu.CC_R}.{lu.RESET}")
+
 # End the chat normally, for whoever sent the command
 async def _end_chat(consumer: ChatConsumer, payload: dict[str, object]) -> None:
     """
@@ -200,6 +214,7 @@ COMMAND_HANDLERS: dict[str, CommandHandler] = {
     "robot_action"       : _robot_action,
     "set_recording"      : _set_recording,
     "set_feature"        : _set_feature,
+    "set_prop"           : _set_prop,
     "get_control_state"  : _get_control_state,
     "end_chat"           : _end_chat,
 }

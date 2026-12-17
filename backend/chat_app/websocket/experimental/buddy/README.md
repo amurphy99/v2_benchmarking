@@ -7,8 +7,12 @@ as of November 2, 2026). There are two parts:
    recognizer (`sdk`) and streaming its microphone to our Google STT (`backend`).
 2. **A second "media" socket.** It carries Buddy's camera images and sensor telemetry to
    a new admin page, the **Robot view**, and that page's commands back to Buddy: head
-   looks, wheel steps, the wheel stop, and the camera's frame rate. It also times the
-   link to Buddy, for the page's latency bar.
+   looks and drives, wheel steps and drives, a stop for each, and the camera's frame
+   rate. It also times the link to Buddy, for the page's latency bar.
+
+A separate program, the **vision program** (the `robot-navigation-v1` repository), can
+join a chat as one more viewer. It looks at the camera images on another computer and
+sends back what is in them, and the backend passes that to the pages.
 
 This is **tentative code, kept apart from the rest of the system**. The shared chat code
 only calls into it from a few marked lines (see [Hooks in existing files](#hooks-in-existing-files)),
@@ -20,8 +24,9 @@ access: who may see a participant's camera.
 
 The backend relays the page's commands without reading their bodies; Buddy decides what
 each one does and refuses what it will not do. In particular the wheels' safety is all
-on the robot: Buddy takes one short step per `move_wheels`, only while its wheels are
-unlocked on its own screen, and only when its distance and ledge sensors allow it.
+on the robot: Buddy takes one short step per `move_wheels`, and drives only while
+`drive_wheels` keeps arriving. It does either only while its wheels are unlocked on its
+own screen, and only when its distance and ledge sensors allow it.
 
 <br>
 
@@ -35,31 +40,51 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
    **Robot view** button in its header, which opens `/admin/chat/<id>/robot`.
 3. Turn on **Video** on Buddy. The camera area changes from "Camera not connected" to
    images several times a second (Buddy starts at 5). Two short columns sit against the
-   picture. **Around Buddy**, on the left, has the nearest object in front (the closest
-   of the five front sensors) and behind, in centimeters, the ledge sensors, and the
-   head's two angles. **Stream**, on the right, has the frame rate arriving, the video
-   delay, the input latency, and the battery. A reading that would make Buddy refuse a
-   wheel step turns red, in a box that says why (`blocked: closer than 30 cm`). The
-   latency bar under the header fills in: each tile shows its recent average large and
-   its average over the session beside it. The first tile, **Input latency**, fills in
-   once a head, wheel, or frame rate button has been pressed: it times that press to the
-   first picture Buddy took after answering it. The tabs under Chat History open on
-   **None**, which leaves that space empty. **Telemetry** has everything else: each
-   distance sensor, the ledge sensors, the video stream's numbers, every field of each
-   sensor source, and the folded connection details.
-4. In **Robot Controls**, press a button on the **Head** pad. The line under the pad
-   shows Buddy's answer (`started`, or why it refused, such as `Head is busy`), a dot
-   marks the button that was pressed (green for accepted, red for refused), and the
-   head's angles beside the picture update with the next heartbeat. The angle signs are
-   not yet checked on the robot.
+   picture. **Around Buddy**, on the left, has the nearest object in front (the closest of
+   the five front sensors) and behind, in centimeters, the ledge sensors, and a map of
+   where the head points. **Stream**, on the right, has the frame rate arriving, the video
+   delay, the input latency, and the battery, over a **Map** of what the distance and
+   ledge sensors report around Buddy (the same map as beside the Wheels pad, step 5). A
+   reading that would make Buddy refuse a wheel step turns red, in a box that says why
+   (`blocked: closer than 15 cm`). The latency bar under the header fills in: each tile
+   shows its recent average large and its average over the session beside it. The first
+   tile, **Input latency**, fills in once a head, wheel, or frame rate button has been
+   pressed: it times that press to the first picture Buddy took after answering it. The
+   tabs under Chat History open on **None**, which leaves that space empty. **Telemetry**
+   has everything else: each distance sensor, the ledge sensors, the video stream's
+   numbers, every field of each sensor source, and the folded connection details.
+4. In **Robot Controls**, press a button on the **Head** pad: each moves the head one 15°
+   step. The line under the pad shows Buddy's answer (`started`, or why it refused, such
+   as `Head is busy`), a dot marks the button that was pressed (green for accepted, red
+   for refused), and the head's angles beside the picture update with the next heartbeat.
+   Or hold an **arrow key**: the head turns at 30°/s until the key is let go, and two
+   together, such as ↑ and ←, turn it diagonally. The red **Stop** in the middle of the
+   pad stops any head move where the head is, and **Center**, under the head map,
+   straightens it, as **C** does. Each button shows its key in its corner. The angle
+   signs, the head stop, and both motors moving at once are not yet checked on the robot.
 5. Tap **Wheels** on Buddy's own screen to unlock them: the pill in the Robot Controls
    header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad
    is no longer grayed out. Press **Forward**, **Backward**, or one of the two turn
    buttons. Buddy takes one slow step, about 10 cm or a turn of about 15° in place, or
-   the line under the pad says why it will not (`Center ToF sees an object at 240 mm`).
+   the line under the pad says why it will not (`Center ToF sees an object at 80 mm`).
    **Stop** always goes out at once, and stays red while the other buttons are grayed
-   out. Wheel steps have not been run on the robot yet, and which way each button moves
-   Buddy is unchecked.
+   out. Or hold **W**, **A**, **S**, or **D** (forward, left, backward, right; each
+   button shows its key in its corner): Buddy drives at the same slow speeds until the
+   keys are let go, and two together, such as W and A, drive a curve. Switching to
+   another window or tab, pressing **Stop**, or Buddy refusing or cutting the drive short
+   lets go of the keys, and they have to be pressed again. While a key is held its button
+   turns blue until Buddy answers, green once Buddy has taken it up, and amber from the
+   key's release until Buddy answers that; the head's arrow keys do the same. A click
+   keeps its own look. Wheel steps ran on the robot on December 14, 2026, with its sensor
+   checks off; driving has not been run on it yet. The map beside the pad shows Buddy
+   from above as a solid circle 35 cm across, in the middle of a round map 2 m across in
+   25 cm squares: each distance sensor's view is a faint wedge, an object it sees is an
+   arc at the distance it reads (red inside the 15 cm stop distance), and a sensor in
+   error or switched off is a red cross. Where each sensor sits and looks is an estimate.
+   Under it, the seven ledge sensors are numbered dots (green quiet, red alarm, amber
+   error), since where each sits is not known yet. Ledge sensor 3 is ignored by the
+   page's warnings, so it never turns the **Ledge** row red; its dot is dimmed but still
+   shows what it reports.
 6. In the Robot Controls header, pick a **Camera FPS** (5, 10, 15, or 20). **FPS** beside
    the picture shows the rate arriving. **Video stream** in the Telemetry tab shows
    whether Buddy and the network keep up: frames asked for and arriving, Buddy's capture
@@ -70,8 +95,20 @@ unlocked on its own screen, and only when its distance and ledge sensors allow i
    (**Pause responses**, then **Respond now**). Buddy keeps streaming while it speaks,
    so in automatic mode it may hear and answer itself.
 
+8. Run the vision program on another computer (`python src/main.py`, see its repository).
+   The switches in the camera's header stop being gray. **Surfaces** colors the floor,
+   walls, doors, windows, and furniture, **Depth** colors what is near and far, and
+   **Objects** and **Corners** go on top of either. A switch starts or stops that layer in
+   the program, for everyone watching. **Vision program** in the Telemetry tab shows how
+   many images each layer handles a second, and how far behind its image a result arrives.
+   A red **Recording** mark shows while the program is saving the drive.
+9. Scroll down to the **Room Map**. With Surfaces and Objects on, it grows as Buddy drives:
+   open floor, edges, named objects, and the path. **Start over** clears it for everyone.
+   It is rough until Buddy's camera has been measured, and it drifts as Buddy drives.
+
 Each step logs a `[BuddyMedia]` line in `docker logs backend` (connects, refusals with
-their close code, start, the first image, each relayed command's name, and the close).
+their close code, start, the first image, each relayed command's name, and the close). A
+drive's repeats are not logged.
 
 <br>
 
@@ -82,16 +119,17 @@ their close code, start, the first image, each relayed command's name, and the c
 
 ```diff
 +experimental/buddy/
-+├── config.py            # Capability names, the viewer's command list, heartbeat interval, close codes, and the log tag
++├── config.py            # Capability names, the viewer's command list, the vision frames, heartbeat interval, close codes, and the log tag
 +├── primary_hooks.py     # Input mode and probe-ack fields on the primary socket; which socket is a chat's media socket
 +├── media_consumer.py    # BuddyMediaConsumer: Buddy's media socket, commands sent to it, and the link timing
-+└── viewer_consumer.py   # MediaViewerConsumer: the admin page's media socket, and its commands
++└── viewer_consumer.py   # MediaViewerConsumer: the admin page's media socket, its commands, and the vision frames between viewers
 ```
 
 The frontend half is `frontend/src/pages/admin/robot_view/`, and the tests are
 `websocket/tests/test_buddy_media.py`. On the page, `RobotConsole` owns the viewer socket
 (`useMediaViewer`) and everything it feeds, and `AdminRobotView` owns the listener socket
-and the chat column.
+and the chat column. What the vision program sends is kept in `visionStore`, and drawn by
+`VisionOverlay` and `RoomMap`.
 
 <br>
 
@@ -161,8 +199,11 @@ Buddy's ack back to that viewer alone under the viewer's ID. Only the names in
 
 | `name` | `data` | Buddy |
 |---|---|---|
-| `move_head` | `{"direction": "up" \| "down" \| "left" \| "right" \| "center"}` | Turns the head to a fixed angle, unless it is busy |
+| `move_head` | `{"direction": "up" \| "down" \| "left" \| "right" \| "center"}` | Turns the head one 15° step, or straight for `center`, unless it is busy or the step would pass the head's range |
+| `drive_head` | `{"pitch": 1 \| 0 \| -1, "yaw": 1 \| 0 \| -1}` | Turns the head that way at 30°/s (1 is up or right; both at once go diagonally) until told otherwise, unless another head move runs. Both 0 ends the drive, and so does half a second without another one (the page repeats it every 200 ms while a key is held) |
+| `stop_head` | `null` | Stops any head move at once, where the head is |
 | `move_wheels` | `{"direction": "forward" \| "backward" \| "turn_left" \| "turn_right"}` | Takes one short step, straight or turning in place, unless its wheels are locked or busy, or a sensor blocks it |
+| `drive_wheels` | `{"forward": 1 \| 0 \| -1, "left": 1 \| 0 \| -1}` | Drives that way at the step speeds until told otherwise, unless refused as a step would be. Both 0 ends the drive, and so does half a second without another one (the page repeats it every 200 ms while a key is held) |
 | `stop_wheels` | `null` | Stops the wheels at once |
 | `set_video_config` | `{"fps": 10}` (1 to 20) | Changes the frame rate until Video turns off |
 
@@ -197,7 +238,13 @@ to Buddy's ack, and sends the results to viewers as `link` in every `media_statu
 (`capture_ms`, `frame_kb`, `queue_bytes`) are missing from a robot build older than
 December 7, 2026. With such a build the camera, telemetry, and head moves still work;
 `robot_clock_offset_ms` stays null, and the page shows a dash for what depends on the
-missing fields.
+missing fields. The image header's `pose` and `head` are missing before December 16, 2026;
+the maps then show no path.
+
+**Buddy's position.** The image header's `pose` is where Buddy was when it took the picture,
+added up from its wheels since the app started. The page draws the path from it on the area
+maps, with Buddy in the middle and its front up, and lists it in the Telemetry tab. It
+drifts, and picking Buddy up throws it off.
 
 **Input latency.** The backend measures nothing for it; it only relays what the page
 needs. Buddy counts the commands it has answered (`commands_handled`), and puts the count
@@ -248,6 +295,35 @@ lock is on the robot.
 
 On joining, a viewer gets the current media session and Buddy's newest state right away.
 
+### Vision frames
+
+The vision program opens this same socket with a staff account. The backend passes the
+frame types in `VISION_FRAMES` (`config.py`) from one viewer to the chat's other viewers
+without reading them, and keeps nothing: a page that joins later starts with the next
+result. Anyone who may watch may send them.
+
+| Frame | From | `data` |
+|---|---|---|
+| `vision` | Program | One layer's result for one image: `{media_session_id, image_seq, layer, took_ms, result}` |
+| `vision_motion` | Program | How the picture moved since the image before: `{media_session_id, from_seq, image_seq, step, corners}` |
+| `vision_status` | Program | Every second, and after each change: `{layers, recording}`. Each layer has `{on, rate_hz, took_ms, error}` |
+| `vision_command` | Page | `{"name": "set_layers", "data": {"surfaces": true, "depth": false}}`, with only the layers to change |
+| | | `{"name": "clear_room_map", "data": null}`: start the room map over |
+| `room_map` | Program | Every second: `{png, top_m, left_m, tall_m, wide_m, objects, path}`, or null until Buddy has said where it is |
+
+- `result` is `{png, legend}` for `surfaces`, `{jpeg}` for `depth`, and a list of
+  `{name, score, box}` for `objects`, where a box is `[left, top, width, height]` in
+  pixels of the image.
+- `step` is the movement as an SVG matrix `[a, b, c, d, e, f]`, or null when it could not
+  be told. The page adds the steps up, so that a result slides along with the picture
+  until the layer's next one. The Telemetry tab can turn that off.
+- `corners` is null while that layer is off.
+- In `room_map`, `png` has one pixel per 10 cm square, seen from above. Positions are meters
+  ahead of and to the left of where Buddy stood when its app started (the image header's
+  `pose`), and `top_m` and `left_m` say where the picture's top and left edges are.
+- A page that hears no `vision_status` for 3 s takes the program as stopped, clears the
+  layers, and grays out the switches.
+
 <br>
 
 <!-- -------------------------------------------------------------------------------- -->
@@ -259,7 +335,7 @@ Buddy already does these four things, and the backend relies on them:
 
 1. Sends `get_control_state` on the chat socket before opening the media socket. That
    ack carries the `primary_connection_id`.
-2. Answers every backend command (`get_media_state` and the four viewer commands) with
+2. Answers every backend command (`get_media_state` and the seven viewer commands) with
    one ack that carries its `state`.
 3. Sends no `transcription` in `backend` mode and no audio in `sdk` mode. The backend does
    not filter either one.
@@ -319,8 +395,10 @@ Each line is marked `Experimental Buddy media`.
   up to 100 undelivered messages per viewer socket and drops what does not fit. At 20
   frames a second that is about 4 seconds of images, telemetry, and state, so a page on a
   slow link shows old pictures before it shows fewer of them. The page's video delay
-  shows when this is happening.
+  shows when this is happening. The vision program adds up to four messages to each image,
+  so with it running those 100 messages are fewer seconds.
 - **No control lock on the backend.** Any viewer may send any command at any time. Buddy
-  takes one wheel step at a time, and its wheels are unlocked only on its own screen.
+  takes one wheel step at a time, and its wheels are unlocked only on its own screen. Two
+  pages driving with the keys at once would steer against each other.
 - **Link timing is not saved.** The numbers live with the media socket and are gone when
   it closes.

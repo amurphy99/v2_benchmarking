@@ -8,22 +8,25 @@ once and then left alone: the camera's frame rate, and a pill that says whether
 the wheels are unlocked. The head pad and the wheel pad sit side by side under
 it, so both are in view while Buddy is being moved. Commands go to Buddy's media
 socket, so every button needs Video on. The panel is redrawn only when its own
-inputs change, not for every camera image.
+inputs change, not for every camera image, though the body readings its area
+map draws change with each telemetry message, five times a second, and the path
+it draws with each image while Buddy moves.
 
 */
 import type { ReactElement } from "react";
 import      { memo         } from "react";
 
 // From this project
-import type { PillVariant                                             } from "@/pages/admin/components/ui/Pill";
-import      { Pill                                                    } from "@/pages/admin/components/ui/Pill";
-import type { HeadDirection, MediaSession, RobotState, WheelDirection } from "../mediaFrames";
-import type { CommandStates, SendCommand                              } from "../useMediaViewer";
-import        CameraControls                                            from "./CameraControls";
-import        HeadControls                                              from "./HeadControls";
-import type { WheelStatus                                             } from "./WheelControls";
-import      { wheelStatus                                             } from "./WheelControls";
-import        WheelControls                                             from "./WheelControls";
+import type { PillVariant                                                                    } from "@/pages/admin/components/ui/Pill";
+import      { Pill                                                                           } from "@/pages/admin/components/ui/Pill";
+import type { DrivenPath                                                                     } from "../drivenPath";
+import type { HeadDirection, HeadDrive, MediaSession, RobotState, WheelDirection, WheelDrive } from "../mediaFrames";
+import type { CommandStates, SendCommand, SendHeld                                           } from "../useMediaViewer";
+import        CameraControls                                                                   from "./CameraControls";
+import        HeadControls                                                                     from "./HeadControls";
+import type { WheelStatus                                                                    } from "./WheelControls";
+import      { wheelStatus                                                                    } from "./WheelControls";
+import        WheelControls                                                                    from "./WheelControls";
 
 // The header pill for each wheel status
 const WHEEL_PILL: Record<WheelStatus, {variant: PillVariant; text: string}> = {
@@ -39,16 +42,21 @@ const WHEEL_PILL: Record<WheelStatus, {variant: PillVariant; text: string}> = {
 // Robot Controls
 // ================================================================================
 // The frame rate and the wheels' lock in the header, over the head pad and the wheel pad
-export default memo(function RobotControls({connected, session, robotState, commands, sendCommand, stopWheels}: {
+export default memo(function RobotControls({connected, session, robotState, body, path, commands, sendCommand, driveWheels, driveHead, stopWheels, stopHead}: {
     // What Buddy and the sockets report
-    connected  : boolean;             // Viewer socket is open
-    session    : MediaSession;        // Robot media socket's lifecycle
-    robotState : RobotState | null;   // Buddy's newest state
+    connected  : boolean;                               // Viewer socket is open
+    session    : MediaSession;                          // Robot media socket's lifecycle
+    robotState : RobotState | null;                     // Buddy's newest state
+    body       : Record<string, unknown> | undefined;   // Newest body reading's fields (undefined before the first)
+    path       : DrivenPath | null;                     // Where Buddy is and the way it came (null when it does not say)
 
     // Commands
     commands    : CommandStates;   // Each group's waiting command and last answer
-    sendCommand : SendCommand;     // Send one command in its group
-    stopWheels  : () => void;      // Stop the wheels now
+    sendCommand : SendCommand;            // Send one command in its group
+    driveWheels : SendHeld<WheelDrive>;   // Send one held drive key's command
+    driveHead   : SendHeld<HeadDrive>;    // Send one held arrow key's command
+    stopWheels  : () => void;             // Stop the wheels now
+    stopHead    : () => void;             // Stop the head now
 }): ReactElement {
     // Commands go to Buddy's media socket, which exists only while Video is on
     const disabled = !connected || (session.status !== "ready");
@@ -77,12 +85,17 @@ export default memo(function RobotControls({connected, session, robotState, comm
                     head     = {robotState?.head}
                     command  = {commands.head}
                     onMove   = {(direction: HeadDirection): void => sendCommand("head", "move_head", {direction}, direction)}
+                    onLook   = {driveHead}
+                    onStop   = {stopHead}
                 />
                 <WheelControls
                     disabled   = {disabled}
                     robotState = {robotState}
+                    body       = {body}
+                    path       = {path}
                     command    = {commands.wheels}
                     onStep     = {(direction: WheelDirection): void => sendCommand("wheels", "move_wheels", {direction}, direction)}
+                    onDrive    = {driveWheels}
                     onStop     = {stopWheels}
                 />
             </div>

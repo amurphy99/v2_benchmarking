@@ -13,12 +13,15 @@ the face's `glow`.
 
 The robot's colors for the frame come from `robotColors`, which also tints them
 with an emotion's color and gives each zone of lights (the antenna tips, the
-face here, and its glow on the glass) the color a plan's `light` put on it.
+face here, and its glow on the glass) the color the lights put on it.
 
-The face's objects (hearts, then hands in front of the features) and the held
-prop are the smiley's parts, with silver hands. The prop is held by the body, so
-it sits outside the head's group and is clipped to the frame. A soft shadow
-sits on the ground under the head, as under the smiley.
+The face's objects (hearts, then hands in front of the features) and the map
+and the card are the smiley's parts, with silver hands. The laptop is the
+Robot's own (`RobotLaptop2D`), with the light its screen throws on the chin
+(`RobotLaptopGlow2D`). A prop is held by the body, so it sits outside the
+head's group, and it is clipped at the frame's bottom edge, which it waits
+under while put away. A soft shadow sits on the ground under the head, as
+under the smiley.
 
 */
 import type { ReactElement } from "react";
@@ -35,20 +38,24 @@ import      { mixRgb, rgbString, verticalGradient                } from "@/pages
 import      { SMILEY_EXTRA_SHINE_HEX, SMILEY_EXTRA_SHINE_OPACITY } from "@/pages/common/avatar/smiley/render_2d/objectDrawing2D";
 import      { SMILEY_TEAR_PATH                                   } from "@/pages/common/avatar/smiley/render_2d/objectDrawing2D";
 import type { FaceState                                          } from "@/pages/common/avatar/smiley/state/faceState";
+import type { RobotLaptopLook                                    } from "../props/laptopLook";
+import type { RobotLaptopFrame                                   } from "../props/robotProps";
 import        RobotEye2D                                           from "./RobotEye2D";
 import        RobotGlass2D                                         from "./RobotGlass2D";
+import        RobotLaptop2D                                        from "./RobotLaptop2D";
+import        RobotLaptopGlow2D                                    from "./RobotLaptopGlow2D";
 import        RobotMouth2D                                         from "./RobotMouth2D";
 import        RobotOverlays2D                                      from "./RobotOverlays2D";
 import        RobotShell2D                                         from "./RobotShell2D";
 import      { robotColors                                        } from "./robotColors";
 import      { ROBOT_CHEEK_X, ROBOT_CHEEK_Y                       } from "./robotDrawing2D";
 import      { ROBOT_TURN_SHIFT_X, ROBOT_TURN_SHIFT_Y             } from "./robotDrawing2D";
+import      { ROBOT_VIEW_BOTTOM, ROBOT_VIEW_HALF_W               } from "./robotDrawing2D";
+import      { ROBOT_VIEW_TOP                                     } from "./robotDrawing2D";
 import      { screenBox, screenCenter                            } from "./robotDrawing2D";
 
-// Frame around the head, in face units
-const ROBOT_VIEW_HALF_W = 144;    // Beside the head, for its ear pads, sways, and the hearts
-const ROBOT_VIEW_TOP    = -155;   // Above it, for the antennas, bounces, and the Zs
-const ROBOT_VIEW_BOTTOM = 132;    // Below it, for its shadow, icicles, and a hand on the chin (a put-away prop waits just under it)
+// How far past the frame's sides a prop set off to one side (the laptop) may reach, where the box has the room
+const ROBOT_VIEW_SIDE_ROOM = 120;
 
 // The face on the screen: its brightness with no glow, and the softness of the glow around everything on the glass
 const ROBOT_SCREEN_DIM = 0.35;
@@ -100,8 +107,10 @@ const ROBOT_SHADOW_OPACITY     = 0.28;   // Shadow opacity at its center (it fad
 // Robot Face (2D)
 // ================================================================================
 // Render one face state as an SVG robot that fills its box
-export default function RobotFace2D({face}: {
-    face : FaceState;   // Combined face for this frame (from `useFaceController`)
+export default function RobotFace2D({face, laptop, laptopLook}: {
+    face       : FaceState;                 // Combined face for this frame (from `useFaceController`)
+    laptop     : RobotLaptopFrame | null;   // Its laptop this frame (null while there is none to draw)
+    laptopLook : RobotLaptopLook;           // How its laptop looks
 }): ReactElement {
     // Paint ids, unique per avatar on the page (React's ids may hold characters `url(#...)` rejects)
     const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -193,6 +202,9 @@ export default function RobotFace2D({face}: {
                 <clipPath id={id("view")}>
                     <rect x={view.x} y={view.y} width={view.width} height={view.height} />
                 </clipPath>
+                <clipPath id={id("reach")}>
+                    <rect x={view.x - ROBOT_VIEW_SIDE_ROOM} y={view.y} width={view.width + (2 * ROBOT_VIEW_SIDE_ROOM)} height={view.height} />
+                </clipPath>
             </defs>
 
             {/* -------------------------------------------------------------------------------- */}
@@ -255,15 +267,25 @@ export default function RobotFace2D({face}: {
                     {face.objects.filter(isHeart).map((heart: HeartObject) => <SmileyHeart2D key={heart.key}                   heart={heart} timeSec={face.timeSec} paint={paint} />)}
                     {face.objects.filter(isHand ).map((hand : HandObject ) => <SmileyHand2D  key={`${hand.key}-${hand.shape}`} hand={hand}                          paint={paint} />)}
                 </g>
+
+                {/* The open laptop's light on the chin (on the head, so it tilts and turns with it) */}
+                {((laptop !== null) && laptopLook.screenGlow) ? <RobotLaptopGlow2D face={face} amount={laptop.held * laptop.open * laptop.light} /> : null}
             </g>
 
             {/* -------------------------------------------------------------------------------- */}
-            {/* Held Prop (the map or the card) */}
+            {/* Prop (the map, the card, or the laptop) */}
             {/* -------------------------------------------------------------------------------- */}
             {/* Held by the body: in front of the head but outside its group, so the head tilts and turns behind it */}
-            {(face.map > 0) ? (
+            {((face.map > 0) && ((face.mapKind === "map") || (face.mapKind === "card"))) ? (
                 <g clipPath={url("view")}>
                     <SmileyMap2D face={face} paint={paint} raisedTop={ROBOT_MAP_RAISED_TOP} />
+                </g>
+            ) : null}
+
+            {/* The laptop sits off to one side, so it may reach past the frame's side where the box is wide enough */}
+            {(laptop !== null) ? (
+                <g clipPath={url("reach")}>
+                    <RobotLaptop2D look={laptopLook} frame={laptop} shades={colors.shell} lightRgb={colors.lights.antennas} />
                 </g>
             ) : null}
         </svg>

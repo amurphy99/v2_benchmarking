@@ -17,7 +17,7 @@ thinking look are off), then the avatar picks up its map. Their spots are on
 the demo's made-up map (`sampleMap`).
 
 The card examples copy what the cooperative planning chat sends with cues
-(`backend/.../cooperative_planning/behaviors.py`, with the shared reactions in
+(`backend/.../harnesses/planning/behaviors.py`, with the shared reactions in
 `backend/.../harnesses/reactions.py`): its setup, the card read over while a
 reply is worked out, then the reply's own plan for the behavior the reply
 picked. Their spots are on the dinner party card (`sampleCard`).
@@ -39,12 +39,16 @@ export type ExampleFrame =
     | {atMs: number; type: "avatar_setup"; data: Record<string, unknown>}
     | {atMs: number; type: "avatar_plan";  data: {id: string; feedback: "end"; steps: Record<string, unknown>[]}};
 
+// The reply an example simulates: when its text arrives, and how long its speech then takes to "synthesize"
+// (left out, the page's own wait: `usePlanExamples`)
+export type ExampleReply = {textAtMs: number; synthMs?: number | undefined};
+
 // One example
 export type PlanExample = {
-    name   : string;                      // Its button
-    blurb  : string;                      // What it shows (the button's tooltip)
+    name   : string;                // Its button
+    blurb  : string;                // What it shows (the button's tooltip)
     frames : ExampleFrame[];
-    reply  : {textAtMs: number} | null;   // The reply it simulates (null for none)
+    reply  : ExampleReply | null;   // The reply it simulates (null for none)
 };
 
 // A plan frame (every example asks to hear when each plan ends, for the demo's log)
@@ -207,14 +211,6 @@ export const DEMO_MAP_EXAMPLES: PlanExample[] = [
     },
 ];
 
-// The map by hand: picked up (with the Map Task setup), put away, raised, and lowered
-export const DEMO_MAP_CONTROLS = {
-    hold    : {name: "Hold the Map",     blurb: "Takes the Map Task setup, picks up the map, and listens.", reply: null, frames: [DEMO_MAP_SETUP, plan(0, "map-hold", [{prop: {hold: "map"}, state: "listening"}])]},
-    putAway : {name: "Put the Map Away", blurb: "Puts the map away (the page clears the setup too).",        reply: null, frames: [plan(0, "map-away",  [{prop: {hold: null}}])]},
-    raise   : {name: "Raise the Map",    blurb: "Raises the map until its eyes peek over it.",              reply: null, frames: [plan(0, "map-raise", [{prop: {raise: 1}}])]},
-    lower   : {name: "Lower the Map",    blurb: "Lowers the map to its chin.",                              reply: null, frames: [plan(0, "map-lower", [{prop: {raise: 0}}])]},
-} satisfies Record<string, PlanExample>;
-
 
 // --------------------------------------------------------------------------------
 // Card Examples
@@ -310,14 +306,6 @@ export const DEMO_CARD_EXAMPLES: PlanExample[] = [
         ])],
     },
 ];
-
-// The card by hand: picked up (with the planning setup), put away, raised to read, and lowered
-export const DEMO_CARD_CONTROLS = {
-    hold    : {name: "Hold the Card",     blurb: "Takes the planning setup, picks up the card, and listens.",      reply: null, frames: [DEMO_CARD_SETUP, plan(0, "card-hold", [{prop: {hold: "card"}, state: "listening"}])]},
-    putAway : {name: "Put the Card Away", blurb: "Puts the card away (the page clears the setup too).",            reply: null, frames: [plan(0, "card-away",  [{prop: {hold: null}}])]},
-    raise   : {name: "Raise the Card",    blurb: "Raises the card all the way, as when it reads its constraints.", reply: null, frames: [plan(0, "card-raise", [{prop: {raise: 1}}])]},
-    lower   : {name: "Lower the Card",    blurb: "Lowers the card to its chin.",                                   reply: null, frames: [plan(0, "card-lower", [{prop: {raise: 0}}])]},
-} satisfies Record<string, PlanExample>;
 
 
 // --------------------------------------------------------------------------------

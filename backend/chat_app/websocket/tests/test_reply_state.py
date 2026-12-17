@@ -25,12 +25,24 @@ from chat_app.websocket.consumers.utils.groups               import claim_primar
 from chat_app.websocket.harnesses.languages                  import CHAT_LANGUAGES, STT_LONG_MODEL
 from chat_app.websocket.services.chatHelpers                import ChatHandler
 from chat_app.websocket.services.chat_state                 import StagedUtteranceBuffer
+from chat_app.websocket.services.speech.audio_clock         import AudioClock
 from chat_app.websocket.services.speech.stt.audio_queue     import AudioBarrier, AudioChunk, AudioInputQueue
 from chat_app.websocket.services.speech.stt.speechProvider  import SpeechToTextProvider
 from chat_app.websocket.services.speech.stt.stream_state    import InterimProgressTracker
 
 # A chat type without shared features, for consumers whose commands don't touch any (every utterance gets a reply)
-NO_FEATURES = SimpleNamespace(features={}, route_speech=lambda text: "reply")
+NO_FEATURES = SimpleNamespace(features={}, PROP_LEVELS=(), prop_level="", route_speech=lambda text: "reply")
+
+
+# A stand-in chat type with a prop setting: the levels it takes, and the level this chat's is at
+class PropChat:
+    def __init__(self, levels: tuple[str, ...], level: str) -> None:
+        self.features, self.PROP_LEVELS, self.props = {}, levels, SimpleNamespace(level=level)
+
+    # The level its prop is at, as the control state reads it
+    @property
+    def prop_level(self) -> str:
+        return self.props.level
 
 # Where the STT provider and its recognition API look up what these tests replace
 STT_PROVIDER    = "chat_app.websocket.services.speech.stt.speechProvider"
@@ -71,10 +83,10 @@ class AudioBarrierTests(unittest.IsolatedAsyncioTestCase):
     # Order the marker between older and newer audio; dequeuing it says nothing about recognition
     async def test_queue_orders_barrier_between_older_and_newer_audio(self) -> None:
         audio_queue = AudioInputQueue()
-        audio_queue.put_audio(received_at=1.0, data=b"a")
-        audio_queue.put_audio(received_at=2.0, data=b"b")
+        audio_queue.put_audio(received_at=1.0, first_sample=0, data=b"a")
+        audio_queue.put_audio(received_at=2.0, first_sample=1, data=b"b")
         barrier = audio_queue.put_barrier()
-        audio_queue.put_audio(received_at=3.0, data=b"c")
+        audio_queue.put_audio(received_at=3.0, first_sample=2, data=b"c")
 
         first  = audio_queue.get()
         second = audio_queue.get()
@@ -111,7 +123,7 @@ class AudioBarrierTests(unittest.IsolatedAsyncioTestCase):
     # Fail an unreached boundary instead of leaving its coordinator blocked on shutdown
     async def test_aborting_queue_releases_an_unreached_barrier(self) -> None:
         audio_queue = AudioInputQueue()
-        audio_queue.put_audio(received_at=1.0, data=b"old")
+        audio_queue.put_audio(received_at=1.0, first_sample=0, data=b"old")
         barrier = audio_queue.put_barrier()
 
         audio_queue.abort()
@@ -168,7 +180,7 @@ class SpeechFlushTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(patcher.stop)
 
         self.consumer = type("WeakConsumer", (), {})()  # The provider only keeps a weakref to it
-        self.provider = SpeechToTextProvider(consumer=self.consumer, loop=asyncio.get_running_loop(), language=FLUSH_LANGUAGE)
+        self.provider = SpeechToTextProvider(consumer=self.consumer, loop=asyncio.get_running_loop(), language=FLUSH_LANGUAGE, clock=AudioClock())
         self.addCleanup(self.provider.shutdown)
 
     # The waiter wakes with the last utterance staged; audio after the request starts a new stream
@@ -482,7 +494,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ack["id"   ], "request-1")
         self.assertEqual(ack["name" ], "set_listening")
         self.assertTrue (ack["ok"   ])
-        self.assertEqual(ack["state"], {"listening": "paused", "response_mode": "automatic", "recording_enabled": False, "features": {}})
+        self.assertEqual(ack["state"], {"listening": "paused", "response_mode": "automatic", "recording_enabled": False, "features": {}, "prop": ""})
 
     # Reject an out-of-vocabulary value without changing state, and say why
     async def test_rejected_command_explains_itself_and_changes_nothing(self) -> None:
@@ -617,13 +629,14 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
             "response_mode": "manual",
             "recording_enabled": True,
             "features": {},
+            "prop": "",
         })
 
     # A shared feature switches by name for the rest of the chat, and the state reports every feature
     async def test_set_feature_switches_one_feature_and_reports_them_all(self) -> None:
         signs    = SimpleNamespace(on=True)
         turn_end = SimpleNamespace(on=True)
-        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=SimpleNamespace(features={"backchannels": signs, "turn_end": turn_end}), idle=Mock())
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=SimpleNamespace(features={"backchannels": signs, "turn_end": turn_end}, prop_level=""), idle=Mock())
 
         ack = await dispatch_command(consumer, {"id": "quiet", "name": "set_feature", "data": {"feature": "backchannels", "on": False}})
 
@@ -634,7 +647,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
     # An unknown feature, an `on` that isn't a boolean, or a chat type without features is refused, and nothing changes
     async def test_set_feature_refuses_what_it_cannot_switch(self) -> None:
         signs    = SimpleNamespace(on=True)
-        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=SimpleNamespace(features={"backchannels": signs}))
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=SimpleNamespace(features={"backchannels": signs}, prop_level=""))
         bare     = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=NO_FEATURES)
 
         unknown     = await dispatch_command(consumer, {"id": "a", "name": "set_feature", "data": {"feature": "misheard",       "on": False}})
@@ -650,7 +663,7 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
     # A chat that runs as a study step keeps the switches its step set
     async def test_set_feature_is_refused_in_a_study_steps_chat(self) -> None:
         signs    = SimpleNamespace(on=True)
-        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=87, harness=SimpleNamespace(features={"backchannels": signs}))
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=87, harness=SimpleNamespace(features={"backchannels": signs}, prop_level=""))
 
         ack = await dispatch_command(consumer, {"id": "quiet", "name": "set_feature", "data": {"feature": "backchannels", "on": False}})
 
@@ -658,6 +671,47 @@ class CommandDispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("study step", ack["message"])
         self.assertEqual(ack["state"]["features"], {"backchannels": True})
         self.assertTrue(signs.on)
+
+    # The avatar's prop is set to one of its chat type's levels for the rest of the chat, and the state reports it
+    async def test_set_prop_sets_the_level_and_reports_it(self) -> None:
+        harness  = PropChat(("none", "shown", "used"), "used")
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=harness, idle=Mock())
+
+        ack = await dispatch_command(consumer, {"id": "held", "name": "set_prop", "data": {"level": "shown"}})
+
+        self.assertTrue(ack["ok"])
+        self.assertEqual((harness.props.level, ack["state"]["prop"]), ("shown", "shown"))
+
+    # A level its chat type doesn't take, a body without one, or a chat type without the setting is refused, and nothing changes
+    async def test_set_prop_refuses_what_it_cannot_set(self) -> None:
+        harness  = PropChat(("none", "shown", "used"), "used")
+        no_prop  = PropChat(("none",), "none")
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=harness)
+        talking  = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=no_prop)
+        bare     = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=None, harness=NO_FEATURES)
+
+        unknown    = await dispatch_command(consumer, {"id": "a", "name": "set_prop", "data": {"level": "raised"}})
+        not_a_name = await dispatch_command(consumer, {"id": "b", "name": "set_prop", "data": {"level": ["shown"]}})
+        no_body    = await dispatch_command(consumer, {"id": "c", "name": "set_prop"})
+        no_prop_in = await dispatch_command(talking,  {"id": "d", "name": "set_prop", "data": {"level": "shown"}})
+        no_setting = await dispatch_command(bare,     {"id": "e", "name": "set_prop", "data": {"level": "shown"}})
+
+        self.assertFalse(any(ack["ok"] for ack in (unknown, not_a_name, no_body, no_prop_in, no_setting)))
+        self.assertIn("none, shown, used",   unknown   ["message"])
+        self.assertIn("must be one of: none", no_prop_in["message"])
+        self.assertIn("no prop to set",      no_setting["message"])
+        self.assertEqual((harness.props.level, no_prop.props.level), ("used", "none"))
+
+    # A chat that runs as a study step keeps the level its step set
+    async def test_set_prop_is_refused_in_a_study_steps_chat(self) -> None:
+        harness  = PropChat(("none", "shown", "used"), "shown")
+        consumer = SimpleNamespace(response_mode="automatic", streaming_active=True, save_audio=False, study_step_id=87, harness=harness)
+
+        ack = await dispatch_command(consumer, {"id": "used", "name": "set_prop", "data": {"level": "used"}})
+
+        self.assertFalse(ack["ok"])
+        self.assertIn("study step", ack["message"])
+        self.assertEqual((harness.props.level, ack["state"]["prop"]), ("shown", "shown"))
 
 
 # ================================================================================

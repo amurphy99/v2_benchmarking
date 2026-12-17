@@ -187,16 +187,42 @@ export interface ChatWord {
   confidence?: number | null;
 }
 
+// The levels an avatar's prop can be set to: no prop, shown and never used, or in use
+// (copied from `PROP_LEVELS_WITH_PROP` in the backend's `harnesses/features/props/setting.py`)
+export const PROP_LEVELS = ["none", "shown", "used"] as const;
+export type PropLevel = (typeof PROP_LEVELS)[number];
+
+// A chat's prop setting as the backend sends it: a level, or "" for a chat type without the setting
+export type PropSetting = PropLevel | "";
+
 // How long one assistant reply took, stage by stage (`ChatMessage.timing`, and the body of the live `reply_timing` frame)
+// What a reply had to wait for once its words were ready ("": nothing), and what asked for it
+// (copied from `HeldFor` in the backend's `websocket/services/chat_state.py`, with the "cut_off"
+// that `reply_timing.py` adds, and from `ResponseTrigger` in `websocket/harnesses/base.py`)
+export const REPLY_WAITS    = ["", "avatar", "paused", "manual", "cut_off"] as const;
+export const REPLY_TRIGGERS = ["automatic", "reply_now", "harness"] as const;
+export type ReplyWait    = (typeof REPLY_WAITS)[number];
+export type ReplyTrigger = (typeof REPLY_TRIGGERS)[number];
+
 // Mirrors `ReplyTiming.record()` in backend/chat_app/websocket/services/reply_timing.py
+// (a reply saved before version 2 lacks the fields marked `?`, and its times can be too short)
 export interface ReplyTiming {
-  stt_ms      : number | null;                                 // The user's last word ended -> the reply started (mostly Google finishing the transcript; null without word times)
-  generate_ms : number;                                        // The chat type worked the reply out (its whole `generate`, holds included)
-  calls       : {label: string; at_ms: number; ms: number}[];  // Each model call: its label ("check" is the reply check), when it started in the reply, and how long it took
-  hold_ms     : number | null;                                 // The reply gate held the reply this long (null when it didn't)
-  tts_ms      : number | null;                                 // The first sentence's speech synthesized (null until then, and when the backend doesn't speak)
-  delay_ms    : number | null;                                 // The user's last word ended -> the client reported the reply's audio started (null until then)
-  features    : Record<string, boolean>;                       // The chat type's shared features, as switched for this reply
+  version?         : number;                                        // Which records these are (2: words dated on the audio clock, and waiting told apart)
+  stt_ms           : number | null;                                 // The user's last word ended -> the reply started: `final_ms` and `wait_ms` together (null without word times)
+  final_ms?        : number | null;                                 // ...their last word ended -> Google's final text
+  wait_ms?         : number | null;                                 // ...the final text -> the reply started
+  wait_for?        : ReplyWait;                                     // What it waited for
+  trigger?         : ReplyTrigger;                                  // What asked for the reply
+  dropped?         : number;                                        // Replies to the same words dropped before it, because the user went on
+  generate_ms      : number;                                        // The chat type worked the reply out (its whole `generate`, holds included)
+  calls            : {label: string; at_ms: number; ms: number}[];  // Each model call: its label ("check" is the reply check), when it started in the reply, and how long it took
+  hold_ms          : number | null;                                 // The reply gate held the reply this long (null when it didn't)
+  save_ms?         : number | null;                                 // The exchange saved, and the reply's text sent (null until then)
+  tts_ms           : number | null;                                 // The first sentence's speech synthesized (null until then, and when the backend doesn't speak)
+  avatar_until_ms? : number | null;                                 // The user's last word ended -> the avatar stopped saying its last reply (null when it already had)
+  delay_ms         : number | null;                                 // The user's last word ended -> the client reported the reply's audio started (null until then)
+  features         : Record<string, boolean>;                       // The chat type's shared features, as switched for this reply
+  prop?            : PropSetting;                                   // The level the avatar's prop was set to for this reply (missing on a reply saved before the setting existed)
 }
 
 // `ChatMessage.source` of words said over the avatar's voice only to show the user was listening
@@ -379,6 +405,24 @@ export type IntroRecord = {
     finished  : boolean;         // The intro reached the task
 };
 
+// The planning chat types: one task under two names, so each one's card, reveal, and task history has the
+// same shape, and carries its own chat type as its `kind`
+// (the `PlanningHarness` subclasses in `backend/chat_app/websocket/harnesses/`)
+export const PLANNING_CHAT_TYPES = ["cooperative_planning", "negotiation"] as const;
+export type  PlanningChatType    = (typeof PLANNING_CHAT_TYPES)[number];
+
+// Whether a chat type's name is a planning chat type's
+export function isPlanningChatType(name: unknown): name is PlanningChatType {
+    return PLANNING_CHAT_TYPES.some((chatType: PlanningChatType) => chatType === name);
+}
+
+// Whether a card, a reveal, or a task history is a planning chat type's
+export function isPlanningKind<Sent extends {kind: string}>(
+    sent : Sent | null | undefined,  // What a task chat type sent (null or undefined until it has)
+): sent is Extract<Sent, {kind: PlanningChatType}> {
+    return (sent !== null) && (sent !== undefined) && isPlanningChatType(sent.kind);
+}
+
 // One side of the planning task: the participant, or the avatar
 export type PlanningSide = "user" | "avatar";
 
@@ -398,7 +442,7 @@ export type PlanningItemHistory = {
 
 // The scenario and both sides' constraints are private task materials
 export type PlanningTaskHistory = {
-    kind                    : "cooperative_planning";
+    kind                    : PlanningChatType;
     title                   : string;
     event                   : string;
     participant_brief?      : string;    // Absent from snapshots saved before scenarios had briefs
@@ -545,11 +589,11 @@ export type ElicitationMaterials = {opening: string; angles: string[]};
 // One variant of a task chat type, in each content language its chat type runs in
 export type StudyTaskVariant<Materials> = {id: string; translations: Record<string, Materials>};
 
-// One task chat type's variants, in the order clients pick them
+// One task chat type's variants, in the order clients pick them (the planning chat types' scenarios have one shape)
 export type StudyTask =
-    | {chat_type: "map_task";             variants: StudyTaskVariant<MapTaskMaterials>[]    }
-    | {chat_type: "cooperative_planning"; variants: StudyTaskVariant<PlanningMaterials>[]   }
-    | {chat_type: "speech_elicitation";   variants: StudyTaskVariant<ElicitationMaterials>[]};
+    | {chat_type: "map_task";           variants: StudyTaskVariant<MapTaskMaterials>[]    }
+    | {chat_type: PlanningChatType;     variants: StudyTaskVariant<PlanningMaterials>[]   }
+    | {chat_type: "speech_elicitation"; variants: StudyTaskVariant<ElicitationMaterials>[]};
 
 // What every speech task variant holds, from `GET /api/study/tasks/` (staff and researchers)
 export type StudyTaskMaterials = {tasks: StudyTask[]};
@@ -567,6 +611,7 @@ export type ChatStep = {
     condition   : string;                    // Its cue set ("" only for a chat type without conditions)
     variant     : string;                    // Its task content ("" only for a chat type without variants)
     features    : Record<string, boolean>;   // Each of the chat type's shared features, on or off as the chat starts
+    prop        : PropSetting;               // The level its avatar's prop starts at ("" only for a chat type without the setting)
     subtitles   : boolean;                   // The participant's page shows the caption
     avatar      : string;                    // The avatar shown (an `AVATARS` id; "" for the account's own)
     show_reveal : boolean;                   // After the chat, the participant is shown what the task kept from them
@@ -645,7 +690,7 @@ export type StudyStep = {
     restarted_at : string | null;          // The researcher last restarted it
     attempts     : StudyAttempt[];         // A chat step's chats, oldest first ([] for another kind)
     response     : StudyResponse | null;   // A questionnaire step's answers (null until submitted, and for another kind)
-    untranslated : boolean;                // Its file has no copy in the session's language (a pilot is shown the English one)
+    untranslated : boolean;                // Its file has no copy in the session's language (the English one is shown)
 };
 
 // The step a running session is on, as every session carries it

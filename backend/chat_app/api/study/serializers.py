@@ -23,7 +23,7 @@ from rest_framework import serializers
 # From this project
 from ...models                   import QuestionnaireResponse, StudyProtocol, StudySession, StudyStep
 from ...services.study.protocols import StepsRejected, check_steps
-from ...services.study.sessions  import Attempt, StudyRefused, StudyService, attempts_by_step, current_step, lacks_translation, pilot_only, step_state
+from ...services.study.sessions  import Attempt, StudyRefused, StudyService, attempts_by_step, current_step, lacks_translation, step_state
 from  ..mixins                   import monitored_profiles
 
 # What a session's page may correct after it has started (everything else is fixed then)
@@ -74,7 +74,7 @@ class StudyStepSerializer(serializers.ModelSerializer):
     state        = serializers.SerializerMethodField()  # Where it stands (`services/study/sessions.py` lists the states)
     attempts     = serializers.SerializerMethodField()  # A chat step's chats, oldest first ([] for another kind)
     response     = serializers.SerializerMethodField()  # A questionnaire step's answers (null until submitted, and for another kind)
-    untranslated = serializers.SerializerMethodField()  # Its file has no copy in the session's language (a pilot is shown the English one)
+    untranslated = serializers.SerializerMethodField()  # Its file has no copy in the session's language (the English one is shown)
 
     class Meta:
         model            = StudyStep
@@ -155,12 +155,6 @@ class StudySessionSerializer(serializers.ModelSerializer):
     # Who started the session
     def get_started_by(self, session: StudySession) -> str | None:
         return None if (session.started_by is None) else session.started_by.username
-
-    # A session that shows, or showed, a page in English for want of a translation stays a pilot
-    def validate_is_pilot(self, is_pilot: bool) -> bool:
-        if self.instance.is_pilot and (not is_pilot) and pilot_only(self.instance):
-            raise serializers.ValidationError("This session shows pages in English that aren't translated into its language yet, so it stays a pilot.")
-        return is_pilot
 
     # The step a running session is on: its id, its place, the step itself, and where it stands
     # (enough for a list to say what the participant is doing, and whether they wait for the researcher)

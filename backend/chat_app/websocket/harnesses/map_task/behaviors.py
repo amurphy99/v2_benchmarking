@@ -3,9 +3,14 @@ The Map Task avatar's plans: its setup, its map, and how each reply plays out.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.harnesses.map_task.behaviors`
 
-Sent only with the `cues` condition, where the avatar holds its own map. While a
-reply is worked out, the avatar raises its map and reads it: all over for a
-landmark it was asked about or doesn't have, or around its own spot otherwise.
+Each plan here is built whole, and the harness sends the parts its chat shows
+(`avatar.prop_plan`): what the chat's prop setting leaves of the avatar's own
+map (`features/props/`: all of it in use, only the map held when it is shown,
+and nothing with none), and the avatar's other cues, with the `cues` condition.
+A plan with nothing left to show goes out cut down to the conversation state it
+sets. While a reply is worked out, the avatar raises its map and reads it: all
+over for a landmark it was asked about or doesn't have, or around its own spot
+otherwise.
 The reply's plan then shows what the reply did as soon as its text arrives:
 tracing the move from the old spot to the new one, locking onto a landmark it
 found, or one last sweep and a head shake for one it doesn't have. The map comes
@@ -28,6 +33,7 @@ from __future__ import annotations
 from typing     import TYPE_CHECKING
 
 # From this project
+from ..avatar                    import THINKING_LOOK
 from ..features.backchannels.cue import BACKCHANNEL_NOD, BACKCHANNEL_TILT, listening_sound
 from ..reactions                 import reaction_steps
 from  .geometry                  import step
@@ -42,9 +48,10 @@ if TYPE_CHECKING:
     from  .response_models     import FollowerReply
     from  .understanding       import TurnReading
 
-# Session settings in each condition (with cues, the client's idle glances run too)
+# Session settings in each condition (with cues, the client's idle glances run too; without them, not even
+# the small changes of the eyes with the state)
 MAP_TASK_SETUP_CUES    = {"rest": "Slightly Smiling Face", "auto": {"idle_glances": True,  "thinking_look": False, "speech_gaze": False, "listening_motions": False}}
-MAP_TASK_SETUP_NO_CUES = {"rest": "Slightly Smiling Face", "auto": {"idle_glances": False, "thinking_look": False, "speech_gaze": False, "listening_motions": False}}
+MAP_TASK_SETUP_NO_CUES = {"rest": "Slightly Smiling Face", "auto": {"idle_glances": False, "thinking_look": False, "speech_gaze": False, "listening_motions": False, "state_eyes": False}}
 
 # The middle of the map, where a search over the whole map is centered
 MAP_TASK_MAP_CENTER = [0.5, 0.5]
@@ -83,6 +90,9 @@ MAP_TASK_GOT_IT       = {"name": "Nod",                      "strength": 0.5}
 MAP_TASK_END_REACTION   = "delighted"
 MAP_TASK_CHECK_REACTION = "curious"
 
+# The prop the avatar holds through the chat (a `prop.hold` name, `HARNESS_PROTOCOL.md` §9.4)
+MAP_TASK_PROP = "map"
+
 # How the avatar reacts while saying each intro line (`features/intro/`)
 MAP_TASK_INTRO_REACTIONS = {
     "opening"   : "smile",
@@ -112,20 +122,25 @@ MAP_TASK_SIGNS: tuple[dict[str, object], ...] = (
 # ================================================================================
 # Setup and Standing Plans
 # ================================================================================
-# Session settings for the chat's condition, with the signs' sound in either (each setup replaces the last)
-def setup_for(with_cues: bool, sounds: AvatarSounds) -> AvatarSetup:
+# Session settings for the chat's condition, with the signs' sound in either and each state's light while
+# those are on (each setup replaces the last)
+def setup_for(with_cues: bool, sounds: AvatarSounds, lights: dict[str, object]) -> AvatarSetup:
     setup = MAP_TASK_SETUP_CUES if with_cues else MAP_TASK_SETUP_NO_CUES
-    return {**setup, "sounds": sounds}
+    return {**setup, "sounds": sounds, "lights": lights}
 
-# Pick the map up as the chat starts, and listen
+# Pick the map up as the chat starts, idle (a chat with no prop is sent only the state)
 def start_plan() -> AvatarPlan:
-    return {"id": "start", "steps": [{"prop": {"hold": "map"}, "state": "listening"}]}
+    return {"id": "start", "steps": [{"prop": {"hold": MAP_TASK_PROP}, "state": "idle"}]}
 
 # Raise the map and read it while a reply is worked out: all over for a landmark asked about or missing, else around its spot
-def thinking_plan(turn: int, reading: TurnReading) -> AvatarPlan:
-    if reading.route in ("simple_question", "mismatch"): look = {"face": MAP_TASK_SEARCH_FACE, "gaze": {"on": "map", "scan": {"around": MAP_TASK_MAP_CENTER,    "radius": MAP_TASK_SEARCH_RADIUS}}}
-    else:                                                look = {                              "gaze": {"on": "map", "scan": {"around": list(reading.position), "radius": MAP_TASK_READ_RADIUS  }}}
-    return {"id": f"t{turn}-think", "turn": turn, "steps": [{"state": "thinking", "prop": {"raise": 1}, **look}]}
+# (with the map out of use, it looks up and aside instead, with the same furrow for a landmark)
+def thinking_plan(turn: int, reading: TurnReading, prop_use: bool) -> AvatarPlan:
+    searching = (reading.route in ("simple_question", "mismatch"))
+    face      = {"face": MAP_TASK_SEARCH_FACE} if searching else {}
+    if   not prop_use: look = {"gaze": THINKING_LOOK}
+    elif searching:    look = {"prop": {"raise": 1}, "gaze": {"on": "map", "scan": {"around": MAP_TASK_MAP_CENTER,    "radius": MAP_TASK_SEARCH_RADIUS}}}
+    else:              look = {"prop": {"raise": 1}, "gaze": {"on": "map", "scan": {"around": list(reading.position), "radius": MAP_TASK_READ_RADIUS  }}}
+    return {"id": f"t{turn}-think", "turn": turn, "steps": [{"state": "thinking", **face, **look}]}
 
 
 # ================================================================================
@@ -167,10 +182,10 @@ def _map_steps(
     # Anything else: a last look at its own spot
     return [{"gaze": {"on": "map", "at": list(before)}, "ms": MAP_TASK_FOUND_MS}]
 
-# As the reply's audio starts: the map down, the eyes on the user, and listening once it stops talking
+# As the reply's audio starts: the map down, the eyes on the user, and idle once it stops talking
 # (a nod for a direction it took, or a puzzled look for a question back, with the reaction on top)
 def _reply_audio_steps(reply: FollowerReply, finish: FinishStep) -> list[dict[str, object]]:
-    step = {"start_on": "reply_audio", "wait_ms": MAP_TASK_LOWER_AFTER_MS, "state": "listening", "prop": {"raise": 0}, "face": "rest"}
+    step = {"start_on": "reply_audio", "wait_ms": MAP_TASK_LOWER_AFTER_MS, "state": "idle", "prop": {"raise": 0}, "face": "rest"}
     if   reply.act == "acknowledge": step["move"] = MAP_TASK_GOT_IT
     elif reply.act == "clarify":     step["face"] = MAP_TASK_PUZZLED_FACE
     return reaction_steps(_reaction(reply, finish), step, {"on": "user", "hold_ms": MAP_TASK_LOOK_BACK_MS})
@@ -187,7 +202,7 @@ def _named_landmark(reading: TurnReading) -> Landmark | None:
 
 # An intro reply's plan: the map down and eyes on the user as its audio starts, with its reaction
 def intro_plan(turn: int, move: IntroMove) -> AvatarPlan:
-    step  = {"start_on": "reply_audio", "state": "listening", "prop": {"raise": 0}, "face": "rest"}
+    step  = {"start_on": "reply_audio", "state": "idle", "prop": {"raise": 0}, "face": "rest"}
     steps = reaction_steps(MAP_TASK_INTRO_REACTIONS[move], step, {"on": "user", "hold_ms": MAP_TASK_LOOK_BACK_MS})
     return {"id": f"t{turn}-reply", "turn": turn, "feedback": "end", "steps": steps}
 

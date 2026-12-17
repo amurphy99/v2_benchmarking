@@ -60,7 +60,7 @@ def slice_audio_chunks(
     duration of time of the last utterance, including ~15 seconds from before
     the start of the utterance and ~1 second from the end of the utterance.
 
-    Returns (audio_bytes, audio_start_dt) for chunks whose receive-time falls in
+    Returns (audio_bytes, audio_start_dt) for chunks whose audio starts in
     [utt_start_dt-pre_seconds, utt_end_dt+post_seconds].
 
     Caller should calculate the actual pre-roll as: 

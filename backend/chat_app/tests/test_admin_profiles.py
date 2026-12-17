@@ -66,7 +66,7 @@ class AdminProfileSettingsTests(TestCase):
 
         self.assertEqual(self.api.patch(self.detail_url,   {"modelChoice": "qt"}, format="json").status_code, 200)
         self.assertEqual(self.api.patch(self.other_detail, {"modelChoice": "qt"}, format="json").status_code, 404)
-        self.assertEqual(UserSettings.objects.get(profile=self.other_profile).modelChoice, "smiley")
+        self.assertEqual(UserSettings.objects.get(profile=self.other_profile).modelChoice, "robot")
 
     # A patient monitors nobody, including themselves
     def test_patient_reaches_no_participants(self) -> None:
@@ -94,7 +94,7 @@ class AdminProfileSettingsTests(TestCase):
         self.assertTrue (response.data["debug_mode"])
 
         # The next chat saves its audio, runs biomarkers, skips the analysis, and is a debug session
-        next_chat = ChatService.get_or_create_active_session(self.patient, source="webapp", chat_type="unguided", condition="", variant="", features={}, avatar="", subtitles=None, language="en-US")
+        next_chat = ChatService.get_or_create_active_session(self.patient, source="webapp", chat_type="unguided", condition="", variant="", features={}, prop="", avatar="", subtitles=None, language="en-US")
         self.assertTrue (ChatService.get_audio_recording_default(next_chat.id))
         self.assertTrue (ChatService.get_run_biomarkers         (next_chat.id))
         self.assertFalse(ChatService.get_run_post_chat_analysis (next_chat.id))
@@ -119,7 +119,7 @@ class AdminProfileSettingsTests(TestCase):
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.save_audio_by_default)
         self.assertEqual(self.profile.language, "en-US")
-        self.assertEqual(UserSettings.objects.get(profile=self.profile).modelChoice, "smiley")
+        self.assertEqual(UserSettings.objects.get(profile=self.profile).modelChoice, "robot")
 
     # A password staff set is the one the participant logs in with
     def test_staff_set_password_works_at_login(self) -> None:

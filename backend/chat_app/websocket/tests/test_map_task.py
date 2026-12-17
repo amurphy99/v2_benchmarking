@@ -23,14 +23,16 @@ from pydantic import ValidationError
 
 # From this project
 from chat_app.websocket.consumers.consumers                           import ChatConsumer
+from chat_app.websocket.harnesses.avatar                              import THINKING_LOOK
 from chat_app.websocket.harnesses.base                                import CutOffReply, FinalUtterance, InterimSpeech, TurnAttempt
+from chat_app.websocket.harnesses.cues                                import BackToListening, TurnState
 from chat_app.websocket.harnesses.features.intro.flow                 import IntroState
 from chat_app.websocket.harnesses.features.intro.intro_api            import IntroReading
 from chat_app.websocket.harnesses.features.intro.prompts              import INTRO_HELLO, INTRO_QUESTION, INTRO_READY
 from chat_app.websocket.harnesses.features.overlap.cue                import Overlap
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Reply, check_model
 from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES, matching_text
-from chat_app.websocket.harnesses.map_task.behaviors                  import MAP_TASK_SOUNDS
+from chat_app.websocket.harnesses.map_task.behaviors                  import MAP_TASK_GOT_IT, MAP_TASK_SOUNDS
 from chat_app.websocket.harnesses.map_task.cues                       import MAP_TASK_SPOKEN_DIRECTIONS, DirectionGlance, LandmarkGlance, MapTaskBackchannels
 from chat_app.websocket.harnesses.map_task.finish                     import MSG_FINISH_CONFIRMED, MSG_REACHED_FINISH, at_finish, finish_step, where_am_i
 from chat_app.websocket.harnesses.map_task.geometry                   import approach, beside, direction, distance_band, region, step
@@ -577,21 +579,62 @@ class MapTaskHarnessTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([check.on for check in plain.reply_gate.checks], [False, False])
         for name in DEMO_MAP.lexicon: self.assertIn(name, self.harness.reply_gate.checks[1].notes)
 
-    # Without cues the participant still gets their map, but the avatar holds none and is sent no plans
-    # (the setup still carries the sound, and every shared feature is there, switched off, for a command to switch on)
-    async def test_no_cues_sends_only_the_participants_map(self) -> None:
+    # Without cues the participant still gets their map, and the avatar's own starts shown and never used: it still picks it up,
+    # but is otherwise only told its state (the setup still carries the sound but no state's light, and every shared feature is
+    # there, switched off, for a command to switch on)
+    async def test_without_cues_the_avatar_holds_its_map_and_is_only_told_its_state(self) -> None:
         harness = build_harness(self.consumer, "map_task", "no_cues", None, "en-US")
         await harness.start()
-        self.assertEqual([call.args[0]["type"] for call in self.consumer.send_json.await_args_list], ["avatar_setup", "task_card"])
-        self.assertEqual(self.consumer.send_json.await_args_list[0].args[0]["data"]["sounds"], SOUNDS)
-        self.assertEqual([type(cue) for cue in harness.cues], [MapTaskBackchannels, Overlap])
-        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, {"backchannels": False, "turn_end": False, "misheard": False, "overlap": False})
+        self.assertEqual([call.args[0]["type"] for call in self.consumer.send_json.await_args_list], ["avatar_setup", "avatar_plan", "task_card"])
+        setup, start = (call.args[0]["data"] for call in self.consumer.send_json.await_args_list[:2])
+        self.assertEqual((setup["sounds"], setup["lights"], setup["auto"]["state_eyes"], start["steps"]), (SOUNDS, {}, False, [{"prop": {"hold": "map"}, "state": "idle"}]))
+        self.assertEqual([type(cue) for cue in harness.cues], [TurnState, MapTaskBackchannels, Overlap, BackToListening, LandmarkGlance, DirectionGlance])
+        self.assertEqual({name: feature.on for name, feature in harness.features.items()}, dict.fromkeys(("backchannels", "turn_end", "misheard", "overlap", "state_lights"), False))
+        self.assertEqual((harness.prop_level, type(harness).PROP_LEVELS), ("shown", ("none", "shown", "used")))
 
+        # A reply's plans are cut down to the states they set: thinking while it is worked out, idle as its audio starts
         self.api.follow.return_value = FollowerTurn(basis="Go left of the bus.", act="acknowledge", move=LEFT_OF_BUS, reaction="none", message="Okay.")
         attempt = self.attempt("Go to the left of the bus")
         with self.assertLogs(HARNESS_LOGGER, level="INFO"): outcome = await harness.generate(attempt)
-        self.assertIsNone(outcome.avatar_plan)
-        attempt.publish_plan.assert_not_awaited()
+        self.assertEqual(outcome.avatar_plan["steps"], [{"start_on": "reply_audio", "wait_ms": 200, "state": "idle"}])
+        self.assertEqual([call.args[0]["steps"] for call in attempt.publish_plan.await_args_list], [[{"state": "thinking"}]])
+
+    # Without cues and the map in use: the map alone acts. It is raised and read while the avatar thinks, the move is
+    # traced on it, and it comes down as the reply starts, with no nod, reaction, or look at the user
+    async def test_with_only_the_map_in_use_the_map_acts_alone(self) -> None:
+        harness = build_harness(self.consumer, "map_task", "no_cues", None, "en-US")
+        harness.props.level = "used"
+        self.api.follow.return_value = FollowerTurn(basis="Go left of the bus.", act="acknowledge", move=LEFT_OF_BUS, reaction="smile", message="Okay.")
+        attempt = self.attempt("Go to the left of the bus")
+        with self.assertLogs(HARNESS_LOGGER, level="INFO"): outcome = await harness.generate(attempt)
+        thinking, = attempt.publish_plan.await_args.args[0]["steps"]
+        self.assertEqual((thinking["state"], thinking["prop"], thinking["gaze"]["on"]), ("thinking", {"raise": 1}, "map"))
+
+        trace, down = outcome.avatar_plan["steps"]
+        self.assertEqual((trace["gaze"]["on"], trace["gaze"]["trace"][0]), ("map", list(DEMO_START)))
+        self.assertEqual(down, {"start_on": "reply_audio", "wait_ms": 200, "state": "idle", "prop": {"raise": 0}, "gaze": "release"})
+
+    # With cues and the map out of use (only shown, or not there at all): the avatar looks up and aside while it thinks,
+    # and the reply keeps its nod, its reaction, and its look at the user, but nothing raises, lowers, or looks at the map.
+    # Shown, it still picks the map up as the chat starts; with none, it never does
+    async def test_with_the_map_out_of_use_the_cues_run_without_the_map(self) -> None:
+        for level, start in (("shown", [{"prop": {"hold": "map"}, "state": "idle"}]), ("none", [{"state": "idle"}])):
+            with self.subTest(level):
+                consumer = make_consumer()
+                harness  = build_harness(consumer, "map_task", "cues", None, "en-US")
+                self.addCleanup(harness.stop)
+                harness.props.level = level
+                await harness.start()
+                self.assertEqual(consumer.send_json.await_args_list[1].args[0]["data"]["steps"], start)
+
+                self.api.follow.return_value = FollowerTurn(basis="Go left of the bus.", act="acknowledge", move=LEFT_OF_BUS, reaction="smile", message="Okay.")
+                attempt = self.attempt("Go to the left of the bus")
+                with self.assertLogs(HARNESS_LOGGER, level="INFO"): outcome = await harness.generate(attempt)
+                self.assertEqual(attempt.publish_plan.await_args.args[0]["steps"], [{"state": "thinking", "gaze": THINKING_LOOK}])
+
+                step, = outcome.avatar_plan["steps"]
+                self.assertEqual((step["state"], step["move"], step["face"], step["gaze"]["on"]), ("idle", MAP_TASK_GOT_IT, REACTIONS["smile"].actions["face"], "user"))
+                self.assertNotIn("prop", step)
 
 
 # --------------------------------------------------------------------------------
@@ -683,6 +726,14 @@ class MapTaskCueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((plans[0]["id"], plans[0]["steps"][0]["gaze"]["at"]), ("glance-rock-1", [0.60, 0.36]))
         self.assertEqual((plans[1]["id"], plans[1]["steps"][0]["face"]["name"]), ("search-2", "Furrowed Brow"))
 
+    # With the map out of use, neither a landmark nor a direction gets a look
+    async def test_nothing_is_glanced_at_while_the_map_is_out_of_use(self) -> None:
+        self.harness.props.level = "shown"
+        self.cue(LandmarkGlance) .on_interim(make_interim("go to the boulder"))
+        self.cue(DirectionGlance).on_interim(make_interim("now go left"))
+        await asyncio.sleep(0)
+        self.assertEqual(sent_plans(self.consumer), [])
+
     # A direction looks from the avatar's spot toward it, but "right" on its own is only "okay"
     async def test_a_direction_looks_that_way_from_its_spot(self) -> None:
         looks = self.cue(DirectionGlance)
@@ -692,7 +743,8 @@ class MapTaskCueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([plan["id"] for plan in plans], ["look-left-1"])
         self.assertEqual(plans[0]["steps"][0]["gaze"]["at"], list(step(DEMO_START, "left", "medium", DEMO_SCALE)))
 
-    # Nothing is glanced at while a reply owns the avatar, and the shared cue lowers the map when newer speech cancels it
+    # Nothing is glanced at while a reply owns the avatar, and when newer speech cancels it the avatar is told it is
+    # listening again and the shared cue lowers the map
     async def test_quiet_while_replying_and_back_to_listening_when_cancelled(self) -> None:
         attempt = TurnAttempt(context=[], user_text="go up", trigger="automatic", publish_mood=AsyncMock(), publish_plan=AsyncMock())
         self.harness.on_reply_started(attempt)
@@ -700,8 +752,7 @@ class MapTaskCueTests(unittest.IsolatedAsyncioTestCase):
         self.harness.on_reply_cancelled(attempt, False)
         await asyncio.sleep(0)
         plans = sent_plans(self.consumer)
-        self.assertEqual([plan["id"] for plan in plans], ["t1-listen"])
-        self.assertEqual(plans[0]["steps"][0]["prop"], {"raise": 0})
+        self.assertEqual([(plan["id"], plan["steps"]) for plan in plans], [("t1-listening", [{"state": "listening"}]), ("t1-listen", [{"prop": {"raise": 0}, "gaze": "release"}])])
 
         self.harness.on_final(FinalUtterance(text="go up to the bridge", words=()))
         self.harness.on_interim(make_interim("the bridge"))

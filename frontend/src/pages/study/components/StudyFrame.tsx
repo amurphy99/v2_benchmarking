@@ -9,9 +9,9 @@ mark, when the session shows one, in the middle of the page (where a speech
 task has it too, so it never moves between steps), and the Log out button,
 which the page gives only while no session is running, so a participant can't
 sign the shared account out partway through. Under that row the frame says
-when the backend can't be reached, and gives a screen's note: a pilot session's
-questionnaire or text page that isn't translated yet is shown in English, and
-the note says so in the page's own language.
+when the backend can't be reached, and gives a screen's note: a questionnaire
+or text page that isn't translated yet is shown in English, and the note says
+so in the page's own language.
 
 The screen takes one of three widths: a message card in the middle of the page,
 a page of text, or a questionnaire, whose rating grids need the most room.

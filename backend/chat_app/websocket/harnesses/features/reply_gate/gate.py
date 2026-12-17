@@ -11,8 +11,9 @@ running, then goes out unchecked, so a slow check never leaves the user in a
 long silence. The verdict decides what happens:
 
 * `reply`: the reply goes out as usual.
-* `wait`: the user seems mid-thought. The avatar gives the sign of listening the
-  check picked, and the reply is held for the chat type's hold. Newer speech
+* `wait`: the user seems mid-thought. The avatar goes back to listening, gives
+  the sign of listening the check picked, and the reply is held for the chat
+  type's hold. Newer speech
   cancels the attempt during the hold, just as it cancels any automatic reply,
   and the staged words are answered later along with the rest of the turn. If
   the user stays quiet, the reply (which kept working meanwhile) goes out when
@@ -23,9 +24,11 @@ long silence. The verdict decides what happens:
   either asks the check's question or writes one of its own.
 
 Plans the reply makes before the verdict (its thinking look) are held back until
-it may go out, so the avatar keeps listening while the check runs. A `reply_now`
-reply, a harness's own turns, and a chat with every check switched off skip the
-check. A check that fails lets the reply go out as usual (`harnesses/README.md`).
+it may go out, so the avatar's eyes stay on the user while the check runs. Its
+state is `thinking` from the moment the attempt starts (`cues.TurnState`), which
+is why a `wait` sets `listening` again. A `reply_now` reply, a harness's own
+turns, and a chat with every check switched off skip the check. A check that
+fails lets the reply go out as usual (`harnesses/README.md`).
 
 """
 from __future__  import annotations
@@ -39,11 +42,12 @@ logger = logging.getLogger(__name__)
 from .....services.llm.chat_utilities import prepare_LLM_messages
 from .....services.logging_utils      import RESET, BOLD, UNBOLD, LLM_MAIN, ROBO_MSG, USER_MSG
 from .....services.step_timing        import timed_step
-from   ..config                       import FEATURE_MISHEARD_CONDITIONS, FEATURE_TURN_END_CONDITIONS
-from    .config                       import REPLY_CHECK_GRACE_SEC
-from    .prompts                      import build_check_messages
-from    .reply_check_api              import ReplyCheckAPIError, get_reply_check_api
-from    .response_models              import Reply, ReplyHeard, Wait, check_model
+from   ...avatar                      import state_plan
+from    ..config                      import FEATURE_MISHEARD_CONDITIONS, FEATURE_TURN_END_CONDITIONS
+from     .config                      import REPLY_CHECK_GRACE_SEC
+from     .prompts                     import build_check_messages
+from     .reply_check_api             import ReplyCheckAPIError, get_reply_check_api
+from     .response_models             import Reply, ReplyHeard, Wait, check_model
 
 if TYPE_CHECKING:
     from ...avatar           import AvatarPlan
@@ -122,8 +126,9 @@ class ReplyGate:
                 replying.cancel()
                 return await clarify(verdict)
 
-            # Mid-thought: a sign of listening, then the hold (newer speech cancels the whole attempt here)
+            # Mid-thought: back to listening with a sign of it, then the hold (newer speech cancels the whole attempt here)
             if verdict.next_step == "wait":
+                await attempt.publish_plan(state_plan("listening", self.harness.turn_number))
                 await self._give_sign(attempt, verdict)
                 with timed_step("hold", "hold"): await asyncio.sleep(self.hold_sec)
                 logger.info(f"{LLM_MAIN}[Reply check] The hold ended without more speech, so the reply goes out.{RESET}")

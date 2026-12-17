@@ -15,6 +15,13 @@ export const MAP_TASK_PATH_HEX  = "#2563eb";
 export const MAP_TASK_GIVER_HEX    = "#15803d";
 export const MAP_TASK_FOLLOWER_HEX = "#7c3aed";
 
+// Behind a chat's avatar: a dark wall, and a pool of light on the floor under it for its shadow to show on
+// (`pages/chat/components/ChatStage`, and the avatar's box on the prop preview page)
+export const CHAT_STAGE_BACKDROP_CSS = [
+    "radial-gradient(ellipse 34% 9% at 50% 93%, rgb(255 255 255 / 0.3), transparent 72%)",
+    "linear-gradient(#11141c 0%, #171b26 66%, #2b3144 100%)",
+].join(", ");
+
 
 
 // Helper to style navigation links

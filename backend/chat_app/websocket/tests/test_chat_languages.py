@@ -32,19 +32,23 @@ from pydantic import BaseModel, ValidationError
 from chat_app.models                                                   import Account, ChatRun, ChatSession, Profile, UserSettings
 from chat_app.services.db_services                                     import ChatService
 from chat_app.services.llm.structured_api                              import StructuredAPI
-from chat_app.websocket.harnesses.cooperative_planning                 import behaviors as planning_behaviors, harness as planning_harness, plan_state as planning_state, prompts as planning_prompts
-from chat_app.websocket.harnesses.cooperative_planning.response_models import ClarifyingQuestion
+from chat_app.websocket.harnesses.cooperative_planning                 import harness as cooperative_harness, prompts as cooperative_prompts
 from chat_app.websocket.harnesses.features.intro                       import prompts as intro_prompts
 from chat_app.websocket.harnesses.features.overlap.config              import OVERLAP_LISTENING_PHRASES
 from chat_app.websocket.harnesses.features.reply_gate.response_models  import Clarify
 from chat_app.websocket.harnesses.languages                            import CHAT_LANGUAGES, ChatLanguage, STT_LONG_API, STT_LONG_MODEL, TTS_PERSONA, asks_question, chat_language, content_languages, matching_text
 from chat_app.websocket.harnesses.map_task                             import behaviors as map_behaviors, cues as map_cues, finish as map_finish, harness as map_harness
 from chat_app.websocket.harnesses.map_task                             import maps as map_files, pipelines as map_pipelines, prompts as map_prompts, understanding as map_reading
+from chat_app.websocket.harnesses.negotiation                          import harness as negotiation_harness, prompts as negotiation_prompts
+from chat_app.websocket.harnesses.planning                             import behaviors as planning_behaviors, prompts as planning_prompts
+from chat_app.websocket.harnesses.planning.response_models             import ClarifyingQuestion
 from chat_app.websocket.harnesses.registry                             import CHAT_TYPES, build_harness
 from chat_app.websocket.harnesses.speech_elicitation                   import behaviors as elicitation_behaviors, harness as elicitation_harness, topics as elicitation_topics
 from chat_app.websocket.harnesses.speech_elicitation.response_models   import ElicitationTurn
 from chat_app.websocket.routing                                        import websocket_urlpatterns
 from chat_app.websocket.services.chatHelpers                           import ChatHandler
+from chat_app.websocket.services.speech.audio_clock                    import AudioClock
+from chat_app.websocket.services.speech.audio_recorder                 import AUDIO_SAMPLE_RATE
 from chat_app.websocket.services.speech.stt.recognition_api            import STT_V2_MAX_REQUEST_BYTES, RecognitionV1, RecognitionV2, recognition_api
 from chat_app.websocket.services.speech.stt.speechProvider             import SpeechToTextProvider
 from chat_app.websocket.services.speech.tts                            import tts_google, tts_streaming
@@ -60,7 +64,7 @@ ENGLISH, BRITISH, GERMAN, GREEK = (CHAT_LANGUAGES[code] for code in ("en-US", "e
 CONTENTS                        = ("en", "de", "el")
 
 # The chat types that run in German and Greek
-TASK_CHAT_TYPES = ("speech_elicitation", "cooperative_planning", "map_task")
+TASK_CHAT_TYPES = ("speech_elicitation", "cooperative_planning", "negotiation", "map_task")
 
 # One call's messages, before any language rules join them
 MESSAGES = [{"role": "system", "content": "Reply to the user."}, {"role": "assistant", "content": "Hallo!"}, {"role": "user", "content": "Guten Tag."}]
@@ -203,13 +207,18 @@ class TranslatedContentTests(unittest.TestCase):
         "elicitation topics"        : elicitation_topics.ELICITATION_TOPICS,
         "elicitation sounds"        : elicitation_behaviors.ELICITATION_SOUNDS,
         "elicitation say more"      : elicitation_harness.MSG_SAY_MORE,
-        "planning scenarios"        : planning_harness.PLANNING_SCENARIOS,
-        "planning say again"        : planning_harness.MSG_SAY_AGAIN,
-        "planning recap"            : planning_prompts.PLANNING_RECAP,
+        "planning scenarios"        : cooperative_harness.COOPERATIVE_SCENARIOS,
+        "planning say again"        : cooperative_prompts.MSG_SAY_AGAIN,
+        "planning recap"            : cooperative_prompts.COOPERATIVE_RECAP,
         "planning recap joins"      : planning_prompts.PLANNING_RECAP_JOINS,
-        "planning intro rules"      : planning_prompts.PLANNING_INTRO_RULES,
+        "planning intro rules"      : cooperative_prompts.COOPERATIVE_INTRO_RULES,
         "planning sounds"           : planning_behaviors.PLANNING_SOUNDS,
-        "planning card labels"      : planning_state.PLANNING_CARD_LABELS,
+        "planning card labels"      : cooperative_prompts.COOPERATIVE_CARD_LABELS,
+        "negotiation scenarios"     : negotiation_harness.NEGOTIATION_SCENARIOS,
+        "negotiation say again"     : negotiation_prompts.MSG_SAY_AGAIN,
+        "negotiation recap"         : negotiation_prompts.NEGOTIATION_RECAP,
+        "negotiation intro rules"   : negotiation_prompts.NEGOTIATION_INTRO_RULES,
+        "negotiation card labels"   : negotiation_prompts.NEGOTIATION_CARD_LABELS,
         "map maps"                  : map_harness.MAP_TASK_MAPS,
         "map say again"             : map_harness.MSG_SAY_AGAIN,
         "map sounds"                : map_behaviors.MAP_TASK_SOUNDS,
@@ -259,7 +268,7 @@ class TranslatedContentTests(unittest.TestCase):
 
     # A line that asks something ends as a question in its own language
     def test_every_question_line_asks_a_question(self) -> None:
-        questions = ("intro question", "intro ready", "intro say again", "elicitation say more", "planning say again", "planning recap", "map say again", "map finish check")
+        questions = ("intro question", "intro ready", "intro say again", "elicitation say more", "planning say again", "planning recap", "negotiation say again", "negotiation recap", "map say again", "map finish check")
         for name in questions:
             for content, line in self.TABLES[name].items():
                 with self.subTest(name=name, content=content): self.assertTrue(asks_question(line), line)
@@ -398,7 +407,7 @@ class RecognizedSpeechTests(RecognitionTestCase):
     Either API's results reach the chat as the same interim and the same word
     times, each on the wall clock from the moment the stream's audio began.
     """
-    # When the stand-in stream's first audio arrived
+    # When the stand-in stream's first audio was captured
     STREAM_START = datetime(2026, 11, 30, 12, 0, 0, tzinfo=timezone.utc)
 
     # One interim and one final with a word, as each API's results carry them
@@ -418,8 +427,11 @@ class RecognizedSpeechTests(RecognitionTestCase):
         consumer = type("WeakConsumer", (), {})()  # The provider only keeps a weak reference to it
         stage    = AsyncMock()
         with patch(f"{STT_PROVIDER}.handle_interim") as heard, patch(f"{STT_PROVIDER}.handle_final"), patch.object(ChatHandler, "stage_and_schedule", new=stage):
-            provider = SpeechToTextProvider(consumer=consumer, loop=asyncio.get_running_loop(), language=language)
-            provider._stream_start_dt = self.STREAM_START
+            clock    = AudioClock()
+            provider = SpeechToTextProvider(consumer=consumer, loop=asyncio.get_running_loop(), language=language, clock=clock)
+
+            # The stream's audio began at its start, and two seconds of it have arrived
+            provider._stream_first_sample = clock.note(b"\x00\x00" * (2 * AUDIO_SAMPLE_RATE), self.STREAM_START + timedelta(seconds=2))
             provider._listen_responses([SimpleNamespace(results=self.RESULTS[language.stt_api])], [])
             await asyncio.sleep(0.05)
         return heard.call_args.args[1], stage.await_args.args[3]

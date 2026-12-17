@@ -10,11 +10,16 @@ broadcasts: images as binary messages (Buddy's unchanged `BMV1` bytes), and
 `media_session`, `media_status`, and `telemetry` as JSON.
 
 The page sends `ping` (which also keeps the proxy from closing a quiet socket)
-and robot commands: head looks, wheel steps, the wheel stop, and the frame rate.
-Anyone who may watch may send them. A command goes to Buddy's media socket, and
-Buddy's ack comes back to this viewer alone. Each ping carries the round trip
-the page measured from its last one, which the media socket adds to a command's
-own time for the total the page shows.
+and robot commands: head looks and drives, wheel steps and drives, a stop for
+each, and the frame rate. Anyone who may watch may send them. A command goes to
+Buddy's media socket, and Buddy's ack comes back to this viewer alone. Each ping
+carries the round trip the page measured from its last one, which the media
+socket adds to a command's own time for the total the page shows.
+
+The vision program (the `robot-navigation-v1` repository) connects here too, as
+one more viewer. It reads the images, and what it finds goes to every other viewer
+of the session as it sent it. The pages' commands to the program travel the same
+way, and none of it reaches Buddy.
 
 """
 from __future__ import annotations
@@ -29,7 +34,7 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 from ....api.mixins    import can_access_chat_session
 from ....models        import ChatSession
 from ....services      import logging_utils as lu
-from    .config        import BM_H, BM_R, BUDDY_TAG, MEDIA_VIEWER_GROUP, UNAUTHENTICATED_CLOSE_CODE, VIEWER_COMMANDS, VIEWER_FORBIDDEN_CLOSE_CODE, VIEWER_NOT_FOUND_CLOSE_CODE
+from    .config        import BM_H, BM_R, BUDDY_TAG, MEDIA_VIEWER_GROUP, UNAUTHENTICATED_CLOSE_CODE, VIEWER_COMMANDS, VIEWER_FORBIDDEN_CLOSE_CODE, VIEWER_NOT_FOUND_CLOSE_CODE, VISION_FRAMES
 from    .primary_hooks import session_media_channel
 
 
@@ -68,11 +73,12 @@ class MediaViewerConsumer(AsyncWebsocketConsumer):
     # --------------------------------------------------------------------------------
     # Receive From the Page
     # --------------------------------------------------------------------------------
-    # Answer the latency ping, and pass commands on to Buddy
+    # Answer the latency ping, and pass commands on to Buddy and vision frames on to the other viewers
     async def receive(self, text_data: str | None = None, bytes_data: bytes | None = None) -> None:
         message = json.loads(text_data)
         if   message["type"] == "ping"    : await self._answer_ping  (message)
         elif message["type"] == "command" : await self._relay_command(message["data"])
+        elif message["type"] in VISION_FRAMES: await self.channel_layer.group_send(self.viewer_group, {"type": "buddy.vision", "text": text_data, "sender": self.channel_name})
 
     # Echo the page's clock with the backend's, and keep the round trip the page measured last time
     async def _answer_ping(self, message: dict[str, object]) -> None:
@@ -114,3 +120,7 @@ class MediaViewerConsumer(AsyncWebsocketConsumer):
     # One JSON frame (session, state, telemetry, or a command's ack), already serialized
     async def buddy_json(self, event: dict[str, object]) -> None:
         await self.send(text_data=event["text"])
+
+    # One vision frame, as another viewer sent it (the sender has it already)
+    async def buddy_vision(self, event: dict[str, object]) -> None:
+        if event["sender"] != self.channel_name: await self.send(text_data=event["text"])

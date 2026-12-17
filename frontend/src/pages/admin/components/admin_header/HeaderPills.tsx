@@ -37,9 +37,14 @@ export const HeaderPills = memo(function HeaderPills({
     messageCount  = null,
     streamStatus,
 }: HeaderPillsProps) {
+    // Monitor connection status: admin's own WS connection to the backend
+    const monitor = <ConnectionPill wsState={wsState} label="Monitor" />;
 
     return (
         <div className="flex items-center gap-2 flex-wrap justify-end">
+            {/* A live chat leads with the monitor connection */}
+            {inactive_chat ? null : monitor}
+
             {/* User stream status: Active (green) | Paused (yellow) | Ended (red) */}
             {!inactive_chat && streamStatus && <StreamStatusPill status={streamStatus} label="User" />}
 
@@ -53,8 +58,8 @@ export const HeaderPills = memo(function HeaderPills({
                 <LivePills startTsUnix={startTsUnix} lastEventAt={lastEventAt} latencyMs={latencyMs} streamStatus={streamStatus} />
             )}
 
-            {/* Monitor connection status: admin's own WS connection to the backend */}
-            <ConnectionPill wsState={wsState} label="Monitor" />
+            {/* A completed chat keeps its monitor pill (always offline) last */}
+            {inactive_chat ? monitor : null}
         </div>
     );
 });

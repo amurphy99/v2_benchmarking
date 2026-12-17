@@ -24,6 +24,11 @@ import type { FaceLayout, Point } from "@/pages/common/avatar/smiley/render_2d/f
 import      { iciclePath        } from "@/pages/common/avatar/smiley/render_2d/faceDrawing2D";
 import type { FaceState         } from "@/pages/common/avatar/smiley/state/faceState";
 
+// Frame around the head, in face units
+export const ROBOT_VIEW_HALF_W = 144;    // Beside the head, for its ear pads, sways, and the hearts
+export const ROBOT_VIEW_TOP    = -155;   // Above it, for the antennas, bounces, and the Zs
+export const ROBOT_VIEW_BOTTOM = 132;    // Below it, for its shadow, icicles, and a hand on the chin (a put-away prop waits just under it)
+
 // Head: a rounded box, wider than tall
 export const ROBOT_HEAD_W   = 220;
 export const ROBOT_HEAD_TOP = -74;   // Height of its top edge
@@ -217,4 +222,15 @@ function headBottomAt(x: number): number {
 function cornerRise(x: number): number {
     const intoCorner = Math.max(0, Math.abs(x) - ((ROBOT_HEAD_W / 2) - ROBOT_HEAD_CORNER_R));
     return ROBOT_HEAD_CORNER_R - Math.sqrt((ROBOT_HEAD_CORNER_R * ROBOT_HEAD_CORNER_R) - (intoCorner * intoCorner));
+}
+
+
+// --------------------------------------------------------------------------------
+// Fitting a Box
+// --------------------------------------------------------------------------------
+// How the Robot's frame fits a box of this many pixels: pixels per face unit, and the room from its center line to
+// the box's side, in face units (the frame is fitted whole, so a wide box leaves room beside it)
+export function robotBoxFit(width: number, height: number): {scale: number; room: number} {
+    const scale = Math.min(width / (2 * ROBOT_VIEW_HALF_W), height / (ROBOT_VIEW_BOTTOM - ROBOT_VIEW_TOP));
+    return {scale, room: (width / scale) / 2};
 }

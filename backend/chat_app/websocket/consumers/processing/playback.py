@@ -105,10 +105,13 @@ async def handle_playback_event(consumer: ChatConsumer, data: dict[str, object])
     consumer.idle.note_activity()
     consumer.harness.on_playback(response_id, state)
 
-    # 8) Audio that started completes the reply's timing (saved and sent off the receive loop),
-    #    and a reply that finished can no longer be cut off
+    # 8) Audio that started completes the reply's timing (saved and sent off the receive loop)
     if state == "started": fire_and_log(finish_reply_timing(consumer, response_id, received_at), name="playback::reply_timing")
-    else:                  forget_sent_reply(consumer, response_id)
+
+    # A reply that finished can no longer be cut off, and the avatar is quiet from here
+    else:
+        consumer._avatar_quiet_at = received_at
+        forget_sent_reply(consumer, response_id)
 
 
 # A whole number of milliseconds a cut-off report may carry (`bool` is an `int`, so it never counts)

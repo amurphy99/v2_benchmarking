@@ -47,8 +47,9 @@ from  ..services.bg_helpers    import fire_and_log
 from   .avatar                 import AvatarPlan, ResponseMood
 
 if TYPE_CHECKING:
-    from ..consumers.consumers import ChatConsumer
-    from  .languages           import ChatLanguage
+    from ..consumers.consumers    import ChatConsumer
+    from  .features.props.setting import PropSetting
+    from  .languages              import ChatLanguage
 
 
 # --------------------------------------------------------------------------------
@@ -146,17 +147,21 @@ class ChatHarness(ABC):
 
     `FEATURES` names the shared features a chat type builds into `self.features`, so
     whatever plans a chat ahead (a study protocol's steps) can be checked against
-    them without building a harness.
+    them without building a harness. `PROP_LEVELS` does the same for the levels its
+    avatar's prop can be set to (`features/props/`): every level for a chat type
+    whose avatar has a prop, `none` alone for a task chat whose avatar has none, and
+    nothing for a chat type without the setting.
 
     Every hook runs on the chat's event loop and must not block; start async work
     with `fire_and_log`. `generate` is the only hook a harness must write. The others
     pass the event on to each cue, so a subclass that overrides one calls `super()`.
     """
-    NAME       : str                                   # `chat_type` value that selects this harness (saved on the session)
-    CONDITIONS : tuple[str, ...] = ()                  # Cue sets a client can pick with `condition`
-    VARIANTS   : tuple[str, ...] = ()                  # Task content (a map, a scenario) a client can pick with `variant`
-    FEATURES   : tuple[str, ...] = ()                  # Shared features it uses, by name (each connection's are in `self.features`)
-    LANGUAGES  : tuple[str, ...] = ("en-US", "en-GB")  # Languages it can run in, by their tags (`languages.CHAT_LANGUAGES`)
+    NAME        : str                                   # `chat_type` value that selects this harness (saved on the session)
+    CONDITIONS  : tuple[str, ...] = ()                  # Cue sets a client can pick with `condition`
+    VARIANTS    : tuple[str, ...] = ()                  # Task content (a map, a scenario) a client can pick with `variant`
+    FEATURES    : tuple[str, ...] = ()                  # Shared features it uses, by name (each connection's are in `self.features`)
+    PROP_LEVELS : tuple[str, ...] = ()                  # Levels its avatar's prop can be set to (each connection's is in `self.props`)
+    LANGUAGES   : tuple[str, ...] = ("en-US", "en-GB")  # Languages it can run in, by their tags (`languages.CHAT_LANGUAGES`)
 
     # Dialogue state every chat starts in (`on_reply_saved` replaces it on the instance)
     state : object = None
@@ -164,7 +169,7 @@ class ChatHarness(ABC):
     # Unspoken assistant line the LLM context starts with (None starts it empty)
     CONTEXT_OPENER : str | None = "How can I help you today?"
 
-    # Keep its connection, the options and language it was picked with, its cues, and shared features
+    # Keep its connection, its options, language, and avatar, its cues, and its shared features
     def __init__(
         self,
         consumer : ChatConsumer,  # Connection this harness serves
@@ -173,18 +178,26 @@ class ChatHarness(ABC):
         condition : str,           # Cue set it runs ("" for a chat type without one)
         variant   : str,           # Task content it runs ("" for a chat type without one)
         language  : ChatLanguage,  # Language the whole chat runs in (`registry.build_harness` picks it)
+        avatar    : str = "",      # The avatar the client shows ("" when it didn't say)
     ) -> None:
         self.consumer                      = consumer
         self.condition                     = condition
         self.variant                       = variant
         self.language                      = language
+        self.avatar                        = avatar  # For a chat type that fits its avatar's plans to the avatar shown
         self.cues     : list[Cue]          = []
-        self.features : dict[str, Feature] = {}  # Shared features this chat type uses, by name (`set_feature` switches them)
-        self.turn_number                   = 0   # Reply attempts so far (avatar plans carry it as their `turn`)
+        self.features : dict[str, Feature] = {}    # Shared features this chat type uses, by name (`set_feature` switches them)
+        self.props    : PropSetting | None = None  # Its avatar's prop setting (`set_prop` sets its level; None for a chat type without one)
+        self.turn_number                   = 0     # Reply attempts so far (avatar plans carry it as their `turn`)
 
         # The latest reply saved, and the state it replaced (a cut-off can undo only that reply)
         self.last_saved   : ResponseOutcome | None = None
         self.state_before : object                 = None
+
+    # The level its avatar's prop is set to ("" for a chat type without the setting)
+    @property
+    def prop_level(self) -> str:
+        return "" if (self.props is None) else self.props.level
 
     # --------------------------------------------------------------------------------
     # Replies

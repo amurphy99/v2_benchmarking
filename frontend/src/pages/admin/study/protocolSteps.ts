@@ -3,12 +3,13 @@
 `@frontend/src/pages/admin/study/protocolSteps`
 
 A step is saved whole (`backend/chat_app/services/study/protocols.py` refuses a
-chat step that leaves its condition, variant, or a feature out), so the
-designer builds whole steps. A speech task starts with its chat type's first
-task version, its cues on, and every shared feature on. Switching its cues
-switches its features with them, as the chat types run them
+chat step that leaves its condition, variant, a feature, or its prop's level
+out), so the designer builds whole steps. A speech task starts with its chat
+type's first task version, its cues on, every shared feature on, and its
+avatar's prop in use. Switching its cues switches its features with them and
+moves its prop between in use and only shown, as the chat types run them
 (`backend/chat_app/websocket/harnesses/features/config.py`); each feature can
-then be switched on its own.
+then be switched, and the prop's level picked, on its own.
 
 What a speech task can be comes from the chat page's own list of chat types
 (`pages/chat/chatModes.ts`), and a questionnaire's or a text page's name and
@@ -18,9 +19,9 @@ kind from the library. How each kind of step looks is in `stepLooks.ts`.
 // From this project
 import type { ChatStep, LibraryTextPage, ProtocolStep, StudyLibrary, StudyProtocol, StudyProtocolBody, TextPageKind } from "@/api";
 import type { ChatMode, ChatVariant                                                                                 } from "@/pages/chat/chatModes";
-import      { CHAT_MODES                                                                                            } from "@/pages/chat/chatModes";
+import      { CHAT_MODES, startingPropLevel                                                                         } from "@/pages/chat/chatModes";
 import      { getAvatarEntry                                                                                        } from "@/pages/common/avatar/avatarRegistry";
-import      { featureLabel                                                                                          } from "@/pages/common/debug/debugLabels";
+import      { PROP_LABEL, PROP_LEVEL_LABELS, featureLabel                                                           } from "@/pages/common/debug/debugLabels";
 import      { chatRunLabel, chatTypePresentation                                                                    } from "../components/chat_lists/chatTypePresentation";
 import      { LIBRARY_SOURCE_LANGUAGE, QUESTIONNAIRE_KIND_LABELS, TEXT_PAGE_KIND_LABELS, TEXT_PAGE_KINDS            } from "./libraryLabels";
 import type { StepLook                                                                                              } from "./stepLooks";
@@ -32,7 +33,7 @@ const STEP_CONDITION_NO_CUES = "no_cues";
 
 // The chat types that show the participant something once the chat ends
 // (a harness with a `reveal_view`: the backend's `harnesses/README.md`, "The end of a chat")
-const STEP_REVEAL_CHAT_TYPES: readonly string[] = ["map_task", "cooperative_planning", "speech_elicitation"];
+const STEP_REVEAL_CHAT_TYPES: readonly string[] = ["map_task", "cooperative_planning", "negotiation", "speech_elicitation"];
 
 
 // --------------------------------------------------------------------------------
@@ -95,7 +96,7 @@ function featureSwitches(mode: ChatMode, on: boolean): Record<string, boolean> {
     return Object.fromEntries(mode.features.map((name: string): [string, boolean] => [name, on]));
 }
 
-// A speech task of one chat type: its first task version, with its cues and every feature on
+// A speech task of one chat type: its first version, cues and every feature on, its prop in use
 // (how the page shows it, and whether it waits, carry over from the step it replaces)
 export function chatStepFor(mode: ChatMode, kept: Pick<ChatStep, "subtitles" | "avatar" | "gate">): ChatStep {
     return {
@@ -104,6 +105,7 @@ export function chatStepFor(mode: ChatMode, kept: Pick<ChatStep, "subtitles" | "
         condition   : mode.hasCues ? STEP_CONDITION_CUES : "",
         variant     : (mode.variants.length === 0) ? "" : mode.variants[0].value,
         features    : featureSwitches(mode, true),
+        prop        : startingPropLevel(mode, true),
         subtitles   : kept.subtitles,
         avatar      : kept.avatar,
         show_reveal : false,
@@ -111,9 +113,9 @@ export function chatStepFor(mode: ChatMode, kept: Pick<ChatStep, "subtitles" | "
     };
 }
 
-// The same speech task with its cues switched, and every feature switched with them
+// The same task with its cues switched: every feature with them, and its prop where they start it
 export function withCues(step: ChatStep, mode: ChatMode, on: boolean): ChatStep {
-    return {...step, condition: on ? STEP_CONDITION_CUES : STEP_CONDITION_NO_CUES, features: featureSwitches(mode, on)};
+    return {...step, condition: on ? STEP_CONDITION_CUES : STEP_CONDITION_NO_CUES, features: featureSwitches(mode, on), prop: startingPropLevel(mode, on)};
 }
 
 
@@ -173,10 +175,12 @@ export function stepSummary(step: ProtocolStep, library: StudyLibrary): StepSumm
     if (mode === undefined) return {title, details: [SPEECH_TASK_LOOK.label], category: "chat", cues: null, missing: true};
 
     // A speech task: its version, each feature switched against its cues, and how the page shows it
+    // (and its prop, when that isn't where its cues start it)
     const cues     = cuesOn(step);
     const version  = mode.variants.filter((variant: ChatVariant) => variant.value === step.variant).map((variant: ChatVariant) => variant.label);
     const switched = mode.features.filter((name: string) => step.features[name] !== cues).map((name: string) => `${featureLabel(name)} ${step.features[name] ? "on" : "off"}`);
-    const details  = [SPEECH_TASK_LOOK.label, ...version, ...switched];
+    const moved    = ((step.prop === "") || (step.prop === startingPropLevel(mode, cues))) ? [] : [`${PROP_LABEL.label} ${PROP_LEVEL_LABELS[step.prop].label.toLowerCase()}`];
+    const details  = [SPEECH_TASK_LOOK.label, ...version, ...switched, ...moved];
     if (step.subtitles)     details.push("Subtitles on");
     if (step.avatar !== "") details.push(getAvatarEntry(step.avatar).label);
     if (step.show_reveal)   details.push("Reveal shown");

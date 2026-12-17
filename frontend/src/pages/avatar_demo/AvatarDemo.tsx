@@ -3,27 +3,42 @@
 `@frontend/src/pages/avatar_demo/AvatarDemo`
 
 Pick an avatar, then trigger its emotions and animations with the same buttons
-the AdminChat panel shows (`AvatarActionsGroup`, fed by the same capability
+the AdminChat panel shows (`DemoActionsGroup`, fed by the same capability
 profile). Each button hands a `RobotAction` straight to the avatar's
 `performAction`, the same path a live chat's `robot_action` frames take, so a
-behavior that works here works in a chat. Avatars with optional features (gaze,
-conversation state, speech level, sleep) also get the face controls. Avatars
-that run backend plans get example plans to try, sent through the same checks
-and scheduler a chat uses (`utils/usePlanExamples`), and the Smiley gets the
-Map Task's map and the planning card, each with its examples. An avatar drawn
-with lights (the Robot) also gets controls for their color. The log shows
-everything sent, and how each example plan ended.
+behavior that works here works in a chat. Example plans are sent through the
+same checks and scheduler a chat uses (`utils/usePlanExamples`).
 
-The avatar always stays in view. Side by side, the page fills the screen and
-each column of controls scrolls on its own under or beside the avatar; stacked
-on a narrow screen, the avatar stays pinned to the top as the page scrolls.
+The page starts with the switch between the two demo pages
+(`DemoPageSwitch`): this one, and the prop previews under it
+(`prop_preview/`), where everything about the avatar's props is (the map, the
+planning card, the laptop, and the hologram screens, each with its turns, its
+moves, and its example plans).
+
+The avatar always stays in view, on a dark backdrop or a light one (a switch in
+its panel's corner; the page opens on the dark one). Everything else is in two
+sets of tabs (`SideTabs`), so one group of controls shows at a time and each
+scrolls on its own:
+
+  - under the avatar, a tab per group of controls the avatar supports: the face
+    controls (gaze, conversation state, speech level, sleep), then the light
+    each conversation state shows and light colors by hand (avatars drawn with
+    lights: the Robot, which the page opens on)
+  - beside it: the action buttons, the example plans, the log of everything
+    sent (and how each example plan ended), and the demo's setup (the avatar,
+    its resting face, and each action's hold and strength)
+
+Side by side, the page fills the screen; stacked on a narrow screen, the avatar
+stays pinned to the top as the page scrolls. The groups share the demo pages'
+look (`utils/demoStyles`): white panels, white buttons that fill dark when
+chosen, and cyan for what plays a reply.
 
 For tuning one face, the URL can pick the avatar and hold a face from the start
 (`/avatar-demo?avatar=smiley&face=Ponder`), so a reload after an edit
 lands right back on it.
 
-NOTE: `AvatarActionsGroup` and `AdminPage` stay in `pages/admin/` even though
-      this page uses them too (an agreed exception to moving shared UI into
+NOTE: `AdminPage` and `SideTabs` stay in `pages/admin/` even though this page
+      uses them too (an agreed exception to moving shared UI into
       `components/`).
 
 */
@@ -33,24 +48,25 @@ import      { useSearchParams             } from "react-router-dom";
 import        toast                         from "react-hot-toast";
 
 // From this project
-import      { btnClass, groupDivStyle                                   } from "@/hooks/chat-listener/chat-controls/styles";
 import      { useAudioPlayer                                            } from "@/hooks/live-chat/useAudioPlayer";
 import      { getCapabilityProfile                                      } from "@/pages/admin/capabilities/profiles";
-import        AvatarActionsGroup                                          from "@/pages/admin/components/controlGroups/AvatarActionsGroup";
 import      { AdminPage                                                 } from "@/pages/admin/components/ui/AdminPage";
+import type { SideTab                                                   } from "@/pages/admin/components/ui/SideTabs";
+import        SideTabs                                                    from "@/pages/admin/components/ui/SideTabs";
 import      { Avatar                                                    } from "@/pages/common/avatar/Avatar";
 import type { AvatarHandle, ConversationState, RobotAction, SpeechPhase } from "@/pages/common/avatar/avatarRegistry";
 import      { getAvatarEntry                                            } from "@/pages/common/avatar/avatarRegistry";
 import      { useSpeakingAvatar                                         } from "@/pages/common/avatar/useSpeakingAvatar";
 import        ActionLog                                                   from "./components/ActionLog";
+import        DemoActionsGroup                                            from "./components/DemoActionsGroup";
+import        DemoPageSwitch                                              from "./components/DemoPageSwitch";
 import        DemoSetupGroup                                              from "./components/DemoSetupGroup";
-import        DemoSetupModal                                              from "./components/DemoSetupModal";
 import        FaceControlsGroup                                           from "./components/FaceControlsGroup";
 import type { GazePoint                                                 } from "./components/GazePad";
 import        LightsGroup                                                 from "./components/LightsGroup";
-import        MapTaskGroup                                                from "./components/MapTaskGroup";
 import        PlanExamplesGroup                                           from "./components/PlanExamplesGroup";
-import        PlanningCardGroup                                           from "./components/PlanningCardGroup";
+import        StateLightsGroup                                            from "./components/StateLightsGroup";
+import      { demoButton                                                } from "./utils/demoStyles";
 import      { DEMO_DEFAULT_DURATION_MS                                  } from "./utils/durationOptions";
 import type { PlanExample                                               } from "./utils/planExamples";
 import      { useActionLog                                              } from "./utils/useActionLog";
@@ -60,10 +76,16 @@ import      { useSimulatedSpeech                                        } from "
 import      { useSimulatedTurn                                          } from "./utils/useSimulatedTurn";
 
 // Avatar shown when the page opens
-const DEMO_DEFAULT_AVATAR_ID = "smiley";
+const DEMO_DEFAULT_AVATAR_ID = "robot";
 
-// A column of controls that scrolls on its own when the columns sit side by side (room on the right for its scroll bar)
-const DEMO_SCROLL_COLUMN = "flex flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-2 lg:pb-1";
+// The avatar's panel: no padding, so the avatar fills it
+const DEMO_AVATAR_PANEL = "relative overflow-hidden rounded-xl border border-admin-border bg-admin-panel shadow-sm h-[38dvh] lg:h-[52dvh]";
+
+// The panel's dark backdrop: a dark wall, and a floor lit just enough for the avatar's shadow to show on it
+const DEMO_DARK_BACKDROP_CSS = [
+    "radial-gradient(ellipse 38% 20% at 50% 95%, rgb(255 255 255 / 0.34), transparent 72%)",
+    "linear-gradient(#11141c 0%, #171b26 66%, #2f3649 100%)",
+].join(", ");
 
 // Commands "Think, then reply" sends when the reply's text arrives (each sent and logged on its own): a nod at its own
 // length, and a smile held until this far into the speech, then back to Neutral
@@ -108,8 +130,8 @@ export function AvatarDemo(): ReactElement {
     const [mouthLevel,        setMouthLevel       ] = useState<number>(0);
     const [asleep,            setAsleep           ] = useState<boolean>(false);
 
-    // Whether the Demo Setup modal is open
-    const [setupOpen, setSetupOpen] = useState<boolean>(false);
+    // Whether the avatar sits on the dark backdrop (the page opens on it)
+    const [darkBackdrop, setDarkBackdrop] = useState<boolean>(true);
 
     // What the selected avatar can do (the admin panel resolves the same profile)
     const entry        = getAvatarEntry(avatarId);
@@ -234,116 +256,116 @@ export function AvatarDemo(): ReactElement {
         examples.run(example, logExample(example.name));
     };
 
-    // Forget the Map Task or planning setup: the page's own conversation state and resting face count again
+    // Forget the session's setup (a task's, or the state lights'): the page's own conversation state and resting face count again
     const clearSetup = (): void => {
         examples.clearSetup();
         avatarRef.current?.setRestingExpression?.(restingExpression);
     };
+
+    // Show "speaking" for the State Lights group, or leave it (only the page's own state can be "speaking")
+    const showSpeaking = (on: boolean): void => changeConversationState(on ? "speaking" : "idle");
+
+    // --------------------------------------------------------------------------------
+    // Tabs
+    // --------------------------------------------------------------------------------
+    // Under the avatar: a tab per group of controls it supports
+    const controlTabs: SideTab[] = [];
+    if (entry.features.length > 0) controlTabs.push({
+        id      : "face",
+        label   : "Face Controls",
+        content : (
+            <FaceControlsGroup
+                features            = {entry.features}
+                conversationState   = {conversationState}
+                onConversationState = {changeConversationState}
+                gazePoint           = {gazePoint}
+                onGaze              = {changeGaze}
+                onClearGaze         = {clearGaze}
+                talking             = {talking}
+                onTalkingChange     = {changeTalking}
+                mouthLevel          = {mouthLevel}
+                onMouthLevel        = {changeMouthLevel}
+                replyPlaying        = {player.systemSpeaking}
+                onPlayReply         = {playReply}
+                onPlayTurn          = {playTurn}
+                extraPauseSec       = {extraPauseSec}
+                onExtraPause        = {setExtraPauseSec}
+                speechPhase         = {speechPhase}
+                asleep              = {asleep}
+                onAsleepChange      = {changeAsleep}
+            />
+        ),
+    });
+
+    // Each conversation state's light, then light colors by hand (avatars drawn with lights)
+    if (entry.plans?.lights === true) controlTabs.push(
+        {id: "state-lights", label: "State Lights", content: <StateLightsGroup onRun={runExample} onSpeaking={showSpeaking} onClearSetup={clearSetup} />},
+        {id: "lights",       label: "Lights",       content: <LightsGroup      onRun={runExample} />},
+    );
+
+    // Beside the avatar: the same buttons as the AdminChat panel (from the same profile; nothing goes over a socket),
+    // the example plans (avatars that run plans), everything sent, and the demo's setup (applied as it changes)
+    const sideTabs: SideTab[] = [{id: "actions", label: "Actions", content: <DemoActionsGroup capabilities={capabilities} onAction={sendAction} />}];
+    if (entry.plans !== null) sideTabs.push({id: "plans", label: "Plans", content: <PlanExamplesGroup onRun={runExample} />});
+    sideTabs.push({id: "sent", label: "Sent", count: log.length, content: <ActionLog log={log} />});
+    sideTabs.push({
+        id      : "setup",
+        label   : "Setup",
+        content : (
+            <DemoSetupGroup
+                avatarId            = {avatarId}
+                onAvatarChange      = {changeAvatar}
+                restingOptions      = {entry.restingOptions}
+                restingExpression   = {restingExpression}
+                onRestingExpression = {changeRestingExpression}
+                durationMs          = {durationMs}
+                onDurationChange    = {setDurationMs}
+                strength            = {strength}
+                onStrengthChange    = {setStrength}
+                onReset             = {resetAvatar}
+            />
+        ),
+    });
 
     // --------------------------------------------------------------------------------
     // Render
     // --------------------------------------------------------------------------------
     return (
         <AdminPage bottomSpace={false}>
-            {/* Side by side, the page fills the screen exactly (each column scrolls inside it) */}
-            <div className="flex flex-col pb-6 lg:h-dvh lg:pb-4">
+            {/* Side by side, the page fills the screen exactly (each tab's panel scrolls inside it) */}
+            <div className="grid grid-cols-1 gap-x-[20px] gap-y-[12px] py-[12px] text-sm lg:h-dvh lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_minmax(0,1fr)]">
                 {/* -------------------------------------------------------------------------------- */}
-                {/* Page Header */}
+                {/* Avatar */}
                 {/* -------------------------------------------------------------------------------- */}
-                {/* Title, subtitle, and setup button in one row (a wrapper div pushes the button right) */}
-                <div className="shrink-0 pt-6 flex flex-wrap items-baseline gap-x-4 gap-y-2">
-                    <h1 className="text-2xl font-semibold">Avatar Demo</h1>
-                    <p className="text-sm text-admin-subtext">Try each avatar's behaviors outside of a live chat.</p>
-                    <div className="ml-auto">
-                        <button className={btnClass(false, "secondary")} onClick={() => setSetupOpen(true)}>Demo Setup</button>
+                {/* Pinned to the top of the screen while stacked (its backdrop hides the controls scrolling under it) */}
+                <div className="sticky top-0 z-20 bg-admin-surface pb-1 lg:static lg:col-start-1 lg:row-start-1 lg:p-0">
+                    {/* The switch between the demo pages, and what this one is for */}
+                    <div className="mb-[8px] flex flex-wrap items-center gap-x-[12px] gap-y-1 text-xs text-admin-subtext">
+                        <DemoPageSwitch />
+                        <span>Try each avatar's behaviors outside of a live chat.</span>
+                    </div>
+
+                    <div className={DEMO_AVATAR_PANEL} style={darkBackdrop ? {background: DEMO_DARK_BACKDROP_CSS} : undefined}>
+                        <Avatar model={avatarId} zoom="body" ref={avatarRef} />
+                        <button className={`${demoButton("plain", true)} absolute top-2 right-2`} onClick={() => setDarkBackdrop(!darkBackdrop)}>{darkBackdrop ? "Light background" : "Dark background"}</button>
                     </div>
                 </div>
 
-                {/* Side by side: the avatar over its controls on the left, the action buttons and log on the right */}
-                <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[auto_minmax(0,1fr)]">
-                    {/* -------------------------------------------------------------------------------- */}
-                    {/* Avatar */}
-                    {/* -------------------------------------------------------------------------------- */}
-                    {/* Pinned to the top of the screen while stacked (its backdrop hides the controls scrolling under it) */}
-                    <div className="sticky top-0 z-20 bg-admin-surface py-2 lg:static lg:col-start-1 lg:row-start-1 lg:p-0">
-                        <div className={`${groupDivStyle} h-[35dvh] lg:h-[45dvh]`}>
-                            <Avatar model={avatarId} zoom="body" ref={avatarRef} />
-                        </div>
-                    </div>
+                {/* -------------------------------------------------------------------------------- */}
+                {/* Controls Under the Avatar */}
+                {/* -------------------------------------------------------------------------------- */}
+                {/* A new avatar starts on its first tab (its tabs may not be the same) */}
+                <div className="lg:min-h-0 lg:col-start-1 lg:row-start-2">
+                    {(controlTabs.length > 0) ? <SideTabs key={avatarId} label="Avatar controls" tabs={controlTabs} dark={true} /> : null}
+                </div>
 
-                    {/* -------------------------------------------------------------------------------- */}
-                    {/* Face Controls and Task Props */}
-                    {/* -------------------------------------------------------------------------------- */}
-                    <div className={`${DEMO_SCROLL_COLUMN} lg:col-start-1 lg:row-start-2`}>
-                        {(entry.features.length > 0) ? (
-                            <FaceControlsGroup
-                                features            = {entry.features}
-                                conversationState   = {conversationState}
-                                onConversationState = {changeConversationState}
-                                gazePoint           = {gazePoint}
-                                onGaze              = {changeGaze}
-                                onClearGaze         = {clearGaze}
-                                talking             = {talking}
-                                onTalkingChange     = {changeTalking}
-                                mouthLevel          = {mouthLevel}
-                                onMouthLevel        = {changeMouthLevel}
-                                replyPlaying        = {player.systemSpeaking}
-                                onPlayReply         = {playReply}
-                                onPlayTurn          = {playTurn}
-                                extraPauseSec       = {extraPauseSec}
-                                onExtraPause        = {setExtraPauseSec}
-                                speechPhase         = {speechPhase}
-                                asleep              = {asleep}
-                                onAsleepChange      = {changeAsleep}
-                            />
-                        ) : null}
-
-                        {/* Light colors by hand, with their examples (avatars drawn with lights) */}
-                        {(entry.plans?.lights === true) ? <LightsGroup onRun={runExample} /> : null}
-
-                        {/* Map Task map and planning card, with their examples (avatars whose plans can hold each) */}
-                        {(entry.plans?.props.includes("map" ) === true) ? <MapTaskGroup      onRun={runExample} onClearSetup={clearSetup} setupOn={examples.setupOn} /> : null}
-                        {(entry.plans?.props.includes("card") === true) ? <PlanningCardGroup onRun={runExample} onClearSetup={clearSetup} setupOn={examples.setupOn} /> : null}
-                    </div>
-
-                    {/* -------------------------------------------------------------------------------- */}
-                    {/* Controls */}
-                    {/* -------------------------------------------------------------------------------- */}
-                    <div className={`${DEMO_SCROLL_COLUMN} lg:col-start-2 lg:row-span-2 lg:row-start-1`}>
-                        {/* Same buttons as the AdminChat panel (always "connected": nothing goes over a socket) */}
-                        <AvatarActionsGroup
-                            connected    = {true}
-                            capabilities = {capabilities}
-                            pending      = {{robot_emotion: false, robot_animation: false}}
-                            onEmotion    = {(value: string) => sendAction("emotion",   value)}
-                            onAnimation  = {(value: string) => sendAction("animation", value)}
-                        />
-
-                        {/* Example plans (avatars that run plans) */}
-                        {(entry.plans !== null) ? <PlanExamplesGroup onRun={runExample} /> : null}
-
-                        <ActionLog log={log} />
-                    </div>
+                {/* -------------------------------------------------------------------------------- */}
+                {/* Actions, Plans, Log, and Setup */}
+                {/* -------------------------------------------------------------------------------- */}
+                <div className="lg:min-h-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                    <SideTabs label="Actions, plans, log, and setup" tabs={sideTabs} dark={true} />
                 </div>
             </div>
-
-            {/* Setup controls, applied as they change */}
-            {setupOpen ? (
-                <DemoSetupModal onClose={() => setSetupOpen(false)}>
-                    <DemoSetupGroup
-                        avatarId            = {avatarId}
-                        onAvatarChange      = {changeAvatar}
-                        restingOptions      = {entry.restingOptions}
-                        restingExpression   = {restingExpression}
-                        onRestingExpression = {changeRestingExpression}
-                        durationMs          = {durationMs}
-                        onDurationChange    = {setDurationMs}
-                        strength            = {strength}
-                        onStrengthChange    = {setStrength}
-                        onReset             = {resetAvatar}
-                    />
-                </DemoSetupModal>
-            ) : null}
         </AdminPage>
     );
 }

@@ -6,11 +6,13 @@ An expression is a set of face field values (changes to the base face in
 `state/faceState.ts`), so a new one is a combination of the existing shapes and
 extras: one line in `SMILEY_EXPRESSIONS`. Expressions are named after the iOS
 emoji they borrow from; a look no emoji has (Furrowed Brow, Squinting Face,
-Wide-Eyed) is named after the look, with the nearest emoji as its label. They
-are the "Expressions" category of the smiley's
+Wide-Eyed, Pondering Face) is named after the look, with the nearest emoji as
+its label. They are the "Expressions" category of the smiley's
 public actions. Faces combined with movement or breath (Ponder, Yawn) are
 animations (`faceAnimations.ts`), and the moods and the lookup that matches an
-incoming action's name to any category are in `smileyActions.ts`.
+incoming action's name to any category are in `smileyActions.ts`. The Pondering
+Face is the Ponder animation's own face without its hand on the chin, so both
+are built from one set of values here (`SMILEY_PONDER_FACE`).
 
 "Neutral" is not a fixed face: it is whichever expression the controller is
 resting on (`Slightly Smiling Face` unless the page picks another).
@@ -44,6 +46,10 @@ const SMILEY_EYE_TALL_OVAL   = 0.85;
 
 // Grin shared by the open-mouthed smiling faces: a large half circle with a gently bowed top, set high
 const SMILEY_GRIN: FaceChanges = {mouthCurve: 0.35, mouthOpen: 1.1, mouthWidth: 1.12, mouthFlatTop: 1, mouthTopBow: 4, mouthShift: -14};
+
+// The pondering look: one brow up, a small smile pulled to one side, the eyes up and away with the head turned and
+// tilted after them, and a slow drift while it is held (the Ponder animation adds a hand on the chin: `faceAnimations.ts`)
+export const SMILEY_PONDER_FACE: FaceChanges = {brows: 1, browRaise: 0.25, browAsym: 1, browAngle: -0.1, mouthCurve: 0.05, mouthWidth: 0.55, mouthSide: -6, mouthSlant: -0.4, gazeX: -0.6, gazeY: -0.6, turnX: -0.2, turnY: -0.15, tilt: 8, wander: 1};
 
 // Expression the face rests on until the page picks another, and the one it dozes with
 export const SMILEY_DEFAULT_RESTING_EXPRESSION = "Slightly Smiling Face";
@@ -110,7 +116,8 @@ const SMILEY_EXPRESSIONS: Record<string, Expression> = {
     "Face with Open Eyes and Hand Over Mouth": {emoji: "🫢", face: {antennaPerk: 0.9, eyeScale: 1.3, brows: 1, browRaise: 0.9, browAngle: 0.3, mouthCurve: -0.3, mouthOpen: 0.5, mouthWidth: 0.6, objects: [{kind: "hand", side: "left", shape: "raised", at: "mouth", dy: 2, angle: -35}]}},
     "Wide-Eyed"                              : {emoji: "😳", face: {eyeScale: 1.22, eyeOval: SMILEY_EYE_SLIGHT_OVAL, browRaise: 0.65, browAngle: 0.15, mouthCurve: 0.3, antennaPerk: 0.8}},
 
-    // Thinking and focusing (Ponder, with the hand on the chin, is an animation)
+    // Thinking and focusing (Ponder, the Pondering Face with a hand on the chin, is an animation)
+    "Pondering Face"           : {emoji: "🤔", face: SMILEY_PONDER_FACE},
     "Face with Raised Eyebrow" : {emoji: "🤨", face: {brows: 1, browAsym: 0.9, browAngle: -0.2, eyeOpen: 0.85, mouthCurve: -0.1, mouthWidth: 0.6, antennaPerk: 0.3}},
     "Furrowed Brow"            : {emoji: "🧐", face: {brows: 1, browRaise: -0.5, browAngle: -0.55, browPinch: 6, squint: 0.3, eyeOpen: 0.92, mouthCurve: 0.05, mouthWidth: 0.75}},
     "Squinting Face"           : {emoji: "😑", face: {squint: 0.6, eyeOpen: 0.85, browRaise: -0.3, browAngle: -0.2, mouthCurve: 0.15, mouthWidth: 0.8}},

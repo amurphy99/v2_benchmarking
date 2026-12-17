@@ -12,11 +12,11 @@ runs.
 
 */
 import type { AnimationAction, AutoBehaviors, AvatarFeedback, AvatarPlan, AvatarSetup, BlinkAction, BreathAction } from "./avatarPlanFrames";
-import type { FaceAction, GazeAction, GazeFrame, GazeLook, LightAction, LightColor, LightZone, MoveAction        } from "./avatarPlanFrames";
-import type { PlanCatalog, PlanMoment, PlanPoint, PlanRgb, PlanState, PlanStep, PoseAction, PropAction           } from "./avatarPlanFrames";
-import type { SetupSound, SoundAction, StepActions                                                               } from "./avatarPlanFrames";
-import      { AUTO_BEHAVIORS, GAZE_FRAMES, LIGHT_COLORS, LIGHT_ZONES, PLAN_FEEDBACK_MODES, PLAN_MOMENT_NAMES     } from "./avatarPlanFrames";
-import      { PLAN_STATES, PROP_NAMES, isPropFrame                                                               } from "./avatarPlanFrames";
+import type { FaceAction, GazeAction, GazeFrame, GazeLook, LightAction, LightColor, LightLook, LightPulse        } from "./avatarPlanFrames";
+import type { LightZone, MoveAction, PlanCatalog, PlanMoment, PlanPoint, PlanRgb, PlanState, PlanStep            } from "./avatarPlanFrames";
+import type { PoseAction, PropAction, SetupSound, SoundAction, StateLights, StepActions                          } from "./avatarPlanFrames";
+import      { AUTO_BEHAVIORS, GAZE_FRAMES, LIGHT_COLORS, LIGHT_STATES, LIGHT_ZONES, PLAN_FEEDBACK_MODES          } from "./avatarPlanFrames";
+import      { PLAN_MOMENT_NAMES, PLAN_STATES, PROP_NAMES, PROP_SCREENS, hasOwnLook, isPropFrame                  } from "./avatarPlanFrames";
 
 // Limits a plan stays within (`HARNESS_PROTOCOL.md` §7)
 const PLAN_MAX_STEPS         = 64;
@@ -38,6 +38,8 @@ const PLAN_MOVE_SPEED_RANGE   = [0.25, 4    ] as const;   // `move.speed`
 const PLAN_POSE_TILT_DEG      = 30;                       // `pose.tilt`, either way
 const PLAN_TRACE_SPEED_RANGE  = [0.05, 10   ] as const;   // `gaze` trace speed, frame units per second
 const PLAN_SCAN_FIX_MS_RANGE  = [50,   5_000] as const;   // `gaze` scan fixations
+const PLAN_READ_LINES_RANGE   = [1,    12   ] as const;   // `gaze` read: lines before it starts over
+const PLAN_READ_LINE_MS_RANGE = [200,  5_000] as const;   // `gaze` read: time on each line
 const PLAN_BREATH_IN_MS_RANGE = [100,  5_000] as const;
 const PLAN_BREATH_OUTMS_RANGE = [100,  8_000] as const;
 const PLAN_BREATH_DEPTH_RANGE = [0.005, 0.06] as const;   // Size change at the top, as a fraction
@@ -49,6 +51,11 @@ const PLAN_SCAN_MAX_RADIUS = {map: 1, other: 2};
 // A `light` color the plan picks itself, instead of one of the names
 const PLAN_HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
+// A light's pulse (§7): no faster than 2.5 swells a second, so nothing on the avatar ever flashes
+const PLAN_PULSE_MS_RANGE      = [400, 10_000] as const;   // One swell and dim
+const PLAN_PULSE_MAX_COUNT     = 10;                       // Most swells a counted pulse has
+const PLAN_PULSE_DEFAULT_LOW   = 0.5;                      // Share of its light's strength it dims to when the frame leaves `low` out
+
 // Waiting steps are dropped this long after their plan arrives, unless the plan says otherwise
 export const PLAN_DEFAULT_EXPIRE_MS = 15_000;
 
@@ -56,10 +63,11 @@ export const PLAN_DEFAULT_EXPIRE_MS = 15_000;
 const PLAN_KEYS   = ["id", "turn", "feedback", "expire_ms", "steps"] as const;
 const TIMING_KEYS = ["start_on", "wait_ms", "hold_audio_ms", "response_id", "ms"] as const;
 const ACTION_KEYS = ["reset", "face", "move", "animation", "pose", "gaze", "prop", "breath", "blink", "sound", "light", "state"] as const;
-const SETUP_KEYS  = ["rest", "auto", "sounds"] as const;
+const SETUP_KEYS  = ["rest", "auto", "sounds", "lights"] as const;
+const LOOK_KEYS   = ["color", "zones", "strength", "in_ms", "pulse"] as const;
 
 // Each automatic behavior when a setup leaves it out (today's chat page)
-const SETUP_DEFAULT_AUTO: AutoBehaviors = {idle_glances: true, thinking_look: true, speech_gaze: false, listening_motions: true};
+const SETUP_DEFAULT_AUTO: AutoBehaviors = {idle_glances: true, thinking_look: true, speech_gaze: false, listening_motions: true, state_eyes: true};
 
 // A checked frame, or the rejection to send back instead
 export type ParsedFrame<T> = {ok: true; frame: T} | {ok: false; rejection: AvatarFeedback};
@@ -271,13 +279,14 @@ function readPose(value: unknown, path: string): PoseAction {
     };
 }
 
-// Where the eyes go: a point, a scan, or a trace in one frame, or "release" (only one of `at`, `offset`, `scan`, `trace`)
+// Where the eyes go: a point, a scan, a trace, or a read in one frame, or "release" (only one of `at`, `offset`, `scan`,
+// `trace`, `read`)
 function readGaze(value: unknown, path: string): GazeAction {
     if (value === "release") return "release";
-    const gaze  = readObject(value, path, ["on", "at", "offset", "scan", "trace", "speed", "head", "hold_ms"]);
+    const gaze  = readObject(value, path, ["on", "at", "offset", "scan", "trace", "read", "speed", "head", "hold_ms"]);
     const on    = readRequiredChoice(gaze, "on", path, GAZE_FRAMES);
-    const modes = ["at", "offset", "scan", "trace"].filter((key: string) => key in gaze);
-    if (modes.length > 1) reject(path, `can hold only one of at, offset, scan, trace (it has ${modes.join(", ")})`);
+    const modes = ["at", "offset", "scan", "trace", "read"].filter((key: string) => key in gaze);
+    if (modes.length > 1) reject(path, `can hold only one of at, offset, scan, trace, read (it has ${modes.join(", ")})`);
 
     // Points run 0 to 1 on a held prop and -1 to 1 elsewhere
     const [low, high] = isPropFrame(on) ? [0, 1] : [-1, 1];
@@ -292,8 +301,13 @@ function readGaze(value: unknown, path: string): GazeAction {
     }
     else if (gaze.scan  !== undefined) { look = readScan(gaze.scan, `${path}.scan`, on, low, high); }
     else if (gaze.trace !== undefined) { look = {kind: "trace", path: readPath(gaze.trace, `${path}.trace`, low, high), speed: readNumber(gaze, "speed", path, PLAN_TRACE_SPEED_RANGE[0], PLAN_TRACE_SPEED_RANGE[1]) ?? null}; }
+    else if (gaze.read !== undefined) {
+        if (on === "user") reject(`${path}.read`, "there is nothing to read on the user");
+        look = readLines(gaze.read, `${path}.read`);
+    }
     else if (on === "user")            { look = {kind: "point", at: [0, 0]}; }
-    else                               { reject(path, `needs at, scan, or trace on the ${on}`); }
+    else if (hasOwnLook(on))           { look = {kind: "own"}; }
+    else                               { reject(path, `needs at, scan, trace, or read on the ${on}`); }
     if ((gaze.speed !== undefined) && (look.kind !== "trace")) reject(`${path}.speed`, "only works with trace");
 
     return {on, look, head: readNumber(gaze, "head", path, 0, 1) ?? null, hold_ms: readNullableWhole(gaze, "hold_ms", path, 0, PLAN_MAX_MS) ?? null};
@@ -312,17 +326,33 @@ function readScan(value: unknown, path: string, on: GazeFrame, low: number, high
     };
 }
 
+// A read down the frame, a line at a time (how many lines before it starts over, and how long each takes)
+function readLines(value: unknown, path: string): GazeLook {
+    const read = readObject(value, path, ["lines", "line_ms"]);
+    return {
+        kind    : "read",
+        lines   : readWhole(read, "lines",   path, PLAN_READ_LINES_RANGE[0],   PLAN_READ_LINES_RANGE[1]  ) ?? null,
+        line_ms : readWhole(read, "line_ms", path, PLAN_READ_LINE_MS_RANGE[0], PLAN_READ_LINE_MS_RANGE[1]) ?? null,
+    };
+}
+
 // A trace's path: 2 to 64 points in the frame's range
 function readPath(value: unknown, path: string, low: number, high: number): PlanPoint[] {
     return readList(value, path, 2, PLAN_MAX_PATH_POINTS).map((point: unknown, i: number): PlanPoint => readPoint(point, `${path}[${i}]`, low, high));
 }
 
-// The held prop: picked up, put away, raised, or lowered (at least one of `hold` and `raise`)
+// The prop: brought out, put away, raised, or lowered (at least one of `hold` and `raise`), and which screens the
+// hologram opens (only beside `hold: "hologram"`, so the screens are never named for another prop)
 function readProp(value: unknown, path: string): PropAction {
-    const prop = readObject(value, path, ["hold", "raise", "move_ms"]);
+    const prop = readObject(value, path, ["hold", "raise", "move_ms", "screens"]);
     if ((prop.hold === undefined) && (prop.raise === undefined)) reject(path, "needs hold or raise");
-    const action: PropAction = {raise: readNumber(prop, "raise", path, 0, 1) ?? null, move_ms: readWhole(prop, "move_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null};
+    const action: PropAction = {
+        raise   : readNumber(prop, "raise", path, 0, 1) ?? null,
+        move_ms : readWhole(prop, "move_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+        screens : readChoice(prop, "screens", path, PROP_SCREENS) ?? null,
+    };
     if (prop.hold !== undefined) action.hold = (prop.hold === null) ? null : readRequiredChoice(prop, "hold", path, PROP_NAMES);
+    if ((action.screens !== null) && (action.hold !== "hologram")) reject(`${path}.screens`, "only works with hold: hologram");
     return action;
 }
 
@@ -344,17 +374,37 @@ function readBlink(value: unknown, path: string): BlinkAction {
     return {ms: readRequiredNumber(blink, "ms", path, PLAN_BLINK_MS_RANGE[0], PLAN_BLINK_MS_RANGE[1], true)};
 }
 
-// A color to show on some of the avatar's lights (every zone when `zones` is left out), or "rest"
+// A color to show on some of the avatar's lights for a hold, or "rest"
 function readLight(value: unknown, path: string): LightAction {
     if (value === "rest") return "rest";
-    const light = readObject(value, path, ["color", "zones", "strength", "hold_ms", "in_ms", "out_ms"]);
+    const light = readObject(value, path, [...LOOK_KEYS, "hold_ms", "out_ms"]);
+    return {
+        ...readLightLook(light, path),
+        hold_ms : readNullableWhole(light, "hold_ms", path, 0, PLAN_MAX_MS) ?? null,
+        out_ms  : readWhole(light, "out_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+    };
+}
+
+// What a light looks like: its color, its zones (every one when left out), its strength, its fade in, and its pulse
+function readLightLook(light: Record<string, unknown>, path: string): LightLook {
+    const strength = readNumber(light, "strength", path, 0, 1) ?? 1;
     return {
         color    : readLightColor(light.color, `${path}.color`),
         zones    : (light.zones === undefined) ? [...LIGHT_ZONES] : readLightZones(light.zones, `${path}.zones`),
-        strength : readNumber(light, "strength", path, 0, 1) ?? 1,
-        hold_ms  : readNullableWhole(light, "hold_ms", path, 0, PLAN_MAX_MS) ?? null,
-        in_ms    : readWhole(light, "in_ms",  path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
-        out_ms   : readWhole(light, "out_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+        strength : strength,
+        in_ms    : readWhole(light, "in_ms", path, 0, PLAN_MAX_TRANSITION_MS) ?? null,
+        pulse    : (light.pulse === undefined) ? null : readPulse(light.pulse, `${path}.pulse`, strength),
+    };
+}
+
+// A light's pulse: one swell's length, the strength it dims to (no more than the light's own), and how many swells
+// (null, or left out, keeps going)
+function readPulse(value: unknown, path: string, strength: number): LightPulse {
+    const pulse = readObject(value, path, ["ms", "low", "count"]);
+    return {
+        ms    : readRequiredNumber(pulse, "ms", path, PLAN_PULSE_MS_RANGE[0], PLAN_PULSE_MS_RANGE[1], true),
+        low   : readNumber(pulse, "low", path, 0, strength) ?? (strength * PLAN_PULSE_DEFAULT_LOW),
+        count : readNullableWhole(pulse, "count", path, 1, PLAN_PULSE_MAX_COUNT) ?? null,
     };
 }
 
@@ -392,13 +442,27 @@ function readSetup(data: unknown): AvatarSetup {
     return {
         rest   : (setup.rest === undefined) ? null : readName(setup, "rest", "", PLAN_MAX_NAME_CHARS),
         sounds : (setup.sounds === undefined) ? {} : readSounds(setup.sounds, "sounds"),
+        lights : (setup.lights === undefined) ? {} : readStateLights(setup.lights, "lights"),
         auto   : {
             idle_glances      : readBoolean(auto, "idle_glances",      "auto") ?? SETUP_DEFAULT_AUTO.idle_glances,
             thinking_look     : readBoolean(auto, "thinking_look",     "auto") ?? SETUP_DEFAULT_AUTO.thinking_look,
             speech_gaze       : readBoolean(auto, "speech_gaze",       "auto") ?? SETUP_DEFAULT_AUTO.speech_gaze,
             listening_motions : readBoolean(auto, "listening_motions", "auto") ?? SETUP_DEFAULT_AUTO.listening_motions,
+            state_eyes        : readBoolean(auto, "state_eyes",        "auto") ?? SETUP_DEFAULT_AUTO.state_eyes,
         },
     };
+}
+
+// The light each conversation state shows (a state left out shows the avatar's own color), and the color standing in
+// for the avatar's own
+function readStateLights(value: unknown, path: string): StateLights {
+    const given  = readObject(value, path, [...LIGHT_STATES, "own"]);
+    const lights : StateLights = {};
+    if (given.own !== undefined) lights.own = readLightColor(given.own, fieldPath(path, "own"));
+    for (const state of LIGHT_STATES) {
+        if (given[state] !== undefined) lights[state] = readLightLook(readObject(given[state], fieldPath(path, state), LOOK_KEYS), fieldPath(path, state));
+    }
+    return lights;
 }
 
 // The short sounds a setup carries, by the name a plan's `sound` uses

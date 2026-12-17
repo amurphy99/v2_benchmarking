@@ -1,13 +1,15 @@
 """
-Shared harness pieces: signs of listening, the reply gate, the intro, reactions.
+Shared harness pieces: signs, state lights, props, reply gate, intro, reactions.
 --------------------------------------------------------------------------------
 `backend.chat_app.websocket.tests.test_harness_features`
 
 The features run for a stand-in chat, the gate's replies are stand-ins, and the
 check and intro clients return fixed results, so these tests check what code
-decides: when a sign of listening goes out, when a reply goes out, waits, or
-gives way to a question, what newer speech cancels, what the check is asked,
-and which line the intro says next. The shared reactions are checked against
+decides: when a sign of listening goes out and which flash it carries, what the
+state lights put in a setup, which parts of a plan a chat with a prop is sent,
+when a reply goes out, waits, or gives way to a question, what newer speech
+cancels, what the check is asked, and which line the intro says next. The shared
+reactions are checked against
 the Smiley's catalog as the protocol document lists it, so a misspelled name
 fails here rather than in the client, which would refuse the whole plan.
 
@@ -24,17 +26,21 @@ from pydantic import ValidationError
 
 # From this project
 from chat_app.services.step_timing                                    import collect_steps
+from chat_app.websocket.harnesses.avatar                              import prop_plan
 from chat_app.websocket.harnesses.base                                import FinalUtterance, InterimSpeech, ResponseOutcome, TurnAttempt
 from chat_app.websocket.harnesses.features.backchannels.config        import BACKCHANNEL_MIN_WORDS, BACKCHANNEL_PAUSE_SEC
 from chat_app.websocket.harnesses.features.backchannels.cue           import BACKCHANNEL_NOD, BACKCHANNEL_TILT, Backchannels, listening_sound
 from chat_app.websocket.harnesses.features.intro.flow                 import Intro, IntroScript, IntroState, intro_record
 from chat_app.websocket.harnesses.features.intro.intro_api            import IntroAPIError, IntroReading
 from chat_app.websocket.harnesses.features.intro.prompts              import INTRO_QUESTION, INTRO_READY, INTRO_SAY_AGAIN, INTRO_WAIT, build_intro_messages
+from chat_app.websocket.harnesses.features.props.setting              import PROP_LEVELS_NO_PROP, PROP_LEVELS_WITH_PROP, PropSetting
 from chat_app.websocket.harnesses.features.reply_gate.config          import REPLY_CHECK_CONTEXT_MESSAGES
 from chat_app.websocket.harnesses.features.reply_gate.gate            import MisheardCheck, ReplyGate, TurnEndCheck
 from chat_app.websocket.harnesses.features.reply_gate.prompts         import build_check_messages
 from chat_app.websocket.harnesses.features.reply_gate.reply_check_api import ReplyCheckAPIError
 from chat_app.websocket.harnesses.features.reply_gate.response_models import CheckResult, Clarify, check_model
+from chat_app.websocket.harnesses.features.state_lights.config        import STATE_LIGHT_FLASHES, STATE_LIGHT_OWN_COLOR, STATE_LIGHTS
+from chat_app.websocket.harnesses.features.state_lights.lights        import StateLights
 from chat_app.websocket.harnesses.languages                           import CHAT_LANGUAGES
 from chat_app.websocket.harnesses.reactions                           import REACTIONS, ReactionName, reaction_lines, reaction_steps
 
@@ -70,6 +76,23 @@ INTRO_SCRIPT = IntroScript(
 
 # The protocol document whose §9 lists the Smiley's catalog
 HARNESS_PROTOCOL = Path(__file__).resolve().parents[1] / "consumers" / "HARNESS_PROTOCOL.md"
+
+# One reply's plan with something of every part: the state, the prop's own action and looks at it (a held card, a
+# map), and the avatar's other cues (a face, a nod, a look at the user)
+MIXED_PLAN = {"id": "t1-reply", "turn": 1, "feedback": "end", "steps": [
+    {"start_on": "reply_audio", "state": "idle", "prop": {"raise": 0}, "gaze": {"on": "user", "hold_ms": 1_500}, "face": {"name": "Smiling Face"}},
+    {"gaze": {"on": "card", "at": [0.6, 0.7], "hold_ms": 700}},
+    {"move": {"name": "Nod"}},
+    {"start_on": "reply_end", "gaze": {"on": "map", "at": [0.5, 0.5]}, "ms": 400},
+    {"gaze": "release"},
+]}
+
+# A stand-in plan for a prop that is out only for a turn: it comes out and is looked at, then is put away into the reply
+OUT_PLAN = {"id": "t1-think", "turn": 1, "steps": [
+    {"state": "thinking", "prop": {"hold": "hologram", "screens": "right", "move_ms": 500}, "gaze": {"on": "hologram_right"}},
+    {"prop": {"raise": 1, "move_ms": 300}},
+    {"start_on": "reply_audio", "wait_ms": 1_600, "prop": {"hold": None}, "gaze": {"on": "user"}},
+]}
 
 # Each verdict the stand-in check can give
 DONE      = {"next_step": "reply",   "likely_said": None}
@@ -109,9 +132,21 @@ class StubReply:
 async def clarify(verdict: Clarify) -> ResponseOutcome:
     return ResponseOutcome(message=verdict.message)
 
-# A chat in one condition, on a connection that records what it is sent
+# A chat in one condition, on its first turn, on a connection that records what it is sent
 def make_harness(condition: str = "cues") -> SimpleNamespace:
-    return SimpleNamespace(NAME="stub_chat", condition=condition, language=ENGLISH, consumer=SimpleNamespace(send_json=AsyncMock(), streaming_active=True))
+    return SimpleNamespace(NAME="stub_chat", condition=condition, language=ENGLISH, turn_number=1, consumer=SimpleNamespace(send_json=AsyncMock(), streaming_active=True))
+
+# The stand-in chat with the levels its chat type's prop takes (every level, or `none` alone when its avatar has no prop)
+def make_prop_harness(condition: str, levels: tuple[str, ...] = PROP_LEVELS_WITH_PROP) -> SimpleNamespace:
+    harness             = make_harness(condition)
+    harness.PROP_LEVELS = levels
+    return harness
+
+# The stand-in chat's state lights, switched as a test needs them (before any setup, so none is sent again)
+def make_lights(harness: SimpleNamespace, on: bool) -> StateLights:
+    lights    = StateLights(harness, AsyncMock())
+    lights.on = on
+    return lights
 
 # One reply attempt for a user's turn
 def make_attempt(trigger: str = "automatic") -> TurnAttempt:
@@ -159,10 +194,10 @@ def smiley_names() -> set[str]:
 # Signs of Listening
 # ================================================================================
 class BackchannelTests(unittest.IsolatedAsyncioTestCase):
-    # Signs for a chat with the cues on (or off), stopped once the test ends
-    def make(self, condition: str = "cues") -> tuple[StubBackchannels, SimpleNamespace]:
+    # Signs for a chat with the cues on (or off) and its state lights off (or on), stopped once the test ends
+    def make(self, condition: str = "cues", lights: bool = False) -> tuple[StubBackchannels, SimpleNamespace]:
         harness = make_harness(condition)
-        signs   = StubBackchannels(harness)
+        signs   = StubBackchannels(harness, make_lights(harness, lights))
         self.addCleanup(signs.stop)
         return signs, harness.consumer
 
@@ -221,6 +256,166 @@ class BackchannelTests(unittest.IsolatedAsyncioTestCase):
         signs.on = True
         self.assertIsNotNone(signs.chosen_sign("mm_hm", "nod"))
 
+    # With the state lights on, a sign at a pause carries a quick flash, and the check's sign two soft pulses
+    # (which go out by themselves when the check picked neither a sound nor a gesture)
+    async def test_each_sign_carries_its_flash_while_the_state_lights_are_on(self) -> None:
+        signs, consumer   = self.make(lights=True)
+        signs.MIN_GAP_SEC = 0
+        signs.on_interim(interim(LONG_ENOUGH))
+        signs.on_silence(BACKCHANNEL_PAUSE_SEC)
+        await asyncio.sleep(0)
+        self.assertEqual(sent_plans(consumer)[0]["steps"], [{**StubBackchannels.SIGNS[0], "light": STATE_LIGHT_FLASHES["sign"]}])
+        self.assertEqual(signs.chosen_sign("none", "tilt")["steps"], [{"move": BACKCHANNEL_TILT, "light": STATE_LIGHT_FLASHES["go_on"]}])
+        self.assertEqual(signs.chosen_sign("none", "none")["steps"], [{"light": STATE_LIGHT_FLASHES["go_on"]}])
+
+
+# ================================================================================
+# State Lights
+# ================================================================================
+class StateLightsTests(unittest.IsolatedAsyncioTestCase):
+    # The feature runs with cues: its color and table go into the setup, and without it the setup carries neither
+    # (so the lights keep the avatar's own color)
+    def test_the_setup_carries_the_table_only_while_it_is_on(self) -> None:
+        for condition, table in (("cues", {"own": STATE_LIGHT_OWN_COLOR, **STATE_LIGHTS}), ("no_cues", {})):
+            with self.subTest(condition):
+                lights = StateLights(make_harness(condition), AsyncMock())
+                self.assertEqual((lights.on, lights.table()), (condition == "cues", table))
+                self.assertEqual(lights.flash("sign"), {"light": STATE_LIGHT_FLASHES["sign"]} if lights.on else {})
+
+    # Every state with a light is one the client knows, and each flash is the listening light's color
+    def test_the_table_names_real_states_and_the_flashes_match_listening(self) -> None:
+        self.assertLessEqual(set(STATE_LIGHTS), {"idle", "listening", "thinking", "speaking"})
+        for flash in STATE_LIGHT_FLASHES.values(): self.assertEqual(flash["color"], STATE_LIGHTS["listening"]["color"])
+
+    # Every pulse is one the client accepts (`HARNESS_PROTOCOL.md` §7): no faster than 400 ms a swell, so no light on the
+    # avatar ever flashes, and dimming no lower than nothing and no higher than its light
+    def test_every_pulse_is_one_the_client_accepts(self) -> None:
+        pulsing = [look for look in (*STATE_LIGHTS.values(), *STATE_LIGHT_FLASHES.values()) if "pulse" in look]
+        self.assertTrue(pulsing)
+        for look in pulsing:
+            self.assertGreaterEqual(look["pulse"]["ms"], 400)
+            self.assertTrue(0 <= look["pulse"]["low"] <= look["strength"])
+
+    # A switch before the chat's first setup rides on that setup (a study step's), and one after it sends the setup again
+    async def test_a_switch_after_the_first_setup_sends_the_setup_again(self) -> None:
+        send_setup = AsyncMock()
+        lights     = StateLights(make_harness("no_cues"), send_setup)
+        lights.on  = True
+        await asyncio.sleep(0)
+        send_setup.assert_not_awaited()
+
+        lights.live = True
+        lights.on   = True
+        lights.on   = False
+        await asyncio.sleep(0)
+        send_setup.assert_awaited_once()
+        self.assertEqual(lights.table(), {})
+
+
+# ================================================================================
+# Props
+# ================================================================================
+class PropSettingTests(unittest.IsolatedAsyncioTestCase):
+    # A prop starts in use with cues and only shown without them, and a chat type whose avatar has none starts at `none`
+    def test_it_starts_at_the_level_its_condition_names(self) -> None:
+        self.assertEqual([PropSetting(make_prop_harness(condition)).level for condition in ("cues", "no_cues")], ["used", "shown"])
+        self.assertEqual([PropSetting(make_prop_harness(condition, PROP_LEVELS_NO_PROP)).level for condition in ("cues", "no_cues")], ["none", "none"])
+        self.assertEqual([PropSetting(make_prop_harness(condition)).used for condition in ("cues", "no_cues")], [True, False])
+
+    # Set once the chat has started, a held prop goes at once to where its level leaves it: lowered with the eyes off it
+    # out of use, put away for none, and brought back out from none. A level set before the chat starts (a study
+    # step's) sends nothing, and neither does the level it is at already, or going from shown into use
+    async def test_a_level_set_after_the_start_moves_the_prop_at_once(self) -> None:
+        harness     = make_prop_harness("cues")
+        props       = PropSetting(harness, held="map")
+        props.level = "none"
+        props.level = "used"
+        await asyncio.sleep(0)
+        harness.consumer.send_json.assert_not_awaited()
+
+        props.live = True
+        for level in ("used", "shown", "shown", "used", "none", "shown", "none", "used"): props.level = level
+        await asyncio.sleep(0)
+        self.assertEqual(sent_plans(harness.consumer), [
+            {"id": "t1-prop-shown", "turn": 1, "steps": [{"prop": {"raise": 0},   "gaze": "release"}]},
+            {"id": "t1-prop-none",  "turn": 1, "steps": [{"prop": {"hold": None}, "gaze": "release"}]},
+            {"id": "t1-prop-shown", "turn": 1, "steps": [{"prop": {"hold": "map"}}]},
+            {"id": "t1-prop-none",  "turn": 1, "steps": [{"prop": {"hold": None}}]},
+            {"id": "t1-prop-used",  "turn": 1, "steps": [{"prop": {"hold": "map"}}]},
+        ])
+
+    # A prop that isn't held through the chat is put away or lowered the same way, and has nothing to bring back out
+    async def test_a_prop_that_is_not_held_has_nothing_to_bring_out(self) -> None:
+        harness    = make_prop_harness("cues")
+        props      = PropSetting(harness)
+        props.live = True
+        for level in ("shown", "none", "used"): props.level = level
+        await asyncio.sleep(0)
+        self.assertEqual([plan["steps"] for plan in sent_plans(harness.consumer)], [[{"prop": {"raise": 0}, "gaze": "release"}], [{"prop": {"hold": None}}]])
+
+    # A held prop that rests raised (a laptop with its lid open while shown, and half shut between turns
+    # in use) goes to where its new level rests: brought out that far from none, and moved there from
+    # one level it is out at to the other
+    async def test_a_prop_that_rests_raised_goes_to_where_its_level_rests(self) -> None:
+        harness    = make_prop_harness("cues")
+        props      = PropSetting(harness, held="laptop", rests={"shown": 1, "used": 0.5})
+        props.live = True
+        for level in ("shown", "used", "none", "shown", "none", "used"): props.level = level
+        await asyncio.sleep(0)
+        self.assertEqual([plan["steps"] for plan in sent_plans(harness.consumer)], [
+            [{"prop": {"raise": 1},   "gaze": "release"}],
+            [{"prop": {"raise": 0.5}}],
+            [{"prop": {"hold": None}, "gaze": "release"}],
+            [{"prop": {"hold": "laptop", "raise": 1}}],
+            [{"prop": {"hold": None}}],
+            [{"prop": {"hold": "laptop", "raise": 0.5}}],
+        ])
+
+    # With cues and the prop in use a plan goes out as it was built, and without cues or the prop's use only the state it sets does
+    def test_a_plan_goes_out_whole_with_both_and_as_its_state_with_neither(self) -> None:
+        self.assertIs(prop_plan(MIXED_PLAN, True, "used"), MIXED_PLAN)
+        for level in ("shown", "none"):
+            self.assertEqual(prop_plan(MIXED_PLAN, False, level), {"id": "t1-reply", "turn": 1, "steps": [{"start_on": "reply_audio", "state": "idle"}]}, level)
+
+    # With cues and the prop out of use nothing raises, lowers, or looks at the prop: a step left with nothing is
+    # dropped, and one that only waits for a moment stays, so the steps after it keep their place
+    def test_with_cues_and_the_prop_out_of_use_nothing_touches_the_prop(self) -> None:
+        for level in ("shown", "none"):
+            shown = prop_plan(MIXED_PLAN, True, level)
+            self.assertEqual(shown["steps"], [
+                {"start_on": "reply_audio", "state": "idle", "gaze": {"on": "user", "hold_ms": 1_500}, "face": {"name": "Smiling Face"}},
+                {"move": {"name": "Nod"}},
+                {"start_on": "reply_end", "ms": 400},
+                {"gaze": "release"},
+            ], level)
+            self.assertEqual((shown["id"], shown["feedback"]), ("t1-reply", "end"))
+
+    # With the prop in use and no cues only the prop acts: its own action and the looks at it, with the eyes let go
+    # wherever the whole step looks elsewhere, and no face or movement
+    def test_with_the_prop_in_use_and_no_cues_only_the_prop_acts(self) -> None:
+        self.assertEqual(prop_plan(MIXED_PLAN, False, "used")["steps"], [
+            {"start_on": "reply_audio", "state": "idle", "prop": {"raise": 0}, "gaze": "release"},
+            {"gaze": {"on": "card", "at": [0.6, 0.7], "hold_ms": 700}},
+            {"start_on": "reply_end", "gaze": {"on": "map", "at": [0.5, 0.5]}, "ms": 400},
+            {"gaze": "release"},
+        ])
+
+    # Shown, a prop still comes and goes (with the time each takes), and is never raised or looked at; with none, it
+    # never comes out, so a plan with nothing else is cut down to its state
+    def test_a_shown_prop_still_comes_and_goes_and_none_never_comes_out(self) -> None:
+        out, away = {"prop": {"hold": "hologram", "screens": "right", "move_ms": 500}}, {"prop": {"hold": None}}
+        self.assertEqual(prop_plan(OUT_PLAN, False, "shown")["steps"], [{"state": "thinking", **out}, {"start_on": "reply_audio", "wait_ms": 1_600, **away}])
+        self.assertEqual(prop_plan(OUT_PLAN, True,  "shown")["steps"], [{"state": "thinking", **out}, {"start_on": "reply_audio", "wait_ms": 1_600, **away, "gaze": {"on": "user"}}])
+        self.assertEqual(prop_plan(OUT_PLAN, True,  "none" )["steps"], [{"state": "thinking"},        {"start_on": "reply_audio", "wait_ms": 1_600,         "gaze": {"on": "user"}}])
+        self.assertEqual(prop_plan(OUT_PLAN, False, "none" ), {"id": "t1-think", "turn": 1, "steps": [{"state": "thinking"}]})
+
+    # Shown, a prop keeps how far it is raised as it comes out (a laptop that comes out open stays
+    # open), and no other raise: not one by itself, and not one beside its going away
+    def test_a_shown_prop_keeps_the_raise_it_comes_out_at_and_no_other(self) -> None:
+        plan = {"id": "start", "steps": [{"prop": {"hold": "laptop", "raise": 1}, "state": "idle"}, {"prop": {"raise": 0.5}}, {"prop": {"hold": None, "raise": 0}}]}
+        self.assertEqual(prop_plan(plan, False, "shown")["steps"], [{"prop": {"hold": "laptop", "raise": 1}, "state": "idle"}, {"prop": {"hold": None}}])
+        self.assertEqual(prop_plan(plan, False, "none"), {"id": "start", "steps": [{"state": "idle"}]})
+
 
 # ================================================================================
 # Reply Gate
@@ -243,7 +438,7 @@ class ReplyGateTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(started.stop)
 
         harness = make_harness(condition)
-        signs   = StubBackchannels(harness)
+        signs   = StubBackchannels(harness, make_lights(harness, False))
         self.addCleanup(signs.stop)
         return ReplyGate(harness, checks=(TurnEndCheck(harness), MisheardCheck(harness)), backchannels=signs, hold_sec=hold_sec), client
 
@@ -256,13 +451,13 @@ class ReplyGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNot(reply.attempts[0].publish_plan, attempt.publish_plan)
         client.check.assert_awaited_once()
 
-    # Mid-thought: the check's sign goes out first, and the reply's own plans wait for the hold to end
+    # Mid-thought: the avatar goes back to listening with the check's sign, and the reply's own plans wait for the hold to end
     async def test_a_mid_thought_turn_gets_a_sign_then_the_reply_after_the_hold(self) -> None:
         gate, _ = self.make(MID_SOUND, hold_sec=0.05)
         attempt = make_attempt()
         with self.assertLogs(GATE, level="INFO"), collect_steps() as steps: self.assertIs(await gate.run(attempt, StubReply(), clarify), REPLY)
         plans = [call.args[0]["steps"] for call in attempt.publish_plan.await_args_list]
-        self.assertEqual(plans, [[{"move": BACKCHANNEL_NOD, "sound": listening_sound("mm_hm")}], THINKING["steps"]])
+        self.assertEqual(plans, [[{"state": "listening"}], [{"move": BACKCHANNEL_NOD, "sound": listening_sound("mm_hm")}], THINKING["steps"]])
 
         # The hold is a step of the reply's timing
         self.assertEqual([(step.label, step.kind) for step in steps], [("hold", "hold")])
@@ -280,7 +475,7 @@ class ReplyGateTests(unittest.IsolatedAsyncioTestCase):
         running.cancel()
         with self.assertRaises(asyncio.CancelledError): await running
         self.assertTrue(reply.cancelled)
-        self.assertEqual([call.args[0]["steps"] for call in attempt.publish_plan.await_args_list], [[{"move": BACKCHANNEL_NOD}]])
+        self.assertEqual([call.args[0]["steps"] for call in attempt.publish_plan.await_args_list], [[{"state": "listening"}], [{"move": BACKCHANNEL_NOD}]])
 
     # A likely misheard word: the reply is dropped (with its plans), and the check's question goes out instead
     async def test_a_misheard_word_gets_a_question_instead(self) -> None:
@@ -488,7 +683,7 @@ class ReactionTests(unittest.TestCase):
 
     # A reaction joins the opening step beside the look at the user (Ponder lets go of it first)
     def test_a_reaction_joins_the_opening_step(self) -> None:
-        opening, look = {"start_on": "reply_audio", "state": "listening"}, {"on": "user", "hold_ms": 1_500}
+        opening, look = {"start_on": "reply_audio", "state": "idle"}, {"on": "user", "hold_ms": 1_500}
         self.assertEqual(reaction_steps("none",   opening, look), [{**opening, "gaze": look}])
         self.assertEqual(reaction_steps("laugh",  opening, look), [{**opening, "gaze": look, **REACTIONS["laugh"].actions}])
         self.assertEqual(reaction_steps("ponder", opening, look), [{**opening, "gaze": "release", **REACTIONS["ponder"].actions}, {"gaze": look}])

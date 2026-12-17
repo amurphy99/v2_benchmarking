@@ -93,6 +93,8 @@ Related code outside this directory:
   reply to the words the user heard, and tells the harness.
 - `services/speech/stt/` owns the ordered audio queue, Google stream, audio barriers,
   and interim-progress tracking.
+- `services/speech/audio_clock.py` says when each moment of the user's audio was captured.
+  The words, the recording, and the biomarkers all take their times from it.
 - `services/speech/tts/` synthesizes and streams assistant speech.
 - `services/session_audio_storage.py` owns local/GCS persistence and playback URLs.
 - `biomarkers/callbacks.py` runs biomarker follow-up work after a user message commits.
@@ -110,12 +112,13 @@ Related code outside this directory:
 2. Authenticate the user and identify the frontend source.
 3. Check the client's starting setup (`avatar` and `subtitles`), then ask
    `StudyService.chat_for` whether the chat runs as a study session's step (`study_step`). A
-   step supplies the chat type, condition, variant, feature switches, and language in place
-   of the client's own, and a study account can open no other chat
+   step supplies the chat type, condition, variant, feature switches, prop level, and
+   language in place of the client's own, and a study account can open no other chat
    (`services/study/README.md`). Then read the profile's language and build the harness for
-   the `chat_type`, `condition`, and `variant`. Anything refused closes with `4005`. The
-   harness carries the language the whole chat runs in (`self.language`): the profile's
-   when the chat type has it, and US English otherwise.
+   the `chat_type`, `condition`, and `variant`, and for the avatar the client shows (the
+   step's own when it fixes one), which a chat type can fit its avatar's prop to. Anything
+   refused closes with `4005`. The harness carries the language the whole chat runs in
+   (`self.language`): the profile's when the chat type has it, and US English otherwise.
 4. Select source-dependent STT, TTS, and automatic-response settings.
 5. Close stale active sessions, then create the new active `ChatSession`, recording its chat
    type, condition, and variant, and whether the profile's `debug_mode` switch is on (a
@@ -178,12 +181,18 @@ Primary frontend
     -> ws_events
     -> processing.audio.ingest_audio_payload()
        ├── validate sample rate and base64 data
-       ├── append bytes to the ordered STT audio queue
+       ├── append bytes to the ordered STT audio queue (counted on the chat's audio clock)
        ├── write accepted user bytes to the incremental temporary WAV
-       └── append a timestamped copy to the rolling biomarker buffer
+       └── append a copy to the rolling biomarker buffer, with where it starts in the audio
     -> SpeechToTextProvider
     -> Google streaming STT
 ```
+
+A client records from the moment the user presses Start, but a connection handles one frame
+at a time, so every chunk sent while `connect()` runs waits for it to finish. No time may
+come from when a chunk was handled. Google gives a word's time as a position in the audio,
+and the audio clock turns a position into when that audio was captured
+(`../services/speech/README.md`, "The audio clock").
 
 Google results have two paths:
 
@@ -213,6 +222,9 @@ those defaults. It does this even while the final save state is disabled, so an 
 user can enable recording partway through a chat and still retain the whole session. 
 Explicit listening pauses are represented as silence when audio resumes (e.g., when a
 user pauses the chat and we stop streaming audio from them while we wait).
+
+The recording starts when its first sample was captured (`SessionAudio.started_at`), on the
+same audio clock the words are dated on, so playback finds each word where it was said.
 
 On disconnect, the final recording toggle determines the outcome:
 - Disabled: close and delete the temporary WAV file.
@@ -350,9 +362,9 @@ Every accepted `reply_now` has a `ReplyNowEvent` row. It records transport recei
 database creation times, origin and authenticated requester, command ID, response mode, and
 chat session. Automatic responses do not create these rows.
 
-Because each flush ends a Google stream, word-time offsets are anchored to the arrival of
-each stream's first chunk (not to when the stream was prepared), so audio queued during a
-handoff keeps accurate timestamps.
+Because each flush ends a Google stream, a word's time counts from where its stream starts in
+the chat's audio (each queued chunk carries its place), so audio queued during a handoff keeps
+accurate timestamps.
 
 Google also ends any stream after 305 seconds, dropping the words in flight. A stream that
 has run for `STT_ROTATE_AFTER_SEC` (4 minutes) ends itself at the next quiet moment instead:
@@ -413,9 +425,9 @@ Listener frontend
 return acknowledgements differently. They share all command behavior through the same
 dispatcher.
 
-`set_feature` is refused for a chat that runs as a study session's step
-(`consumer.study_step_id`): the step set its switches, and they hold. A listener's
-`session_info` frame names that step (`study_step`), so its page can show why.
+`set_feature` and `set_prop` are refused for a chat that runs as a study session's step
+(`consumer.study_step_id`): the step set its switches and its prop's level, and they hold.
+A listener's `session_info` frame names that step (`study_step`), so its page can show why.
 
 The `end_chat` command is the one whose effect isn't in its handler. Nothing can be sent on
 the chat's socket once it closes, so each transport ends the chat itself

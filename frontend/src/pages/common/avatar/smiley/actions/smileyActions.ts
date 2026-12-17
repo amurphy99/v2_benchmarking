@@ -21,7 +21,6 @@ Backend plans (`HARNESS_PROTOCOL.md`) name them by category instead, and
 
 */
 import type { PlanCatalog                            } from "@/hooks/live-chat/avatarPlanFrames";
-import      { GAZE_FRAMES, PROP_NAMES                } from "@/hooks/live-chat/avatarPlanFrames";
 import type { FaceState                              } from "../state/faceState";
 import type { FaceAnimation                          } from "./faceAnimations";
 import      { animationFor, SMILEY_ANIMATION_LIST    } from "./faceAnimations";
@@ -76,14 +75,15 @@ export const SMILEY_ACTION_SECTIONS: ActionSection[] = [
     {category: "Animations",  kind: "animation", actions: SMILEY_ANIMATION_LIST .map(({name, emoji}) => ({label: (emoji === null) ? name : `${emoji} ${name}`, name}))},
 ];
 
-// What a backend plan can ask of the smiley: every public name by category, the map, and every gaze frame (`HARNESS_PROTOCOL.md` §9).
-// It has no lights (the Robot, drawn from the same names, has: `avatarRegistry.tsx`)
+// What a backend plan can ask of the smiley: every public name by category, the two props it holds, and the gaze
+// frames it can look in (`HARNESS_PROTOCOL.md` §9). It has no lights, laptop, or hologram screens (the Robot, drawn
+// from the same names, has all three: `avatarRegistry.tsx`)
 export const SMILEY_PLAN_CATALOG: PlanCatalog = {
     expressions : SMILEY_EXPRESSION_LIST.map(({name}: {name: string}) => name),
     movements   : SMILEY_MOVEMENT_NAMES,
     animations  : SMILEY_ANIMATION_LIST.map(({name, kind}: {name: string; kind: "held" | "timed"}) => ({name, kind})),
-    props       : [...PROP_NAMES],
-    gazeFrames  : [...GAZE_FRAMES],
+    props       : ["map", "card"],
+    gazeFrames  : ["user", "screen", "map", "card"],
     lights      : false,
 };
 

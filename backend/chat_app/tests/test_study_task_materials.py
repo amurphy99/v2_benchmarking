@@ -17,13 +17,15 @@ from django.urls         import reverse
 from rest_framework.test import APIClient
 
 # From this project
-from chat_app.models                                              import Account
-from chat_app.services.study.library                              import STUDY_CONTENTS
-from chat_app.websocket.harnesses.cooperative_planning.harness    import PLANNING_SCENARIOS, PLANNING_VARIANTS
-from chat_app.websocket.harnesses.cooperative_planning.plan_state import PLANNING_CARD_LABELS
-from chat_app.websocket.harnesses.map_task.harness                import MAP_TASK_VARIANTS
-from chat_app.websocket.harnesses.map_task.prompts                import MAP_TASK_INTRO
-from chat_app.websocket.harnesses.speech_elicitation.topics       import ELICITATION_OPENINGS, ELICITATION_VARIANTS
+from chat_app.models                                           import Account
+from chat_app.services.study.library                           import STUDY_CONTENTS
+from chat_app.websocket.harnesses.cooperative_planning.harness import COOPERATIVE_SCENARIOS, COOPERATIVE_VARIANTS
+from chat_app.websocket.harnesses.cooperative_planning.prompts import COOPERATIVE_CARD_LABELS
+from chat_app.websocket.harnesses.map_task.harness             import MAP_TASK_VARIANTS
+from chat_app.websocket.harnesses.map_task.prompts             import MAP_TASK_INTRO
+from chat_app.websocket.harnesses.negotiation.harness          import NEGOTIATION_SCENARIOS, NEGOTIATION_VARIANTS
+from chat_app.websocket.harnesses.negotiation.prompts          import NEGOTIATION_CARD_LABELS, NEGOTIATION_INTRO_RULES
+from chat_app.websocket.harnesses.speech_elicitation.topics    import ELICITATION_OPENINGS, ELICITATION_VARIANTS
 
 
 # ================================================================================
@@ -51,7 +53,7 @@ class TaskMaterialsEndpointTests(TestCase):
     # --------------------------------------------------------------------------------
     # What Is Sent
     # --------------------------------------------------------------------------------
-    # Every variant of the three task chat types, in the order clients pick them and in every language
+    # Every variant of the four task chat types, in the order clients pick them and in every language
     def test_staff_and_researchers_read_every_variant(self) -> None:
         for user in (self.staff, self.researcher):
             self.api.force_authenticate(user=user)
@@ -59,8 +61,8 @@ class TaskMaterialsEndpointTests(TestCase):
             self.assertEqual(response.status_code, 200)
 
             tasks = response.data["tasks"]
-            self.assertEqual([task["chat_type"] for task in tasks], ["map_task", "cooperative_planning", "speech_elicitation"])
-            self.assertEqual([[variant["id"] for variant in task["variants"]] for task in tasks], [list(MAP_TASK_VARIANTS), list(PLANNING_VARIANTS), list(ELICITATION_VARIANTS)])
+            self.assertEqual([task["chat_type"] for task in tasks], ["map_task", "cooperative_planning", "negotiation", "speech_elicitation"])
+            self.assertEqual([[variant["id"] for variant in task["variants"]] for task in tasks], [list(MAP_TASK_VARIANTS), list(COOPERATIVE_VARIANTS), list(NEGOTIATION_VARIANTS), list(ELICITATION_VARIANTS)])
             for task in tasks:
                 for variant in task["variants"]: self.assertEqual(list(variant["translations"]), list(STUDY_CONTENTS))
 
@@ -86,10 +88,10 @@ class TaskMaterialsEndpointTests(TestCase):
         dinner = self.variants_of(self.api.get(self.url).data["tasks"], "cooperative_planning")["dinner_party"]["translations"]
 
         for content in STUDY_CONTENTS:
-            scenario, card = PLANNING_SCENARIOS[content]["dinner_party"], dinner[content]["card"]
+            scenario, card = COOPERATIVE_SCENARIOS[content]["dinner_party"], dinner[content]["card"]
             with self.subTest(content=content):
                 # The card as a participant first sees it: their own side, and a blank line per item
-                self.assertEqual((card["title"], card["brief"], card["labels"]), (scenario.title, scenario.participant.brief, PLANNING_CARD_LABELS[content]))
+                self.assertEqual((card["title"], card["brief"], card["labels"]), (scenario.title, scenario.participant.brief, COOPERATIVE_CARD_LABELS[content]))
                 self.assertEqual(card["constraints"], [constraint.text for constraint in scenario.participant.constraints])
                 self.assertEqual([(item["id"], item["value"]) for item in card["items"]], [(item_id, None) for item_id in scenario.item_ids])
                 self.assertFalse(card["complete"])
@@ -101,6 +103,18 @@ class TaskMaterialsEndpointTests(TestCase):
 
         # The card is marked with a language that speaks its content
         self.assertEqual([dinner[content]["card"]["language"] for content in ("en", "de", "el")], ["en-US", "de-DE", "el-GR"])
+
+    # A negotiation scenario has the same shape, with its chat type's own name, card labels, and rules
+    def test_a_negotiation_scenario_carries_its_chat_types_own_words(self) -> None:
+        self.api.force_authenticate(user=self.researcher)
+        hotel = self.variants_of(self.api.get(self.url).data["tasks"], "negotiation")["hotel_room"]["translations"]
+
+        for content in STUDY_CONTENTS:
+            scenario, card = NEGOTIATION_SCENARIOS[content]["hotel_room"], hotel[content]["card"]
+            with self.subTest(content=content):
+                self.assertEqual((card["kind"], card["title"], card["brief"], card["labels"]), ("negotiation", scenario.title, scenario.participant.brief, NEGOTIATION_CARD_LABELS[content]))
+                self.assertEqual(hotel[content]["avatar"]["brief"], scenario.avatar.brief)
+                self.assertEqual((hotel[content]["lines"]["rules"], hotel[content]["lines"]["closing"]), (NEGOTIATION_INTRO_RULES[content], scenario.closing_line))
 
     # A topic carries its opening in each language, and the same angles in all of them
     def test_a_topic_has_its_opening_and_angles(self) -> None:

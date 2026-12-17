@@ -26,7 +26,7 @@ import { AdminStudySession, AdminStudySessions                                  
 import { AdminRobotView                                                                                                 } from "@/pages";  // Experimental Buddy media
 import { Alert, Analysis, AnalysisFlagged, AvatarDemo, Chat, ChatAlbum, ChatDetails                                     } from "@/pages";
 import { Dashboard, DaySummary, Goal, History, Practice, PracticePage, Profile                                          } from "@/pages";
-import { ProgressSummary, Settings, StudySessionPage, Transcript, TranscriptPlayback, WeekSummary                       } from "@/pages";
+import { ProgressSummary, PropPreview, Settings, StudySessionPage, Transcript, TranscriptPlayback, WeekSummary          } from "@/pages";
 
 import Login    from "@/pages/Login";
 import Schedule from "@/pages/Schedule";
@@ -66,7 +66,8 @@ export default function App() {
             {/* Public Avatar Demo */}
             {/* -------------------------------------------------------------------------------- */}
             {/* Outside the login check, so it never asks the backend for an account */}
-            <Route path="/avatar-demo" element={<AvatarDemo />} />
+            <Route path="/avatar-demo"       element={<AvatarDemo  />} />
+            <Route path="/avatar-demo/props" element={<PropPreview />} />
 
             {/* -------------------------------------------------------------------------------- */}
             {/* Pages Inside the Login Check */}

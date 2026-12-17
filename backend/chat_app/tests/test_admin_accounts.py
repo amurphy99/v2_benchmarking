@@ -51,7 +51,7 @@ class AdminCreateAccountTests(TestCase):
         self.assertFalse(profile.save_audio_by_default)
         self.assertFalse(profile.run_biomarkers)
         self.assertEqual(profile.language, "en-US")
-        self.assertEqual(UserSettings.objects.get(profile=profile).modelChoice, "smiley")
+        self.assertEqual(UserSettings.objects.get(profile=profile).modelChoice, "robot")
         self.assertTrue (Goal.objects.filter(profile=profile).exists())
 
         # The password works at the real login endpoint

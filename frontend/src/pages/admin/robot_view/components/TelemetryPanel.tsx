@@ -6,11 +6,12 @@ Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
 The Telemetry tab under the chat history: the detail behind the few readings
 beside the camera image. The top picks out what matters for moving Buddy and
 for checking its sensors: the distances around the base, the seven ledge
-sensors, the battery, the wheel speeds, and the head motors' angles
-(`telemetryFields`). Under them are the video stream's numbers
-(`videoReadouts`). Below, each sensor source opens into a table of every field
-Buddy sent, under the SDK's names. A closed source draws no rows, so only an
-open one is redrawn as readings arrive. The folded connection details are last.
+sensors, the battery, the wheel speeds, the head motors' angles
+(`telemetryFields`), and where the wheels say Buddy is (`drivenPath`). Under them are the video stream's numbers
+(`videoReadouts`), and how well the vision program keeps up (`VisionRates`).
+Below, each sensor source opens into a table of every field Buddy sent, under the
+SDK's names. A closed source draws no rows, so only an open one is redrawn as
+readings arrive. The folded connection details are last.
 
 The tab's data comes from `TelemetryContext`, which `RobotConsole` fills: the
 tab is built by the page, outside the tree `RobotConsole` passes props down.
@@ -29,27 +30,20 @@ import      { useContext, useState } from "react";
 import      { useNow                 } from "@/hooks/useNow";
 import      { Pill                   } from "@/pages/admin/components/ui/Pill";
 import      { formatValue            } from "../mediaFrames";
-import type { LedgeReading           } from "../telemetryFields";
 import      { readLedges, readNumber } from "../telemetryFields";
 import      { TelemetryContext       } from "../useMediaViewer";
 import      { streamDetailRows       } from "../videoReadouts";
+import        LedgeDots                from "./LedgeDots";
 import        ProximityMap             from "./ProximityMap";
 import type { InputModeState         } from "./RobotStatePanel";
 import        RobotStatePanel          from "./RobotStatePanel";
+import        VisionRates              from "./VisionRates";
 
 // How often the reading-age labels refresh
 const SAMPLE_AGE_TICK_MS = 1_000;
 
 // Time without a new reading after which a source is marked stale
 const SAMPLE_STALE_MS = 2_000;
-
-// Dot color for each ledge sensor state
-const LEDGE_DOT: Record<LedgeReading, string> = {
-    missing : "border border-admin-borderStrong bg-transparent",
-    quiet   : "bg-status-live",
-    alarm   : "bg-status-error",
-    error   : "bg-status-paused",
-};
 
 
 // ================================================================================
@@ -60,7 +54,7 @@ export default function TelemetryPanel({inputMode}: {
     inputMode : InputModeState | null;   // From the primary chat socket's control state
 }): ReactElement {
     // What the viewer socket has sent
-    const {connected, session, robotState, arrivals, telemetry} = useContext(TelemetryContext);
+    const {connected, session, robotState, arrivals, path, telemetry, vision} = useContext(TelemetryContext);
 
     // The clock for reading ages, which sources are open, and the sources in a steady order
     const now                 = useNow(SAMPLE_AGE_TICK_MS);
@@ -84,6 +78,12 @@ export default function TelemetryPanel({inputMode}: {
         ["Head pitch / yaw",           `${formatValue(readNumber(head, "yesPosition"))}° / ${formatValue(readNumber(head, "noPosition"))}°`           ],
     ];
 
+    // Where the wheels say Buddy is, since the app started on it
+    if (path !== null) {
+        rows.push(["Driven (ahead / left)", `${path.now.x_m.toFixed(2)} m / ${path.now.y_m.toFixed(2)} m`]);
+        rows.push(["Turned left",           `${path.now.heading_deg.toFixed(0)}°`                         ]);
+    }
+
     // --------------------------------------------------------------------------------
     // Render
     // --------------------------------------------------------------------------------
@@ -99,10 +99,8 @@ export default function TelemetryPanel({inputMode}: {
             <div>
                 {/* Ledge sensors, in sensor order (where each one sits on the base is not known yet) */}
                 <div className="flex items-center justify-between gap-3 py-0.5 text-xs">
-                    <span className="text-admin-subtext" title="Green: quiet. Red: alarm. Amber: sensor error. Hollow: not reported.">Ledge sensors 1–7</span>
-                    <span className="flex items-center gap-1.5">
-                        {ledges.map((ledge: LedgeReading, index: number): ReactElement => <span key={index} title={`Sensor ${index + 1}: ${ledge}`} className={`h-2.5 w-2.5 rounded-full ${LEDGE_DOT[ledge]}`} />)}
-                    </span>
+                    <span className="text-admin-subtext" title="Green: quiet. Red: alarm. Amber: sensor error. Hollow: not reported. A dimmed dot is ignored by the page's warnings.">Ledge sensors 1–7</span>
+                    <LedgeDots ledges={ledges} tone="light" />
                 </div>
 
                 {rows.map(([label, value]: [string, string]): ReactElement => (
@@ -127,6 +125,8 @@ export default function TelemetryPanel({inputMode}: {
                     ))}
                 </div>
             </div>
+
+            <VisionRates vision={vision} />
 
             {/* -------------------------------------------------------------------------------- */}
             {/* Every Field, by Source */}

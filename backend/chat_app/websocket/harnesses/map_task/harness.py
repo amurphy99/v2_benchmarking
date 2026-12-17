@@ -29,15 +29,24 @@ What the user says over a reply is weighed by the shared overlap feature
 the turn. A reply cut off partway keeps its move, but a question it never got
 to ask (whether it's at the finish) no longer counts as asked.
 
-The participant's map goes out as a `task_card` frame when the chat starts. With
-the `cues` condition the avatar holds its own map, reads it while it works out
-each reply, every reply carries an avatar plan showing what it did on the map
-and the reaction it picked (`behaviors.py`), and the cues run (`cues.py`, and
-the shared `BackToListening`), including signs of listening at the user's
-pauses. With `no_cues` no plan is sent and the avatar only idles. Admin
-listeners get both maps and the avatar's path (`monitor_view`), and once the
-chat ends the participant's client is shown the avatar's map and the path it
-took (`reveal_view`).
+The participant's map goes out as a `task_card` frame when the chat starts. The
+avatar has a map of its own, at the level the chat's prop setting names
+(`features/props/`). In use (where a chat with cues starts), it holds the map,
+reads it while it works out each reply, each reply's plan shows what it did on
+the map, and its eyes follow the landmarks and directions the user names
+(`cues.py`). Shown (where a chat without cues starts), it only holds the map,
+lowered and unread. With none, it has no map at all. With the `cues` condition
+every reply also carries the reaction it picked (`behaviors.py`), and the
+avatar gives signs of listening at the user's pauses. Each plan goes out with
+the parts its chat shows (`avatar.prop_plan`). Without cues and with the map
+out of use, each plan goes out cut down to the conversation state it sets, so
+the avatar shows nothing of it. Admin listeners get both maps and the avatar's
+path (`monitor_view`), and once the chat ends the participant's client is shown
+the avatar's map and the path it took (`reveal_view`).
+
+The avatar's conversation state follows the turn in both conditions (the shared
+`TurnState` cue, and each plan in `behaviors.py`). With the state lights on
+(`features/state_lights/`), an avatar drawn with lights shows a light for it.
 
 The chat runs in English, German, or Greek (`harnesses/languages.py`). Both maps
 are named in the chat's language (`maps.py`), each turn is read with that
@@ -54,29 +63,32 @@ import logging, time
 logger = logging.getLogger(__name__)
 
 # From this project
-from ....services.llm.chat_utilities import prepare_LLM_messages
-from ....services.logging_utils      import RESET, BOLD, UNBOLD, LLM_MAIN
-from   ..avatar                      import send_avatar_plan, send_avatar_setup
-from   ..base                        import ChatHarness, ResponseOutcome, TurnAttempt
-from   ..cues                        import BackToListening
-from   ..features.intro.flow         import Intro, intro_after_cut_off, intro_record
-from   ..features.overlap.cue        import Overlap
-from   ..features.reply_gate.gate    import MisheardCheck, ReplyGate, TurnEndCheck
-from   ..languages                   import content_languages
-from    .behaviors                   import intro_plan, reply_plan, setup_for, start_plan, thinking_plan
-from    .config                      import MAP_TASK_HOLD_SEC
-from    .cues                        import DirectionGlance, LandmarkGlance, MapTaskBackchannels
-from    .finish                      import finish_step
-from    .geometry                    import approach, beside, step
-from    .map_task_api                import MapTaskAPIError, get_map_task_api
-from    .maps                        import Point, follower_view, giver_view, load_map
-from    .pipelines                   import ROUTE_PIPELINES
-from    .prompts                     import MAP_TASK_INTRO, MAP_TASK_TURN_END_NOTES, misheard_notes
-from    .response_models             import NO_MOVE, FollowerReply
-from    .understanding               import TurnReading, read_turn
+from ....services.llm.chat_utilities  import prepare_LLM_messages
+from ....services.logging_utils       import RESET, BOLD, UNBOLD, LLM_MAIN
+from   ..avatar                       import prop_plan, send_avatar_plan, send_avatar_setup
+from   ..base                         import ChatHarness, ResponseOutcome, TurnAttempt
+from   ..cues                         import BackToListening, TurnState
+from   ..features.intro.flow          import Intro, intro_after_cut_off, intro_record
+from   ..features.overlap.cue         import Overlap
+from   ..features.props.setting       import PROP_LEVELS_WITH_PROP, PropSetting
+from   ..features.reply_gate.gate     import MisheardCheck, ReplyGate, TurnEndCheck
+from   ..features.state_lights.lights import StateLights
+from   ..languages                    import content_languages
+from    .behaviors                    import MAP_TASK_PROP, intro_plan, reply_plan, setup_for, start_plan, thinking_plan
+from    .config                       import MAP_TASK_HOLD_SEC
+from    .cues                         import DirectionGlance, LandmarkGlance, MapTaskBackchannels
+from    .finish                       import finish_step
+from    .geometry                     import approach, beside, step
+from    .map_task_api                 import MapTaskAPIError, get_map_task_api
+from    .maps                         import Point, follower_view, giver_view, load_map
+from    .pipelines                    import ROUTE_PIPELINES
+from    .prompts                      import MAP_TASK_INTRO, MAP_TASK_TURN_END_NOTES, misheard_notes
+from    .response_models              import NO_MOVE, FollowerReply
+from    .understanding                import TurnReading, read_turn
 
 if TYPE_CHECKING:
     from ...consumers.consumers                 import ChatConsumer
+    from  ..avatar                              import AvatarPlan
     from  ..base                                import CutOffReply, MonitorView, RevealView, SpeechRoute
     from  ..features.intro.flow                 import IntroState, IntroTurn
     from  ..features.reply_gate.response_models import Clarify
@@ -129,10 +141,11 @@ class MapTaskState:
 # Follow the user's directions on the avatar's map, one turn at a time
 class MapTaskHarness(ChatHarness):
     NAME       = "map_task"
-    CONDITIONS = ("cues", "no_cues")
-    VARIANTS   = MAP_TASK_VARIANTS
-    FEATURES   = (MapTaskBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME)
-    LANGUAGES  = MAP_TASK_LANGUAGES
+    CONDITIONS  = ("cues", "no_cues")
+    VARIANTS    = MAP_TASK_VARIANTS
+    FEATURES    = (MapTaskBackchannels.NAME, TurnEndCheck.NAME, MisheardCheck.NAME, Overlap.NAME, StateLights.NAME)
+    PROP_LEVELS = PROP_LEVELS_WITH_PROP
+    LANGUAGES   = MAP_TASK_LANGUAGES
 
     # The context starts empty (the intro opens the chat, or the user's first direction does)
     CONTEXT_OPENER = None
@@ -151,16 +164,21 @@ class MapTaskHarness(ChatHarness):
         condition : str,           # Cue set it runs
         variant   : str,           # The map it runs
         language  : ChatLanguage,  # Language the whole chat runs in
+        avatar    : str = "",      # The avatar the client shows ("" when it didn't say)
     ) -> None:
-        super().__init__(consumer, condition=condition, variant=variant, language=language)
+        super().__init__(consumer, condition=condition, variant=variant, language=language, avatar=avatar)
         self.task_map     = MAP_TASK_MAPS[language.content][variant]
         self.intro        = Intro(self, MAP_TASK_INTRO[language.content])
         self.state        = MapTaskState(position=self.task_map.start, path=(self.task_map.start,), intro=self.intro.initial_state())
         self.with_cues    = (condition == "cues")
-        self.backchannels = MapTaskBackchannels(self)
+        self.state_lights = StateLights(self, self.send_setup)
+        self.backchannels = MapTaskBackchannels(self, self.state_lights)
         self.overlap      = Overlap(self)
-        self.cues         = [self.backchannels, self.overlap]
-        if self.with_cues: self.cues += [BackToListening(self), LandmarkGlance(self), DirectionGlance(self)]
+        self.props        = PropSetting(self, held=MAP_TASK_PROP)
+
+        # The cues every chat has (a cancelled reply's plan goes out as the chat shows it, and the two
+        # glances act only while the map is in use)
+        self.cues = [TurnState(self), self.backchannels, self.overlap, BackToListening(self, shown=self.shown), LandmarkGlance(self), DirectionGlance(self)]
 
         # Every reply to finished speech is checked first (each check runs in the conditions its switch lists)
         self.reply_gate = ReplyGate(
@@ -171,14 +189,22 @@ class MapTaskHarness(ChatHarness):
         )
 
         # The shared features a command can switch partway through the chat, by name
-        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap)}
+        self.features = {feature.NAME: feature for feature in (self.backchannels, *self.reply_gate.checks, self.overlap, self.state_lights)}
 
-    # Connection ready: the avatar's setup (with its signs' sound), the map, and the intro's turn
+    # Connection ready: the avatar's setup and start, the participant's map, and the intro's turn
+    # (it starts idle, holding its map unless the chat's prop is set to none)
     async def start(self) -> None:
-        await send_avatar_setup(self.consumer, setup_for(self.with_cues, await self.backchannels.sounds()))
-        if self.with_cues: await send_avatar_plan(self.consumer, start_plan())
+        await self.send_setup()
+        await send_avatar_plan(self.consumer, self.shown(start_plan()))
+        self.props.live = True
         await self.consumer.send_json({"type": "task_card", "data": {"kind": "map_task", **giver_view(self.task_map)}})
         if self.state.intro is not None: self.request_turn()
+
+    # The avatar's setup: its condition's settings, the signs' sound (even while they are off), and each state's
+    # light while those are on (sent again when the state lights are switched partway through the chat)
+    async def send_setup(self) -> None:
+        await send_avatar_setup(self.consumer, setup_for(self.with_cues, await self.backchannels.sounds(), self.state_lights.table()))
+        self.state_lights.live = True
 
     # --------------------------------------------------------------------------------
     # The intro first, then read each turn against the map and reply through the reply gate
@@ -202,9 +228,9 @@ class MapTaskHarness(ChatHarness):
         started  = time.monotonic()
         pipeline = ROUTE_PIPELINES[reading.route]
 
-        # With cues, the avatar raises its map and reads it while it works out the reply
+        # The avatar thinks while it works out the reply, raising and reading its map while it is in use
         # (published from here, not from a cue, so it always goes out before the reply's own plan)
-        if self.with_cues: await attempt.publish_plan(thinking_plan(self.turn_number, reading))
+        await attempt.publish_plan(self.shown(thinking_plan(self.turn_number, reading, self.props.used)))
 
         # A failed call gets the scripted line and no move (see this directory's README)
         try: reply = await pipeline(get_map_task_api(), reading, prepare_LLM_messages(attempt.context))
@@ -230,7 +256,7 @@ class MapTaskHarness(ChatHarness):
         if finish.ended is not None: logger.info(f"{LLM_MAIN}[Map Task] The task ends: {BOLD}{finish.ended}{UNBOLD}.{RESET}")
 
         # The state once the reply is saved, and the chat's close after it when the task ended
-        plan  = reply_plan(self.turn_number, reading, reply, self.state.position, path, finish) if self.with_cues else None
+        plan  = self.shown(reply_plan(self.turn_number, reading, reply, self.state.position, path, finish))
         state = MapTaskState(
             position     = position,
             path         = (*self.state.path, *path),
@@ -244,8 +270,12 @@ class MapTaskHarness(ChatHarness):
     # An intro reply: the avatar stays where it is, records no reply, and only the intro moves on
     def _intro_outcome(self, turn: IntroTurn) -> ResponseOutcome:
         state = replace(self.state, intro=turn.state)
-        plan  = intro_plan(self.turn_number, turn.move) if self.with_cues else None
+        plan  = self.shown(intro_plan(self.turn_number, turn.move))
         return ResponseOutcome(message=turn.message, state=state, avatar_plan=plan, task_snapshot=self.history_view(state))
+
+    # A plan as this chat shows it: the cues' part with cues, and what the map's level leaves of the map
+    def shown(self, plan: AvatarPlan) -> AvatarPlan:
+        return prop_plan(plan, self.with_cues, self.props.level)
 
     # Resolve a move to its actual waypoints, removing only consecutive repeated points
     def _movement_path(self, move: Move) -> tuple[Point, ...]:

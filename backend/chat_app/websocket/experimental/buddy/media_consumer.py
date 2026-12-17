@@ -12,8 +12,9 @@ late sees it at once.
 Buddy turns Video off after 3 s without a command from the backend, so while
 media runs the backend sends `get_media_state` every second (the heartbeat).
 Every ack Buddy sends carries its state, which the viewers get too. A viewer's
-command (a head look, a wheel step, the wheel stop, the frame rate) goes to Buddy
-under a backend ID, and Buddy's ack goes back to that viewer alone.
+command (a head look or drive, a wheel step or drive, a stop for either, the
+frame rate) goes to Buddy under a backend ID, and Buddy's ack goes back to that
+viewer alone.
 
 Each heartbeat and each relayed command is timed from its send to Buddy's ack.
 Those times, and an estimate of how far Buddy's clock is from the backend's, go
@@ -39,9 +40,9 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 from ....services            import logging_utils as lu
 from  ...services.bg_helpers import fire_and_log
 from    .config              import (
-    BM_H, BM_R, BUDDY_TAG, CLOCK_OFFSET_SAMPLES, HEARTBEATS_AWAITED_KEEP, MEDIA_HEARTBEAT_INTERVAL_SEC,
-    MEDIA_PARENT_ENDED_CLOSE_CODE, MEDIA_PROTOCOL_VERSION, MEDIA_VIEWER_GROUP, RECENT_READING_SHARE,
-    UNAUTHENTICATED_CLOSE_CODE,
+    BM_H, BM_R, BUDDY_TAG, CLOCK_OFFSET_SAMPLES, HEARTBEATS_AWAITED_KEEP, HELD_COMMANDS,
+    MEDIA_HEARTBEAT_INTERVAL_SEC, MEDIA_PARENT_ENDED_CLOSE_CODE, MEDIA_PROTOCOL_VERSION, MEDIA_VIEWER_GROUP,
+    RECENT_READING_SHARE, UNAUTHENTICATED_CLOSE_CODE,
 )
 from    .primary_hooks       import attach_media, connection_id_of, detach_media, live_primary, session_media_channel
 
@@ -85,6 +86,7 @@ class BuddyMediaConsumer(AsyncWebsocketConsumer):
         self.heartbeat_task   = None
         self.heartbeat_count  = 0
         self.command_count    = 0
+        self.last_held        = {}           # Newest body of each held command, by name (their repeats are not logged)
         self.images_forwarded = 0
 
         # Timing: what waits for Buddy's ack, and the running totals behind the averages
@@ -307,6 +309,11 @@ class BuddyMediaConsumer(AsyncWebsocketConsumer):
             page_rtt_ms       = event["page_rtt_ms"],
         )
         await self._send_json({"type": "command", "data": {"id": command_id, "name": event["name"], "data": event["data"]}})
+
+        # The page repeats a held command five times a second while a key is held, so log it only when it changes
+        if event["name"] in HELD_COMMANDS:
+            if event["data"] == self.last_held.get(event["name"]): return
+            self.last_held[event["name"]] = event["data"]
         logger.info(f"{BUDDY_TAG} Command {BM_H}{event['name']}{BM_R} sent to Buddy for session {BM_H}{self.session_id}{BM_R}.{lu.RESET}")
 
     # Viewer frame for the media session's lifecycle

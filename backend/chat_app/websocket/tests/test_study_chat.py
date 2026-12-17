@@ -4,7 +4,8 @@ A study step's chat on its socket: what it runs, what is refused, how it ends.
 `backend.chat_app.websocket.tests.test_study_chat`
 
 A study account opens a chat with `study_step` alone, and the step supplies the
-chat type, condition, variant, and every feature switch. These tests connect
+chat type, condition, variant, every feature switch, and the level of the
+avatar's prop. These tests connect
 real chat sockets (with the recognizer, the recording, the sounds, and the
 opening turn replaced) to check what such a chat records, that anything else a
 study account or a `study_step` asks for closes with `4005`, that each way a
@@ -150,17 +151,35 @@ class StudyStepChatTests(StudyChatTestCase):
         step_id, = await db_s2a(self.start_session)([chat_step(condition="no_cues", features=switches, subtitles=True, avatar="robot")])
         socket   = await self.open_step(step_id, avatar="smiley", subtitles="off")
 
-        # The chat starts with the step's switches, whatever its condition would set
-        self.assertEqual((await self.command(socket, "get_control_state"))["state"]["features"], switches)
+        # The chat starts with the step's switches, whatever its condition would set (its avatar has no prop)
+        state = (await self.command(socket, "get_control_state"))["state"]
+        self.assertEqual((state["features"], state["prop"]), (switches, "none"))
         self.assertEqual(await self.end_reason_after(socket), "disconnected")
 
         # Its run: the step, what ran, and how the step said to show it (not what the client reported)
         chat = await db_s2a(self.latest_chat)()
-        self.assertEqual((chat.chat_type, chat.run.condition, chat.run.variant, chat.run.features), ("speech_elicitation", "no_cues", "pet_person", switches))
+        self.assertEqual((chat.chat_type, chat.run.condition, chat.run.variant, chat.run.features, chat.run.prop), ("speech_elicitation", "no_cues", "pet_person", switches, "none"))
         self.assertEqual((chat.run.study_step_id, chat.run.avatar, chat.run.subtitles, chat.run.language), (step_id, "robot", True, "en-US"))
 
         # A study step's chat is never a debug session, though the account's switch is on
         self.assertFalse(chat.debug_mode)
+
+    # A step's prop level is its chat's, whatever its condition would start it at: with cues and no prop, the avatar
+    # never picks its map up, the run records the level, and neither command of the chat's own can set another
+    async def test_a_steps_prop_level_is_its_chats(self) -> None:
+        step_id, = await db_s2a(self.start_session)([chat_step(chat_type="map_task", variant="demo", prop="none")])
+        socket, accepted, _ = await self.open_chat(str(step_id))
+        self.assertTrue(accepted)
+        self.assertEqual((await self.next_frame(socket, "avatar_plan"))["steps"], [{"state": "idle"}])
+        self.assertEqual((await self.command(socket, "get_control_state"))["state"]["prop"], "none")
+
+        ack = await self.command(socket, "set_prop", data={"level": "used"}, command_id="prop")
+        self.assertEqual((ack["ok"], ack["state"]["prop"]), (False, "none"))
+        self.assertIn("study step", ack["message"])
+        await socket.disconnect(timeout=SOCKET_TIMEOUT_SEC)
+
+        chat = await db_s2a(self.latest_chat)()
+        self.assertEqual((chat.chat_type, chat.run.condition, chat.run.prop), ("map_task", "cues", "none"))
 
     # A step that leaves the avatar to the account records the one the client showed
     async def test_an_avatar_the_step_leaves_open_is_the_clients(self) -> None:
@@ -174,7 +193,7 @@ class StudyStepChatTests(StudyChatTestCase):
         step_id, = await db_s2a(self.start_session)([{"kind": "chat", "chat_type": "unguided"}])
         await (await self.open_step(step_id)).disconnect(timeout=SOCKET_TIMEOUT_SEC)
         chat = await db_s2a(self.latest_chat)()
-        self.assertEqual((chat.chat_type, chat.run.study_step_id, chat.run.condition, chat.run.variant, chat.run.features), ("unguided", step_id, "", "", {}))
+        self.assertEqual((chat.chat_type, chat.run.study_step_id, chat.run.condition, chat.run.variant, chat.run.features, chat.run.prop), ("unguided", step_id, "", "", {}, ""))
 
     # A study step's chat keeps its switches: neither its own client nor a listener can change one
     async def test_a_study_chats_features_cannot_be_switched(self) -> None:

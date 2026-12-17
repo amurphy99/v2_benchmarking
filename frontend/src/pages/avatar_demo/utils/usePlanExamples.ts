@@ -13,7 +13,8 @@ dropped, but a reply already playing plays on.
 An example with a reply plays the sample reply as a new reply: its text
 "arrives" at `textAtMs` (the plans see it as the reply's `llm_response`), and
 its audio follows after the same "speech synthesis" wait as the page's
-simulated turn. The page shows "speaking" while it plays, then "listening".
+simulated turn, or after the example's own (`synthMs`), for a turn that runs
+at a chat's pace. The page shows "speaking" while it plays, then "listening".
 
 Every plan asks for its "end" feedback and carries the run's number as its
 `turn`, so the page can log how each run ended: finished (its last plan
@@ -174,13 +175,15 @@ export function usePlanExamples(
         for (const frame of frames.filter((later: ExampleFrame) => later.atMs > 0)) current.timers.push(window.setTimeout(() => send(current, frame), frame.atMs));
 
         // 3) Its reply: the text arrives after any frames sent then, and the audio once it is "synthesized"
+        //    (an example can give its own wait for that, to run at a chat's pace)
         if (example.reply !== null) {
-            const responseId = latestRef.current.replies.nextId();
-            current.timers.push(window.setTimeout(() => latestRef.current.plans.noteReplyText(responseId), example.reply.textAtMs));
+            const {textAtMs, synthMs} = example.reply;
+            const responseId          = latestRef.current.replies.nextId();
+            current.timers.push(window.setTimeout(() => latestRef.current.plans.noteReplyText(responseId), textAtMs));
             current.timers.push(window.setTimeout(() => {
                 replyStepRef.current = "waiting";
                 latestRef.current.replies.play(responseId);
-            }, example.reply.textAtMs + DEMO_TURN_SYNTH_MS));
+            }, textAtMs + (synthMs ?? DEMO_TURN_SYNTH_MS)));
         }
 
         // 4) The frames due now

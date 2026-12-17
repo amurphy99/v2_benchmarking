@@ -26,7 +26,14 @@ MEDIA_PROTOCOL_VERSION       = 1    # Reported in every media ack
 MEDIA_HEARTBEAT_INTERVAL_SEC = 1.0  # Buddy turns media off after 3 s without a backend command
 
 # Robot commands an admin viewer may send (each goes to Buddy, whose ack returns to that viewer alone)
-VIEWER_COMMANDS = ("move_head", "move_wheels", "stop_wheels", "set_video_config")
+VIEWER_COMMANDS = ("move_head", "drive_head", "stop_head", "move_wheels", "drive_wheels", "stop_wheels", "set_video_config")
+
+# Robot commands the page repeats five times a second while a key is held (only a change of body is logged)
+HELD_COMMANDS = ("drive_head", "drive_wheels")
+
+# Frames viewers pass to one another: the vision program's results, and the pages' commands to it
+# (the program is one more viewer, and its messages are described in this folder's README)
+VISION_FRAMES = ("vision", "vision_motion", "vision_status", "room_map", "vision_command")
 
 # Link timing (how long Buddy takes to answer, and how far its clock is from the backend's)
 HEARTBEATS_AWAITED_KEEP = 16     # Unanswered heartbeats whose send time is kept (older ones are dropped untimed)

@@ -26,9 +26,9 @@ A chat step's attempts are the chats whose run names the step
 (`ChatRun.study_step`). Every attempt is kept and numbered. After a restart, the
 earlier ones stay on record but no longer decide the step's state.
 
-A session runs in one language, and starts only when everything in its protocol
-has that language. A pilot session is the one exception: a questionnaire or a
-text page that isn't translated yet is shown to it in English (`shown_file`).
+A session runs in one language, and starts only when every chat type in its
+protocol runs in that language. A questionnaire or a text page that isn't
+translated into it yet is shown in English (`shown_file`).
 
 What the participant's own page is sent about its session is built in
 `participant_view.py`.
@@ -104,6 +104,7 @@ class StepChat:
     condition   : str              # Its cue set
     variant     : str              # Its task content
     features    : dict[str, bool]  # Each of the chat type's shared features, on or off
+    prop        : str              # The level its avatar's prop is set to ("" for a chat type without the setting)
     language    : str              # The session's language, which the chat runs in
     avatar      : str              # The avatar the step fixes ("" leaves it to the client)
     subtitles   : bool             # Whether the participant's page shows the caption
@@ -114,37 +115,37 @@ class StepChat:
 # Starting a Session
 # ================================================================================
 # A protocol's steps as a session in one language runs them, each whole
-def runnable_steps(steps: object, language_tag: str, pilot: bool) -> list[dict[str, object]]:
+def runnable_steps(steps: object, language_tag: str) -> list[dict[str, object]]:
     """
     A protocol is checked again as a session starts, because a file or a variant removed
     since it was saved is still in its steps. Raises `StudyRefused`, with one sentence for
-    each problem, when it has no steps, a step no longer passes `check_steps`, or anything
-    in it lacks the account's language (so nobody is shown another one).
+    each problem, when it has no steps, a step no longer passes `check_steps`, or a chat
+    type in it doesn't run in the account's language.
 
-    A pilot session may start with a questionnaire or a text page that isn't translated
-    yet, and is shown the English file (`shown_file`). A chat type that doesn't run in
-    the language refuses a pilot too.
+    A questionnaire or a text page that isn't translated yet doesn't refuse a session:
+    the English file is shown instead (`shown_file`), and the start form warns of it.
+
+    TODO: This lets the German and Greek study sessions be tried while their files are
+          still being translated. Before real data collection, refuse an untranslated
+          file again (a pilot session excepted).
     """
     try:                             checked = check_steps(steps)
     except StepsRejected as refused: raise StudyRefused(*refused.problems) from refused
     if len(checked) == 0: raise StudyRefused("This protocol has no steps yet.")
 
-    # The account's language must be one chats run in, and every step must have it
+    # The account's language must be one chats run in, and every chat step must run in it
     language = CHAT_LANGUAGES.get(language_tag)
     if language is None: raise StudyRefused(f"This account's language ({dict(Profile.LANGUAGE_CHOICES)[language_tag]}) isn't one a study session can run in.")
 
-    problems = [f"Step {position + 1}: {lack}." for position, step in enumerate(checked) if (lack := _lacks_language(step, language, pilot)) is not None]
+    problems = [f"Step {position + 1}: {lack}." for position, step in enumerate(checked) if (lack := _lacks_language(step, language)) is not None]
     if problems: raise StudyRefused(*problems)
     return checked
 
-# What one step lacks in a language (None when it has everything, or a pilot can do without it)
-def _lacks_language(step: dict[str, object], language: ChatLanguage, pilot: bool) -> str | None:
-    if step["kind"] == "chat":
-        harness = CHAT_TYPES[step["chat_type"]]
-        return None if (language.code in harness.LANGUAGES) else f"the chat type `{harness.NAME}` doesn't run in {language.name}"
-
-    if pilot or (not lacks_translation(language.code, step)): return None
-    return f"`{_step_file(step)[1]}` has no {language.name} translation yet (a pilot session can show it in English)"
+# What one step lacks in a language (None when it runs in it, and for any step but a chat)
+def _lacks_language(step: dict[str, object], language: ChatLanguage) -> str | None:
+    if step["kind"] != "chat": return None
+    harness = CHAT_TYPES[step["chat_type"]]
+    return None if (language.code in harness.LANGUAGES) else f"the chat type `{harness.NAME}` doesn't run in {language.name}"
 
 
 # --------------------------------------------------------------------------------
@@ -163,19 +164,13 @@ def lacks_translation(language_tag: str, config: dict[str, object]) -> bool:
 # The copy of its file a questionnaire or text page step shows, and the language that copy is in
 def shown_file(session: StudySession, config: dict[str, object]) -> tuple[Questionnaire | TextPage, str]:
     """
-    A session shows a file in its own language. A pilot session whose language the file
-    isn't translated into yet shows the English one, and the language returned is then
-    `DEFAULT_CHAT_LANGUAGE`, so a questionnaire's answers record what was read. A session
-    that isn't a pilot never gets another language: it could not start without its own.
+    A session shows a file in its own language. A file not translated into it yet shows
+    the English one, and the language returned is then `DEFAULT_CHAT_LANGUAGE`, so a
+    questionnaire's answers record what was read.
     """
     files, file_id = _step_file(config)
-    if session.is_pilot and lacks_translation(session.language, config): return files[file_id][SOURCE_CONTENT], DEFAULT_CHAT_LANGUAGE
+    if lacks_translation(session.language, config): return files[file_id][SOURCE_CONTENT], DEFAULT_CHAT_LANGUAGE
     return files[file_id][CHAT_LANGUAGES[session.language].content], session.language
-
-# Whether a session must stay a pilot: one of its pages is, or was, shown in English
-def pilot_only(session: StudySession) -> bool:
-    shown_another = QuestionnaireResponse.objects.filter(step__session=session).exclude(language=session.language).exists()
-    return shown_another or any(lacks_translation(session.language, step.config) for step in session.steps.all())
 
 
 # ================================================================================
@@ -235,8 +230,8 @@ class StudyService:
     ) -> StudySession:
         """
         Raises `StudyRefused` when the account is already in a session, or when the protocol
-        can't run as it is in the account's language (`runnable_steps`; a pilot may start
-        with files that aren't translated yet).
+        can't run as it is in the account's language (`runnable_steps`; a file that isn't
+        translated yet is shown in English instead).
         """
         # One participant at a time on an account (its row is locked, so two starts can't both pass)
         account = Profile.objects.select_for_update().get(id=profile.id)
@@ -244,7 +239,7 @@ class StudyService:
         if running is not None: raise StudyRefused(f"This account is already in a session (participant {running.participant_code}). End that session first.")
 
         # The session, in the language the account has now, and its copy of each step
-        steps   = runnable_steps(protocol.steps, account.language, is_pilot)
+        steps   = runnable_steps(protocol.steps, account.language)
         session = StudySession.objects.create(
             profile          = account,
             protocol         = protocol,
@@ -355,7 +350,7 @@ class StudyService:
         session, step, state = _participants_step(user, step_id)
         if (step.kind != "questionnaire") or (state != "ready"): raise StudyRefused("This step isn't a questionnaire waiting for answers.")
 
-        # Checked against the file as the participant was shown it (a pilot's may be the English one)
+        # Checked against the file as the participant was shown it (the English one, when it isn't translated yet)
         questionnaire, shown_in = shown_file(session, step.config)
         errors                  = answer_errors(questionnaire, answers)
         if errors: raise AnswersRefused(errors)
@@ -408,6 +403,7 @@ class StudyService:
             condition   = config["condition"],
             variant     = config["variant"],
             features    = config["features"],
+            prop        = config["prop"],
             language    = session.language,
             avatar      = config["avatar"],
             subtitles   = config["subtitles"],

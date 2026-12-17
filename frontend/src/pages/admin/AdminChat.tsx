@@ -29,7 +29,7 @@ robots we also have configured to work with our system), such as expressions
 (e.g. happy, sad, thinking) or movements (e.g. nodding yes or no). A chat type
 that sends a task view gets its own tab ("Map" for the Map Task: both maps and
 where the avatar has been). "Timing" shows each reply's stages and the waits
-the participant heard (the latest one's delay is also a header pill), from the
+the participant heard (the latest one is also a header pill), from the
 backend's `reply_timing` frames. "Biomarkers" holds the live biomarker scores,
 and shows only when the participant's chats run biomarkers.
 
@@ -57,6 +57,8 @@ import      { SessionInfo              } from "@/hooks/chat-listener/data_utils/
 import      { useLocalChatSession      } from "@/hooks/live-chat";
 import      { useLocalBiomarkers       } from "@/hooks/chat-listener/data_utils/useLocalBiomarkers";
 import type { TaskMonitor              } from "@/hooks/chat-listener/data_utils/taskMonitor";
+import      { hasProp                  } from "@/pages/chat/chatModes";
+import      { TIMING_LABELS            } from "@/pages/common/debug/debugLabels";
 import      { formatMs, useChatTimings } from "@/pages/common/debug/useChatTimings";
 
 // Components
@@ -120,6 +122,7 @@ export function AdminChat() {
                 response_mode     : st?.response_mode     ?? s.response_mode,
                 recording_enabled : st?.recording_enabled ?? s.recording_enabled,
                 features          : st?.features          ?? s.features,
+                prop              : st?.prop              ?? s.prop,
             }));
         },
         onRecordingStatus : (st)   => {
@@ -147,6 +150,7 @@ export function AdminChat() {
         response_mode     : "automatic",
         recording_enabled : false,
         features          : {},
+        prop              : "",
     });
 
     // Ack routing (useCommandAcks registers a handler; useChatListener calls it)
@@ -169,14 +173,17 @@ export function AdminChat() {
     const robotViewButton = (sessionInfo?.source === "buddyrobot") ? <AdminButton size="sm" variant="outline" onClick={() => navigate(`/admin/chat/${id}/robot`)}>Robot view</AdminButton> : null;
 
     // The participant's latest wait for a reply, and the chat's average (once a reply's audio has started)
-    const delayPill = (timings.delay.last !== null) ? <Pill label="Reply delay" value={`${formatMs(timings.delay.last)} · avg ${formatMs(timings.delay.average)}`} /> : null;
+    const delayPill = (timings.delay.last !== null) ? <Pill label={TIMING_LABELS.delay.label} value={`${formatMs(timings.delay.last)} · typical ${formatMs(timings.delay.typical)}`} /> : null;
 
     // End the chat normally, after asking (nothing is left to end once the participant's side closed)
     const endChat       = (): void => { if (window.confirm(END_CHAT_QUESTION)) actions.endChat(); };
     const endChatButton = <AdminButton disabled={!connected || pending.end_chat || (streamStatus === "ended")} iconLeft={<LuSquare aria-hidden="true" size={14} />} onClick={endChat} size="sm" variant="outline">{pending.end_chat ? "Ending..." : "End chat"}</AdminButton>;
 
-    // A study step's chat keeps the feature switches its step set (the frame names the step it runs as)
+    // A study step's chat keeps its step's feature switches and prop level (the frame names the step)
     const featuresLocked = (sessionInfo !== null) && (typeof sessionInfo.study_step === "number");
+
+    // The chat's type, for what its avatar's prop can be set to ("" until the page is told)
+    const chatType = sessionInfo?.chat_type ?? "";
 
     // ================================================================================
     // UI Components
@@ -213,6 +220,7 @@ export function AdminChat() {
                     <div className="shrink-0">
                         <AdminControlsPanel
                             connected            = {connected}
+                            chatType             = {chatType}
                             controlState         = {controlState}
                             pending              = {pending}
                             actions              = {actions}
@@ -232,7 +240,7 @@ export function AdminChat() {
                     onEmotion        = {actions.robotEmotion}
                     onAnimation      = {actions.robotAnimation}
                     taskTab          = {taskTab}
-                    timingPanel      = {<LiveTimingPanel replies={replies} timings={timings} />}
+                    timingPanel      = {<LiveTimingPanel replies={replies} timings={timings} withProp={hasProp(chatType)} />}
                     showBiomarkers   = {showBiomarkers}
                     series           = {series}
                 />

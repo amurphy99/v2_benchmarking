@@ -210,6 +210,7 @@ async def record_cut_off(
     words      = sent.text.split()
     heard      = sent.words_heard(heard_ms)
     stopped_at = received_at - timedelta(milliseconds=paused_ms)
+    if heard_ms > 0: consumer._avatar_quiet_at = stopped_at
 
     # 2) With only a word or two left, the reply counts as said: it ended where it was cut
     if (heard > 0) and ((len(words) - heard) <= CUT_OFF_SAID_WITHIN_WORDS):
@@ -279,19 +280,22 @@ def expect_cut_off(consumer: ChatConsumer, sent: SentReply) -> None:
         fire_and_log(record_cut_off(consumer, sent.response_id, heard_ms=0, paused_ms=0, received_at=datetime.now(timezone.utc)), name="chat::unheard_reply")
 
 # Wait for the cut-off of a reply the backend cut off, so a reply attempt starts from what was heard
-async def settle_cut_off(consumer: ChatConsumer) -> None:
+# (returns whether it had to wait)
+async def settle_cut_off(consumer: ChatConsumer) -> bool:
     """
     The report usually arrives well before the user's next utterance is final, so this
     rarely waits. A cancelled attempt leaves the wait to the next, up to the same deadline.
     """
     pending = consumer._cut_off_pending
-    if pending is None: return
+    if pending is None: return False
 
+    waited = not pending.recorded.is_set()
     try:
         async with asyncio.timeout_at(pending.deadline): await pending.recorded.wait()
     except TimeoutError:
         logger.warning(f"{CC_MAIN} No cut-off report came for reply {CC_H}{pending.response_id}{CC_R}, so it stays as it was saved.{RESET}")
     consumer._cut_off_pending = None
+    return waited
 
 
 # --------------------------------------------------------------------------------
