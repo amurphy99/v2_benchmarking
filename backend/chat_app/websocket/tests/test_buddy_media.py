@@ -394,7 +394,7 @@ class MediaSocketTests(BuddyChatTestCase):
         self.assertEqual((ack["timing"]["name"], ack["timing"]["page_rtt_ms"]), ("move_head", 40))
         self.assertEqual(ack["timing"]["total_ms"], ack["timing"]["robot_ms"] + 40)
 
-    # A wheel step, a drive, the wheel stop, and a frame rate change are relayed the same way, body and all
+    # A head drive, the head stop, a wheel step, a drive, the wheel stop, and a frame rate change are relayed the same way, body and all
     async def test_wheel_and_video_commands_are_relayed(self) -> None:
         primary, connection_id, session_id = await self.open_probed_primary()
         media,  _, _ = await self.open_media (connection_id, self.robot_user)
@@ -402,7 +402,7 @@ class MediaSocketTests(BuddyChatTestCase):
         media_session_id = await self.start_media(media)
 
         # Buddy accepts each one; the viewer gets each ack under the ID it chose
-        sent    = {"move_wheels": {"direction": "forward"}, "drive_wheels": {"forward": 1, "left": 0}, "stop_wheels": None, "set_video_config": {"fps": 10}}
+        sent    = {"drive_head": {"pitch": 1, "yaw": -1}, "stop_head": None, "move_wheels": {"direction": "forward"}, "drive_wheels": {"forward": 1, "left": 0}, "stop_wheels": None, "set_video_config": {"fps": 10}}
         relayed = {}
         for name, body in sent.items():
             await viewer.send_json_to({"type": "command", "data": {"id": name, "name": name, "data": body}})

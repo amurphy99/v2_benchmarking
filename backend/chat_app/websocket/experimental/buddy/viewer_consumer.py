@@ -10,11 +10,11 @@ broadcasts: images as binary messages (Buddy's unchanged `BMV1` bytes), and
 `media_session`, `media_status`, and `telemetry` as JSON.
 
 The page sends `ping` (which also keeps the proxy from closing a quiet socket)
-and robot commands: head looks, wheel steps and drives, the wheel stop, and the
-frame rate. Anyone who may watch may send them. A command goes to Buddy's media
-socket, and Buddy's ack comes back to this viewer alone. Each ping carries the
-round trip the page measured from its last one, which the media socket adds to a
-command's own time for the total the page shows.
+and robot commands: head looks and drives, wheel steps and drives, a stop for
+each, and the frame rate. Anyone who may watch may send them. A command goes to
+Buddy's media socket, and Buddy's ack comes back to this viewer alone. Each ping
+carries the round trip the page measured from its last one, which the media
+socket adds to a command's own time for the total the page shows.
 
 """
 from __future__ import annotations

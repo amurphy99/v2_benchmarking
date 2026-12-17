@@ -10,9 +10,9 @@ the newest reading per sensor source.
 
 Commands go out on the same socket in three groups (head, wheels, camera), one
 at a time per group: the next press waits for Buddy's ack of the last one. The
-wheel stop and the drive are the exceptions. A stop is sent whenever it is
-pressed, whatever else is waiting, and a drive repeats while a key is held
-(`useArrowKeyDrive`), too often to wait for each answer.
+stops and the drives are the exceptions. A stop (wheels or head) is sent
+whenever it is pressed, whatever else is waiting, and a drive (wheels or head)
+repeats while a key is held (`useHeldKeys`), too often to wait for each answer.
 
 The hook pings the backend itself, since each ping also reports the last round
 trip, which the backend adds to a command's own time for its total.
@@ -30,7 +30,8 @@ import      { getAccess                                                         
 import type { ClockSample, RunningStat                                          } from "./linkTiming";
 import      { EMPTY_STAT, addSample, clockSample, keepClockSample, videoDelayMs } from "./linkTiming";
 import      { parseImageMessage, parseViewerFrame                               } from "./mediaFrames";
-import type { ImageHeader, LinkState, MediaSession, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample, WheelDrive } from "./mediaFrames";
+import      { isMoving                                                          } from "./useHeldKeys";
+import type { HeadDrive, ImageHeader, LinkState, MediaSession, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample, WheelDrive } from "./mediaFrames";
 
 // Delay before reconnecting an interrupted viewer socket
 const MEDIA_RECONNECT_DELAY_MS = 1_000;
@@ -44,12 +45,24 @@ const MEDIA_PING_INTERVAL_MS = 2_000;
 // Image arrivals kept for the arriving frame rate and data rate
 const MEDIA_ARRIVALS_KEPT = 20;
 
-// Prefix of a wheel stop's command ID (its ack is matched by it, since a stop never waits its turn)
-const STOP_ID_PREFIX = "stop-";
-
-// Prefix of a drive's command ID, and the label its answer is kept under
-const DRIVE_ID_PREFIX    = "drive-";
+// Labels a drive's answers are kept under: the wheels' drive, and the head's
 export const DRIVE_LABEL = "drive";
+export const LOOK_LABEL  = "look";
+
+// ID prefixes of the commands that never wait their group's turn (their acks are matched by them)
+const WHEEL_STOP_ID_PREFIX  = "stop-";
+const WHEEL_DRIVE_ID_PREFIX = "drive-";
+const HEAD_STOP_ID_PREFIX   = "head-stop-";
+const HEAD_DRIVE_ID_PREFIX  = "head-drive-";
+
+// Those commands: a stop goes out at once, and a drive repeats too often to wait for each answer
+// (`held` marks a drive, whose answer replaces its group's last one only when Buddy refused it)
+const UNQUEUED_COMMANDS: Record<string, {name: RobotCommandName; group: CommandGroup; label: string; held: boolean}> = {
+    [WHEEL_STOP_ID_PREFIX ] : {name: "stop_wheels",  group: "wheels", label: "stop",      held: false},
+    [WHEEL_DRIVE_ID_PREFIX] : {name: "drive_wheels", group: "wheels", label: DRIVE_LABEL, held: true },
+    [HEAD_STOP_ID_PREFIX  ] : {name: "stop_head",    group: "head",   label: "stop",      held: false},
+    [HEAD_DRIVE_ID_PREFIX ] : {name: "drive_head",   group: "head",   label: LOOK_LABEL,  held: true },
+};
 
 
 // --------------------------------------------------------------------------------
@@ -93,8 +106,8 @@ export type CommandStates = Record<CommandGroup, CommandState>;
 // Send one command in its group (a press that lands while the group waits is ignored)
 export type SendCommand = (group: CommandGroup, name: RobotCommandName, data: Record<string, unknown>, label: string) => void;
 
-// Send one drive command (`changed` when the held keys changed, not for a repeat)
-export type DriveWheels = (drive: WheelDrive, changed: boolean) => void;
+// Send one held key's command (`changed` when the held keys changed, not for a repeat)
+export type SendHeld<W> = (way: W, changed: boolean) => void;
 
 // Latency this page measures itself (the backend measures the rest, in `link`)
 export type PageLatency = {
@@ -138,8 +151,10 @@ export type MediaViewer = {
     latency     : PageLatency;
     commands    : CommandStates;
     sendCommand : SendCommand;
-    driveWheels : DriveWheels;
+    driveWheels : SendHeld<WheelDrive>;
+    driveHead   : SendHeld<HeadDrive>;
     stopWheels  : () => void;
+    stopHead    : () => void;
 };
 
 // No command waiting or answered in any group
@@ -269,15 +284,12 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             clickedAtRef.current.delete(ack.id);
             if ((clickedAt !== undefined) && (handled !== undefined)) awaitedImagesRef.current.push({handled, clickedAt});
 
-            // A wheel stop waited for nothing, so its answer just replaces the wheels' last one
-            if (ack.id.startsWith(STOP_ID_PREFIX)) {
-                setCommands((prev: CommandStates): CommandStates => ({...prev, wheels: {...prev.wheels, last: {label: "stop", ...answer}}}));
-                return;
-            }
-
-            // A drive repeats, so only a refusal is kept (Buddy's state shows an accepted one)
-            if (ack.id.startsWith(DRIVE_ID_PREFIX)) {
-                if (!ack.ok) setCommands((prev: CommandStates): CommandStates => ({...prev, wheels: {...prev.wheels, last: {label: DRIVE_LABEL, ...answer}}}));
+            // A stop or a drive waited for nothing, so its answer just replaces its group's last one
+            // (a drive repeats, so only its refusal is kept: Buddy's state shows an accepted one)
+            const unqueued = Object.keys(UNQUEUED_COMMANDS).find((prefix: string): boolean => ack.id.startsWith(prefix));
+            if (unqueued !== undefined) {
+                const {group, label, held} = UNQUEUED_COMMANDS[unqueued];
+                if (!held || !ack.ok) setCommands((prev: CommandStates): CommandStates => ({...prev, [group]: {...prev[group], last: {label, ...answer}}}));
                 return;
             }
 
@@ -378,30 +390,28 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
         ws.send(JSON.stringify({type: "command", data: {id, name, data}}));
     }, []);
 
-    // Send one drive command (not while the socket is reconnecting: Buddy stops by itself then)
-    const driveWheels = useCallback<DriveWheels>((drive: WheelDrive, changed: boolean): void => {
+    // Send a command that never waits its group's turn (none while the socket reconnects: Buddy stops a drive by itself then);
+    // `press` marks a click or a change of held keys, which is timed
+    const sendUnqueued = useCallback((prefix: string, data: HeadDrive | WheelDrive | null, press: boolean): void => {
         const ws = wsRef.current;
         if ((ws === null) || (ws.readyState !== WebSocket.OPEN)) return;
+        const {name, group, label, held} = UNQUEUED_COMMANDS[prefix];
         commandCountRef.current += 1;
-        const id = `${DRIVE_ID_PREFIX}${commandCountRef.current}`;
+        const id = `${prefix}${commandCountRef.current}`;
 
-        // A change of keys is a press: it is timed, and it replaces the last answer
-        if (changed) {
+        // A held key going down shows at once as accepted (a refusal replaces it; a stop shows when Buddy answers)
+        if (press) {
             clickedAtRef.current.set(id, Date.now());
-            if ((drive.forward !== 0) || (drive.left !== 0)) setCommands((prev: CommandStates): CommandStates => ({...prev, wheels: {...prev.wheels, last: {label: DRIVE_LABEL, ok: true, message: null}}}));
+            if (held && (data !== null) && isMoving(data)) setCommands((prev: CommandStates): CommandStates => ({...prev, [group]: {...prev[group], last: {label, ok: true, message: null}}}));
         }
-        ws.send(JSON.stringify({type: "command", data: {id, name: "drive_wheels", data: drive}}));
+        ws.send(JSON.stringify({type: "command", data: {id, name, data}}));
     }, []);
 
-    // Stop the wheels now (never held back by a command that is still waiting)
-    const stopWheels = useCallback((): void => {
-        const ws = wsRef.current;
-        if (ws === null) return;
-        commandCountRef.current += 1;
-        const id = `${STOP_ID_PREFIX}${commandCountRef.current}`;
-        clickedAtRef.current.set(id, Date.now());
-        ws.send(JSON.stringify({type: "command", data: {id, name: "stop_wheels", data: null}}));
-    }, []);
+    // Drive the wheels or the head while a key is held, and stop either now (never held back by a command that is still waiting)
+    const driveWheels = useCallback<SendHeld<WheelDrive>>((way: WheelDrive, changed: boolean): void => sendUnqueued(WHEEL_DRIVE_ID_PREFIX, way, changed), [sendUnqueued]);
+    const driveHead   = useCallback<SendHeld<HeadDrive >>((way: HeadDrive,  changed: boolean): void => sendUnqueued(HEAD_DRIVE_ID_PREFIX,  way, changed), [sendUnqueued]);
+    const stopWheels  = useCallback((): void => sendUnqueued(WHEEL_STOP_ID_PREFIX, null, true), [sendUnqueued]);
+    const stopHead    = useCallback((): void => sendUnqueued(HEAD_STOP_ID_PREFIX,  null, true), [sendUnqueued]);
 
-    return {connected, session, robotState, link, image, arrivals, telemetry, latency, commands, sendCommand, driveWheels, stopWheels};
+    return {connected, session, robotState, link, image, arrivals, telemetry, latency, commands, sendCommand, driveWheels, driveHead, stopWheels, stopHead};
 }

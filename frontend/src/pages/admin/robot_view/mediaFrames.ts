@@ -108,8 +108,11 @@ export type WheelDirection = "forward" | "backward" | "turn_left" | "turn_right"
 // A drive: 1, 0, or -1 each way, where 1 is forward or left (both 0 ends it)
 export type WheelDrive = {forward: number; left: number};
 
+// A head drive: 1, 0, or -1 each way, where 1 is up or right (both 0 ends it)
+export type HeadDrive = {pitch: number; yaw: number};
+
 // Commands the viewer socket relays to Buddy (`VIEWER_COMMANDS` in the backend's `config.py`)
-export type RobotCommandName = "move_head" | "move_wheels" | "drive_wheels" | "stop_wheels" | "set_video_config";
+export type RobotCommandName = "move_head" | "drive_head" | "stop_head" | "move_wheels" | "drive_wheels" | "stop_wheels" | "set_video_config";
 
 // Buddy's answer to a command (`state` and `timing` are null when the backend refused it without asking Buddy)
 export type RobotCommandAck = {

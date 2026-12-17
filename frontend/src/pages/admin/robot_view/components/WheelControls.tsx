@@ -1,4 +1,4 @@
-/* Step and stop buttons and arrow-key driving for the robot's wheels.
+/* Step and stop buttons for the robot's wheels, and driving by keyboard.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/WheelControls`
 
@@ -10,9 +10,10 @@ or when a distance or ledge sensor blocks it, and the line under the pad says
 which. The wheels can only be unlocked on Buddy's own screen, by whoever is
 standing beside it; this page cannot unlock them. Stop sends `stop_wheels` at
 once, whatever else is waiting, so it stays live while the step buttons are
-grayed out. Holding the arrow keys drives Buddy instead, at the steps' own
-speeds, until they are let go (`useArrowKeyDrive`). The map to the right of the
-pad (`AreaMap`) shows what the distance and ledge sensors report around Buddy.
+grayed out. Holding W, A, S, or D drives Buddy instead, at the steps' own
+speeds, until the keys are let go (`useHeldKeys`); each button shows its key in
+its corner. The map to the right of the pad (`AreaMap`) shows what the distance
+and ledge sensors report around Buddy.
 
 `wheelStatus` reads the wheels' status from Buddy's state. The pad uses it for
 its buttons and its line, and `RobotControls` for the pill in its header.
@@ -25,8 +26,8 @@ import      { LuArrowDown, LuArrowUp, LuRotateCcw, LuRotateCw } from "react-icon
 // From this project
 import type { RobotState, WheelDirection, WheelDrive } from "../mediaFrames";
 import      { formatValue                            } from "../mediaFrames";
-import      { isDriving, useArrowKeyDrive            } from "../useArrowKeyDrive";
-import type { CommandState, DriveWheels              } from "../useMediaViewer";
+import      { isMoving, useHeldKeys                  } from "../useHeldKeys";
+import type { CommandState, SendHeld                 } from "../useMediaViewer";
 import      { DRIVE_LABEL                            } from "../useMediaViewer";
 import        AreaMap                                  from "./AreaMap";
 import type { PadCell, PadStatus                     } from "./ControlPad";
@@ -39,19 +40,31 @@ const WHEEL_TURN_DEG = 15;
 // What the wheels are doing ("unknown" before Buddy's first state, "unsupported" from an older robot build)
 export type WheelStatus = "unknown" | "unsupported" | "moving" | "locked" | "unlocked";
 
-// One step button: its direction, the word under its icon, the icon, and its hover text
-type WheelButton = {direction: WheelDirection; label: string; icon: IconType; hint: string};
+// One step button: its direction, the word under its icon, the icon, its key, and its hover text
+type WheelButton = {direction: WheelDirection; label: string; icon: IconType; shortcut: string; hint: string};
+
+// Which way each drive key points while held, by its place on the keyboard (1 is forward or left)
+const DRIVE_KEYS: Record<string, WheelDrive> = {
+    KeyW : {forward:  1, left:  0},
+    KeyS : {forward: -1, left:  0},
+    KeyA : {forward:  0, left:  1},
+    KeyD : {forward:  0, left: -1},
+};
+
+// The wheels held still, and the drive keys' once-per-press keys (none)
+const NO_DRIVE     : WheelDrive                 = {forward: 0, left: 0};
+const DRIVE_PRESSES: Record<string, () => void> = {};
 
 // Step pad, row by row: forward, the two turns beside Stop, and backward (null cells stay empty)
 const WHEEL_PAD: (WheelButton | "stop" | null)[] = [
     null,
-    {direction: "forward",    label: "Forward",  icon: LuArrowUp,   hint: `One slow step forward, about ${WHEEL_STEP_CM} cm` },
+    {direction: "forward",    label: "Forward",  icon: LuArrowUp,   shortcut: "W", hint: `One slow step forward, about ${WHEEL_STEP_CM} cm (hold W to keep driving)` },
     null,
-    {direction: "turn_left",  label: "Left",     icon: LuRotateCcw, hint: `Turn left in place, about ${WHEEL_TURN_DEG}°`     },
+    {direction: "turn_left",  label: "Left",     icon: LuRotateCcw, shortcut: "A", hint: `Turn left in place, about ${WHEEL_TURN_DEG}° (hold A to keep turning)`      },
     "stop",
-    {direction: "turn_right", label: "Right",    icon: LuRotateCw,  hint: `Turn right in place, about ${WHEEL_TURN_DEG}°`    },
+    {direction: "turn_right", label: "Right",    icon: LuRotateCw,  shortcut: "D", hint: `Turn right in place, about ${WHEEL_TURN_DEG}° (hold D to keep turning)`     },
     null,
-    {direction: "backward",   label: "Backward", icon: LuArrowDown, hint: `One slow step backward, about ${WHEEL_STEP_CM} cm`},
+    {direction: "backward",   label: "Backward", icon: LuArrowDown, shortcut: "S", hint: `One slow step backward, about ${WHEEL_STEP_CM} cm (hold S to keep driving)`},
     null,
 ];
 
@@ -59,14 +72,14 @@ const WHEEL_PAD: (WheelButton | "stop" | null)[] = [
 // ================================================================================
 // Wheel Controls
 // ================================================================================
-// Forward, Backward, the two turns, Stop, and the arrow keys, with Buddy's last answer, beside the area map
+// Forward, Backward, the two turns, Stop, and W A S D, with Buddy's last answer, beside the area map
 export default function WheelControls({disabled, robotState, body, command, onStep, onDrive, onStop}: {
     disabled   : boolean;                               // No command can go out (the viewer socket or Video is off)
     robotState : RobotState | null;                     // Buddy's newest state (null before the first; an older robot build reports no wheels)
     body       : Record<string, unknown> | undefined;   // Newest body reading's fields, for the map (undefined before the first)
     command    : CommandState;                          // The step waiting for its ack, and Buddy's answer to the last step, drive, or stop
     onStep     : (direction: WheelDirection) => void;   // Send one step
-    onDrive    : DriveWheels;                           // Send one drive command
+    onDrive    : SendHeld<WheelDrive>;                  // Send one drive command
     onStop     : () => void;                            // Stop the wheels now
 }): ReactElement {
     // A step can go out only while the wheels are unlocked and still; Stop needs only the socket
@@ -74,15 +87,15 @@ export default function WheelControls({disabled, robotState, body, command, onSt
     const wheels          = wheelStatus(robotState);
     const cannotStep      = disabled || (pending !== null) || (wheels !== "unlocked");
 
-    // The arrow keys work while the wheels are unlocked, moving or not (Buddy refuses a drive during a step)
+    // The drive keys work while the wheels are unlocked, moving or not (Buddy refuses a drive during a step)
     const canDrive         = !disabled && ((wheels === "unlocked") || (wheels === "moving"));
-    const {drive, release} = useArrowKeyDrive(canDrive, last, onDrive);
+    const {way: drive, release} = useHeldKeys(canDrive, DRIVE_KEYS, NO_DRIVE, DRIVE_PRESSES, last, DRIVE_LABEL, onDrive);
 
     // Stop lets go of the keys too, so a key still held does not start Buddy again
     const cells = WHEEL_PAD.map((button: WheelButton | "stop" | null): PadCell | null => {
         if (button === null)   return null;
         if (button === "stop") return {id: "stop", label: "Stop", icon: null, hint: "Stop the wheels now", disabled, onPress: (): void => { release(); onStop(); }};
-        return {id: button.direction, label: button.label, icon: button.icon, hint: button.hint, disabled: cannotStep, onPress: (): void => onStep(button.direction)};
+        return {id: button.direction, label: button.label, icon: button.icon, shortcut: {key: button.shortcut, live: canDrive}, hint: button.hint, disabled: cannotStep, onPress: (): void => onStep(button.direction)};
     });
 
     // Why the last step or drive ended early (null when it finished, or before any)
@@ -94,7 +107,7 @@ export default function WheelControls({disabled, robotState, body, command, onSt
     else if (wheels === "unsupported")   status = {tone: "idle",    what: null,        text: "This robot build has no wheel control"};
     else if (pending !== null)           status = {tone: "sending", what: pending,     text: "sending…"                             };
     else if (wheels === "locked")        status = {tone: "locked",  what: null,        text: "Locked. Tap Wheels on Buddy's screen."};
-    else if (isDriving(drive))           status = {tone: "ok",      what: DRIVE_LABEL, text: wayText(drive)                         };
+    else if (isMoving(drive))            status = {tone: "ok",      what: DRIVE_LABEL, text: wayText(drive)                         };
     else if (last === null)              status = {tone: "idle",    what: null,        text: "No move yet"                          };
     else if (!last.ok)                   status = {tone: "refused", what: last.label,  text: formatValue(last.message)              };
     else if (last.label === "stop")      status = {tone: "ok",      what: last.label,  text: "stopped"                              };
@@ -108,7 +121,7 @@ export default function WheelControls({disabled, robotState, body, command, onSt
     // The map sits right of the pad (below it where the column is too narrow for both)
     return (
         <div className="min-w-0 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-            <ControlPad title="Wheels" tag={canDrive ? "or arrow keys" : null} cells={cells} command={command} status={status} />
+            <ControlPad title="Wheels" tag={canDrive ? "hold keys to drive" : null} cells={cells} command={command} status={status} />
             <AreaMap body={body} tone="light" />
         </div>
     );

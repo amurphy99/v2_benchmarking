@@ -16,15 +16,15 @@ import type { ReactElement } from "react";
 import      { memo         } from "react";
 
 // From this project
-import type { PillVariant                                             } from "@/pages/admin/components/ui/Pill";
-import      { Pill                                                    } from "@/pages/admin/components/ui/Pill";
-import type { HeadDirection, MediaSession, RobotState, WheelDirection } from "../mediaFrames";
-import type { CommandStates, DriveWheels, SendCommand                 } from "../useMediaViewer";
-import        CameraControls                                            from "./CameraControls";
-import        HeadControls                                              from "./HeadControls";
-import type { WheelStatus                                             } from "./WheelControls";
-import      { wheelStatus                                             } from "./WheelControls";
-import        WheelControls                                             from "./WheelControls";
+import type { PillVariant                                                                    } from "@/pages/admin/components/ui/Pill";
+import      { Pill                                                                           } from "@/pages/admin/components/ui/Pill";
+import type { HeadDirection, HeadDrive, MediaSession, RobotState, WheelDirection, WheelDrive } from "../mediaFrames";
+import type { CommandStates, SendCommand, SendHeld                                           } from "../useMediaViewer";
+import        CameraControls                                                                   from "./CameraControls";
+import        HeadControls                                                                     from "./HeadControls";
+import type { WheelStatus                                                                    } from "./WheelControls";
+import      { wheelStatus                                                                    } from "./WheelControls";
+import        WheelControls                                                                    from "./WheelControls";
 
 // The header pill for each wheel status
 const WHEEL_PILL: Record<WheelStatus, {variant: PillVariant; text: string}> = {
@@ -40,7 +40,7 @@ const WHEEL_PILL: Record<WheelStatus, {variant: PillVariant; text: string}> = {
 // Robot Controls
 // ================================================================================
 // The frame rate and the wheels' lock in the header, over the head pad and the wheel pad
-export default memo(function RobotControls({connected, session, robotState, body, commands, sendCommand, driveWheels, stopWheels}: {
+export default memo(function RobotControls({connected, session, robotState, body, commands, sendCommand, driveWheels, driveHead, stopWheels, stopHead}: {
     // What Buddy and the sockets report
     connected  : boolean;                               // Viewer socket is open
     session    : MediaSession;                          // Robot media socket's lifecycle
@@ -49,9 +49,11 @@ export default memo(function RobotControls({connected, session, robotState, body
 
     // Commands
     commands    : CommandStates;   // Each group's waiting command and last answer
-    sendCommand : SendCommand;     // Send one command in its group
-    driveWheels : DriveWheels;     // Send one drive command
-    stopWheels  : () => void;      // Stop the wheels now
+    sendCommand : SendCommand;            // Send one command in its group
+    driveWheels : SendHeld<WheelDrive>;   // Send one held drive key's command
+    driveHead   : SendHeld<HeadDrive>;    // Send one held arrow key's command
+    stopWheels  : () => void;             // Stop the wheels now
+    stopHead    : () => void;             // Stop the head now
 }): ReactElement {
     // Commands go to Buddy's media socket, which exists only while Video is on
     const disabled = !connected || (session.status !== "ready");
@@ -80,6 +82,8 @@ export default memo(function RobotControls({connected, session, robotState, body
                     head     = {robotState?.head}
                     command  = {commands.head}
                     onMove   = {(direction: HeadDirection): void => sendCommand("head", "move_head", {direction}, direction)}
+                    onLook   = {driveHead}
+                    onStop   = {stopHead}
                 />
                 <WheelControls
                     disabled   = {disabled}

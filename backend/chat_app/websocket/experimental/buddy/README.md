@@ -7,8 +7,8 @@ as of November 2, 2026). There are two parts:
    recognizer (`sdk`) and streaming its microphone to our Google STT (`backend`).
 2. **A second "media" socket.** It carries Buddy's camera images and sensor telemetry to
    a new admin page, the **Robot view**, and that page's commands back to Buddy: head
-   looks, wheel steps and drives, the wheel stop, and the camera's frame rate. It also
-   times the link to Buddy, for the page's latency bar.
+   looks and drives, wheel steps and drives, a stop for each, and the camera's frame
+   rate. It also times the link to Buddy, for the page's latency bar.
 
 This is **tentative code, kept apart from the rest of the system**. The shared chat code
 only calls into it from a few marked lines (see [Hooks in existing files](#hooks-in-existing-files)),
@@ -49,23 +49,28 @@ own screen, and only when its distance and ledge sensors allow it.
    tabs under Chat History open on **None**, which leaves that space empty. **Telemetry**
    has everything else: each distance sensor, the ledge sensors, the video stream's
    numbers, every field of each sensor source, and the folded connection details.
-4. In **Robot Controls**, press a button on the **Head** pad. The line under the pad
-   shows Buddy's answer (`started`, or why it refused, such as `Head is busy`), a dot
-   marks the button that was pressed (green for accepted, red for refused), and the
-   head's angles beside the picture update with the next heartbeat. The angle signs are
-   not yet checked on the robot.
+4. In **Robot Controls**, press a button on the **Head** pad: each moves the head one 15°
+   step. The line under the pad shows Buddy's answer (`started`, or why it refused, such
+   as `Head is busy`), a dot marks the button that was pressed (green for accepted, red
+   for refused), and the head's angles beside the picture update with the next heartbeat.
+   Or hold an **arrow key**: the head turns at 30°/s until the key is let go, and two
+   together, such as ↑ and ←, turn it diagonally. The red **Stop** in the middle of the
+   pad stops any head move where the head is, and **Center**, under the head map,
+   straightens it, as **C** does. Each button shows its key in its corner. The angle
+   signs, the head stop, and both motors moving at once are not yet checked on the robot.
 5. Tap **Wheels** on Buddy's own screen to unlock them: the pill in the Robot Controls
    header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad
    is no longer grayed out. Press **Forward**, **Backward**, or one of the two turn
    buttons. Buddy takes one slow step, about 10 cm or a turn of about 15° in place, or
    the line under the pad says why it will not (`Center ToF sees an object at 80 mm`).
    **Stop** always goes out at once, and stays red while the other buttons are grayed
-   out. Or hold the **arrow keys**: Buddy drives at the same slow speeds until they are
-   let go, and two together, such as Up and Left, drive a curve. Switching to another
-   window or tab, pressing **Stop**, or Buddy refusing or cutting the drive short lets go
-   of the keys, and they have to be pressed again. Wheel steps ran on the robot on
-   December 14, 2026, with its sensor checks off; driving has not been run on it yet. The
-   map beside the pad shows Buddy from above as a solid circle 35 cm across, in the
+   out. Or hold **W**, **A**, **S**, or **D** (forward, left, backward, right; each
+   button shows its key in its corner): Buddy drives at the same slow speeds until the
+   keys are let go, and two together, such as W and A, drive a curve. Switching to
+   another window or tab, pressing **Stop**, or Buddy refusing or cutting the drive short
+   lets go of the keys, and they have to be pressed again. Wheel steps ran on the robot
+   on December 14, 2026, with its sensor checks off; driving has not been run on it yet.
+   The map beside the pad shows Buddy from above as a solid circle 35 cm across, in the
    middle of a round map 2 m across in 25 cm squares: each distance sensor's view is a
    faint wedge, an object it sees is an arc at the distance it reads (red inside the 15
    cm stop distance), and a sensor in error or switched off is a red cross. Where each
@@ -176,6 +181,8 @@ Buddy's ack back to that viewer alone under the viewer's ID. Only the names in
 | `name` | `data` | Buddy |
 |---|---|---|
 | `move_head` | `{"direction": "up" \| "down" \| "left" \| "right" \| "center"}` | Turns the head one 15° step, or straight for `center`, unless it is busy or the step would pass the head's range |
+| `drive_head` | `{"pitch": 1 \| 0 \| -1, "yaw": 1 \| 0 \| -1}` | Turns the head that way at 30°/s (1 is up or right; both at once go diagonally) until told otherwise, unless another head move runs. Both 0 ends the drive, and so does half a second without another one (the page repeats it every 200 ms while a key is held) |
+| `stop_head` | `null` | Stops any head move at once, where the head is |
 | `move_wheels` | `{"direction": "forward" \| "backward" \| "turn_left" \| "turn_right"}` | Takes one short step, straight or turning in place, unless its wheels are locked or busy, or a sensor blocks it |
 | `drive_wheels` | `{"forward": 1 \| 0 \| -1, "left": 1 \| 0 \| -1}` | Drives that way at the step speeds until told otherwise, unless refused as a step would be. Both 0 ends the drive, and so does half a second without another one (the page repeats it every 200 ms while a key is held) |
 | `stop_wheels` | `null` | Stops the wheels at once |
@@ -274,7 +281,7 @@ Buddy already does these four things, and the backend relies on them:
 
 1. Sends `get_control_state` on the chat socket before opening the media socket. That
    ack carries the `primary_connection_id`.
-2. Answers every backend command (`get_media_state` and the five viewer commands) with
+2. Answers every backend command (`get_media_state` and the seven viewer commands) with
    one ack that carries its `state`.
 3. Sends no `transcription` in `backend` mode and no audio in `sdk` mode. The backend does
    not filter either one.
@@ -337,6 +344,6 @@ Each line is marked `Experimental Buddy media`.
   shows when this is happening.
 - **No control lock on the backend.** Any viewer may send any command at any time. Buddy
   takes one wheel step at a time, and its wheels are unlocked only on its own screen. Two
-  pages holding arrow keys at once would steer against each other.
+  pages driving with the keys at once would steer against each other.
 - **Link timing is not saved.** The numbers live with the media socket and are gone when
   it closes.

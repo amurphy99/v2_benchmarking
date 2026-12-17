@@ -3,13 +3,17 @@
 `@frontend/src/pages/admin/robot_view/components/ControlPad`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-The head's look buttons and the wheels' step buttons share this look: a title,
-a three-by-three grid of equal squares, each an icon over a word, and one line
+The head's look buttons and the wheels' step buttons share this look: a title, a
+three-by-three grid of equal squares, each an icon over a word, and one line
 under the grid. A button whose command waits for Buddy's ack is drawn in blue.
 The button pressed last carries a dot, green when Buddy accepted the press and
 red when it refused it, and the line says which press it was and what came of
-it. The pad draws what it is given: `HeadControls` and `WheelControls` decide
-which buttons can be pressed and what the line says.
+it. A button with a keyboard key shows it small in its top-left corner, faded
+while the key does nothing (the wheels' keys still drive while the step buttons
+are grayed out). Both pads have a red Stop in the middle, and the Head pad's
+Center button, under its map, borrows the button looks here. The pad draws what
+it is given: `HeadControls` and `WheelControls` decide which buttons can be
+pressed and what the line says.
 
 */
 import type { ReactElement } from "react";
@@ -23,11 +27,15 @@ import type { CommandState } from "../useMediaViewer";
 export type PadCell = {
     id       : string;            // The label its command goes out under ("left", "forward", "stop")
     label    : string;            // Word under the icon
-    icon     : IconType | null;   // Null draws the word alone on red (the wheels' Stop)
+    icon     : IconType | null;   // Null draws the word alone on red (a pad's Stop)
+    shortcut?: PadShortcut;       // Keyboard key for the same direction, shown in the top-left corner
     hint?    : string;            // Hover text
     disabled : boolean;
     onPress  : () => void;
 };
+
+// A button's keyboard key, and whether pressing it does anything now
+export type PadShortcut = {key: string; live: boolean};
 
 // The line under a pad: the last press and what came of it, or why the pad cannot be used
 export type PadStatus = {
@@ -44,12 +52,13 @@ const TONE_DOT = {
     sending : "bg-admin-accent",
 };
 
-// One button's look: every button, then ready to press, being sent, not pressable, and Stop
-const CELL_BASE     = "relative flex flex-col items-center justify-center gap-0.5 rounded-lg! border transition-colors";
-const CELL_READY    = "border-admin-borderStrong bg-admin-muted2 text-admin-text shadow-sm hover:bg-admin-muted active:bg-admin-border";
-const CELL_SENDING  = "border-admin-accent bg-admin-accentSoft text-admin-accent2 shadow-sm";
-const CELL_DISABLED = "border-admin-border bg-admin-muted2 text-admin-borderStrong cursor-not-allowed";
-const CELL_STOP     = "border-red-700 bg-status-error text-white shadow-sm hover:bg-red-700 active:bg-red-800";
+// One button's look: every button, then ready to press, being sent, not pressable, and Stop (the middle three also
+// color the Head pad's Center button)
+const        CELL_BASE     = "relative flex flex-col items-center justify-center gap-0.5 rounded-lg! border transition-colors";
+export const CELL_READY    = "border-admin-borderStrong bg-admin-muted2 text-admin-text shadow-sm hover:bg-admin-muted active:bg-admin-border";
+export const CELL_SENDING  = "border-admin-accent bg-admin-accentSoft text-admin-accent2 shadow-sm";
+export const CELL_DISABLED = "border-admin-border bg-admin-muted2 text-admin-borderStrong cursor-not-allowed";
+const        CELL_STOP     = "border-red-700 bg-status-error text-white shadow-sm hover:bg-red-700 active:bg-red-800";
 
 
 // ================================================================================
@@ -105,6 +114,9 @@ export default function ControlPad({title, tag, cells, command, status}: {
                             {(Icon !== null)
                                 ? <><Icon className="text-lg" /><span className={`text-[10px] font-medium leading-none ${cell.disabled ? "" : "text-admin-subtext"}`}>{cell.label}</span></>
                                 : <span className="text-[11px] font-bold uppercase tracking-wider">{cell.label}</span>}
+
+                            {/* Its keyboard key, faded while the key does nothing */}
+                            {(cell.shortcut !== undefined) ? <span className={`absolute left-1.5 top-1 text-[9px] font-semibold leading-none ${cell.shortcut.live ? "text-admin-subtext" : "text-admin-borderStrong"}`}>{cell.shortcut.key}</span> : null}
 
                             {/* The last press: green when Buddy accepted it, red when it refused it */}
                             {((command.last !== null) && (command.last.label === cell.id)) ? <span className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ring-1 ring-white ${command.last.ok ? "bg-status-live" : "bg-status-error"}`} /> : null}
