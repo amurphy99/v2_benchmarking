@@ -14,6 +14,10 @@ after Video turns off, a message says what the camera is waiting for, and why
 when Buddy reports that it is dropping its frames, so a problem during testing
 is visible without reading the backend logs.
 
+What the vision program finds is drawn over the image (`VisionOverlay`). Its
+switches are in the header (`LayerSwitches`), beside a mark that shows while the
+program is saving the images.
+
 */
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import      { LuTriangleAlert                        } from "react-icons/lu";
@@ -22,12 +26,17 @@ import      { LuTriangleAlert                        } from "react-icons/lu";
 import      { useNow                                       } from "@/hooks/useNow";
 import type { PillVariant                                  } from "@/pages/admin/components/ui/Pill";
 import      { Pill                                         } from "@/pages/admin/components/ui/Pill";
-import type { MediaSession, MediaSessionStatus, RobotState } from "../mediaFrames";
+import type { DrivenPath                                   } from "../drivenPath";
+import type { MediaSession, MediaSessionStatus, RobotState, VisionCommand } from "../mediaFrames";
 import      { formatValue                                  } from "../mediaFrames";
 import type { ShownImage                                   } from "../useMediaViewer";
 import type { ReadoutRow                                   } from "../videoReadouts";
+import type { VisionStore                                  } from "../visionStore";
+import      { useVision                                    } from "../visionStore";
 import        AreaMap                                        from "./AreaMap";
 import        HeadMap                                        from "./HeadMap";
+import        LayerSwitches                                  from "./LayerSwitches";
+import        VisionOverlay                                  from "./VisionOverlay";
 
 // How often the frame-age label refreshes
 const FRAME_AGE_TICK_MS = 1_000;
@@ -54,7 +63,7 @@ const STATUS_VARIANT: Record<MediaSessionStatus, PillVariant> = {none: "offline"
 // Video Feed
 // ================================================================================
 // Newest camera image between its two columns of readings, under a row of status pills
-export default function VideoFeed({connected, session, image, robotState, body, aroundRows, streamRows}: {
+export default function VideoFeed({connected, session, image, robotState, body, path, aroundRows, streamRows, vision, onVision}: {
     // Camera
     connected  : boolean;             // Viewer socket is open
     session    : MediaSession;        // Robot media socket's lifecycle
@@ -63,9 +72,16 @@ export default function VideoFeed({connected, session, image, robotState, body, 
 
     // The columns beside the image
     body       : Record<string, unknown> | undefined;   // Newest body reading's fields, for the area map (undefined before the first)
+    path       : DrivenPath | null;                     // Where Buddy is and the way it came, for the area map (null when it does not say)
     aroundRows : ReadoutRow[];                          // Nearest object in front and behind, and the ledge sensors
     streamRows : ReadoutRow[];                          // Frame rate, video delay, input latency, and battery
+
+    // The vision program
+    vision   : VisionStore;                        // What it last sent
+    onVision : (command: VisionCommand) => void;   // Send it a command
 }): ReactElement {
+    const recording = useVision(vision, ({status}): boolean => (status !== null) && status.recording);
+
     // Frame age, refreshed every second even when no image arrives
     const now   = useNow(FRAME_AGE_TICK_MS);
     const ageMs = (image !== null) ? Math.max(0, now - image.receivedAt) : null;
@@ -127,7 +143,7 @@ export default function VideoFeed({connected, session, image, robotState, body, 
     const areaMap = (
         <div className="mt-1 flex flex-col items-start gap-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-white/50">Map</span>
-            <AreaMap body={body} tone="dark" />
+            <AreaMap body={body} path={path} tone="dark" />
         </div>
     );
 
@@ -140,6 +156,8 @@ export default function VideoFeed({connected, session, image, robotState, body, 
             <header className="shrink-0 flex items-center justify-between gap-3 px-3 py-1.5 border-b border-admin-border bg-admin-muted flex-wrap">
                 <div className="text-sm font-semibold text-admin-text">Robot Camera</div>
                 <div className="flex items-center gap-2 flex-wrap justify-end">
+                    <LayerSwitches vision={vision} onCommand={onVision} />
+                    {recording ? <Pill dot variant="severity-severe" value="Recording" /> : null}
                     <Pill dot variant={STATUS_VARIANT[session.status]} label="Camera" value={session.status} />
                     <Pill variant={stale ? "paused" : "info"} label="Last image" value={(ageMs !== null) ? `${(ageMs / 1_000).toFixed(1)} s ago` : "—"} />
                 </div>
@@ -148,7 +166,7 @@ export default function VideoFeed({connected, session, image, robotState, body, 
             {/* What is around Buddy, the image (dimmed when stale or not live), and the stream, all from the top */}
             <div className="relative flex-1 min-h-0 flex items-stretch justify-center bg-black overflow-hidden">
                 {column("Around Buddy", aroundRows, headMap)}
-                <div className="h-full min-w-0 flex items-center justify-center" style={{aspectRatio: aspect}}>
+                <div className="relative h-full min-w-0 flex items-center justify-center" style={{aspectRatio: aspect}}>
                     {(image !== null) ? (
                         <img
                             src       = {image.url}
@@ -157,6 +175,7 @@ export default function VideoFeed({connected, session, image, robotState, body, 
                             style     = {imageStyle}
                         />
                     ) : null}
+                    {(live && !stale) ? <VisionOverlay vision={vision} mediaSessionId={session.media_session_id} header={image.header} style={imageStyle} /> : null}
                 </div>
                 {column("Stream", streamRows, areaMap)}
                 {!live ? (

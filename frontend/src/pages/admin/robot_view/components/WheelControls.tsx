@@ -24,6 +24,7 @@ import type { IconType     } from "react-icons";
 import      { LuArrowDown, LuArrowUp, LuRotateCcw, LuRotateCw } from "react-icons/lu";
 
 // From this project
+import type { DrivenPath                             } from "../drivenPath";
 import type { RobotState, WheelDirection, WheelDrive } from "../mediaFrames";
 import      { formatValue                            } from "../mediaFrames";
 import      { isMoving, useHeldKeys                  } from "../useHeldKeys";
@@ -73,10 +74,11 @@ const WHEEL_PAD: (WheelButton | "stop" | null)[] = [
 // Wheel Controls
 // ================================================================================
 // Forward, Backward, the two turns, Stop, and W A S D, with Buddy's last answer, beside the area map
-export default function WheelControls({disabled, robotState, body, command, onStep, onDrive, onStop}: {
+export default function WheelControls({disabled, robotState, body, path, command, onStep, onDrive, onStop}: {
     disabled   : boolean;                               // No command can go out (the viewer socket or Video is off)
     robotState : RobotState | null;                     // Buddy's newest state (null before the first; an older robot build reports no wheels)
     body       : Record<string, unknown> | undefined;   // Newest body reading's fields, for the map (undefined before the first)
+    path       : DrivenPath | null;                     // Where Buddy is and the way it came, for the map (null when it does not say)
     command    : CommandState;                          // The step waiting for its ack, and Buddy's answer to the last step, drive, or stop
     onStep     : (direction: WheelDirection) => void;   // Send one step
     onDrive    : SendHeld<WheelDrive>;                  // Send one drive command
@@ -122,7 +124,7 @@ export default function WheelControls({disabled, robotState, body, command, onSt
     return (
         <div className="min-w-0 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
             <ControlPad title="Wheels" tag={canDrive ? "hold keys to drive" : null} cells={cells} command={command} status={status} />
-            <AreaMap body={body} tone="light" />
+            <AreaMap body={body} path={path} tone="light" />
         </div>
     );
 }

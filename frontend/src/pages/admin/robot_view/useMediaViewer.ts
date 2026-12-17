@@ -5,17 +5,23 @@
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
 Opens `ws/chat/<id>/media/` beside the page's listener socket. It keeps only the
 newest image (as an object URL, revoking the one it replaces so a long session
-does not hold every frame), Buddy's newest state, the backend's link timing, and
-the newest reading per sensor source.
+does not hold every frame), the way Buddy came (`drivenPath`), Buddy's newest
+state, the backend's link timing, and the newest reading per sensor source.
 
 Commands go out on the same socket in three groups (head, wheels, camera), one
 at a time per group: the next press waits for Buddy's ack of the last one. The
 stops and the drives are the exceptions. A stop (wheels or head) is sent
 whenever it is pressed, whatever else is waiting, and a drive (wheels or head)
 repeats while a key is held (`useHeldKeys`), too often to wait for each answer.
+For those the group keeps the number of the newest one Buddy accepted and the
+newest it answered, so a held key's button can show whether Buddy has taken it
+up, and whether it has answered its release.
 
 The hook pings the backend itself, since each ping also reports the last round
 trip, which the backend adds to a command's own time for its total.
+
+Frames from the vision program are handed to `takeVision` as they come, and
+`sendVision` sends it a command. Both belong to the vision store (`visionStore`).
 
 It also times each of its own commands from the click to the first image Buddy
 grabbed after answering it: the input latency. Buddy's ack carries its count of
@@ -27,11 +33,14 @@ import { createContext, useCallback, useEffect, useRef, useState } from "react";
 
 // From this project
 import      { getAccess                                                         } from "@/context/AuthProvider";
+import type { DrivenPath                                                        } from "./drivenPath";
+import      { extendPath                                                        } from "./drivenPath";
 import type { ClockSample, RunningStat                                          } from "./linkTiming";
 import      { EMPTY_STAT, addSample, clockSample, keepClockSample, videoDelayMs } from "./linkTiming";
 import      { parseImageMessage, parseViewerFrame                               } from "./mediaFrames";
 import      { isMoving                                                          } from "./useHeldKeys";
-import type { HeadDrive, ImageHeader, LinkState, MediaSession, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample, WheelDrive } from "./mediaFrames";
+import      { VisionStore                                                       } from "./visionStore";
+import type { HeadDrive, ImageHeader, LinkState, MediaSession, ProgramFrame, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample, VisionCommand, WheelDrive } from "./mediaFrames";
 
 // Delay before reconnecting an interrupted viewer socket
 const MEDIA_RECONNECT_DELAY_MS = 1_000;
@@ -94,10 +103,12 @@ export type CommandGroup = "head" | "wheels" | "camera";
 // Every group, for finding the one an ack answers
 const COMMAND_GROUPS: CommandGroup[] = ["head", "wheels", "camera"];
 
-// One group's command waiting for Buddy's ack, and Buddy's answer to the last one
+// One group's command waiting for Buddy's ack, Buddy's answer to the last one, and how far it has answered the held keys
 export type CommandState = {
-    pending : string | null;                                               // What was asked for ("left", "forward", "10 fps")
-    last    : {label: string; ok: boolean; message: string | null} | null;
+    pending  : string | null;                                               // What was asked for ("left", "forward", "10 fps")
+    last     : {label: string; ok: boolean; message: string | null} | null;
+    heldOk   : number;                                                      // The newest held-key command Buddy accepted (the number in its ID; 0 before any)
+    heldDone : number;                                                      // The newest one Buddy answered, accepted or not
 };
 
 // Each group's state
@@ -106,8 +117,8 @@ export type CommandStates = Record<CommandGroup, CommandState>;
 // Send one command in its group (a press that lands while the group waits is ignored)
 export type SendCommand = (group: CommandGroup, name: RobotCommandName, data: Record<string, unknown>, label: string) => void;
 
-// Send one held key's command (`changed` when the held keys changed, not for a repeat)
-export type SendHeld<W> = (way: W, changed: boolean) => void;
+// Send one held key's command (`changed` when the held keys changed, not for a repeat); return the number in its ID, or null when none went out
+export type SendHeld<W> = (way: W, changed: boolean) => number | null;
 
 // Latency this page measures itself (the backend measures the rest, in `link`)
 export type PageLatency = {
@@ -132,12 +143,14 @@ export type TelemetryFeed = {
     session    : MediaSession;
     robotState : RobotState | null;
     arrivals   : ImageArrivals;
+    path       : DrivenPath | null;                 // Where Buddy is and the way it came (null when no image said)
     telemetry  : Record<string, SourceTelemetry>;   // Newest reading per sensor source
+    vision     : VisionStore;                       // What the vision program last sent
 };
 
 // The Telemetry tab's feed: the tab sits in the chat column, which `RobotConsole`
 // is handed whole and cannot pass props into (the default is a socket that has sent nothing)
-export const TelemetryContext = createContext<TelemetryFeed>({connected: false, session: NO_MEDIA_SESSION, robotState: null, arrivals: NO_ARRIVALS, telemetry: {}});
+export const TelemetryContext = createContext<TelemetryFeed>({connected: false, session: NO_MEDIA_SESSION, robotState: null, arrivals: NO_ARRIVALS, path: null, telemetry: {}, vision: new VisionStore()});
 
 // Everything the robot page reads from the viewer socket
 export type MediaViewer = {
@@ -147,6 +160,7 @@ export type MediaViewer = {
     link        : LinkState  | null;
     image       : ShownImage | null;
     arrivals    : ImageArrivals;
+    path        : DrivenPath | null;
     telemetry   : Record<string, SourceTelemetry>;
     latency     : PageLatency;
     commands    : CommandStates;
@@ -155,10 +169,12 @@ export type MediaViewer = {
     driveHead   : SendHeld<HeadDrive>;
     stopWheels  : () => void;
     stopHead    : () => void;
+    sendVision  : (command: VisionCommand) => void;   // Goes to the vision program, not to Buddy
 };
 
 // No command waiting or answered in any group
-const IDLE_COMMANDS: CommandStates = {head: {pending: null, last: null}, wheels: {pending: null, last: null}, camera: {pending: null, last: null}};
+const IDLE_COMMAND : CommandState  = {pending: null, last: null, heldOk: 0, heldDone: 0};
+const IDLE_COMMANDS: CommandStates = {head: IDLE_COMMAND, wheels: IDLE_COMMAND, camera: IDLE_COMMAND};
 
 
 // Viewer socket URL for one session (it carries the access token, so it is never logged)
@@ -175,13 +191,14 @@ function buildMediaViewerWsUrl(sessionId: string | undefined): string | null {
 // Media Viewer
 // ================================================================================
 // Watch one chat session's robot media, and send the robot commands
-export function useMediaViewer(sessionId: string | undefined): MediaViewer {
+export function useMediaViewer(sessionId: string | undefined, takeVision: (frame: ProgramFrame) => void): MediaViewer {
     const [connected,  setConnected ] = useState<boolean>(false);
     const [session,    setSession   ] = useState<MediaSession>(NO_MEDIA_SESSION);
     const [robotState, setRobotState] = useState<RobotState | null>(null);
     const [link,       setLink      ] = useState<LinkState  | null>(null);
     const [image,      setImage     ] = useState<ShownImage | null>(null);
     const [arrivals,   setArrivals  ] = useState<ImageArrivals>(NO_ARRIVALS);
+    const [path,       setPath      ] = useState<DrivenPath | null>(null);
     const [telemetry,  setTelemetry ] = useState<Record<string, SourceTelemetry>>({});
     const [latency,    setLatency   ] = useState<PageLatency>({page: EMPTY_STAT, video: EMPTY_STAT, input: EMPTY_STAT});
     const [commands,   setCommands  ] = useState<CommandStates>(IDLE_COMMANDS);
@@ -221,7 +238,7 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             robotOffsetRef.current  = null;
             if (imageUrlRef.current !== null) URL.revokeObjectURL(imageUrlRef.current);
             imageUrlRef.current = null;
-            setRobotState(null); setLink(null); setImage(null); setTelemetry({}); setArrivals(NO_ARRIVALS);
+            setRobotState(null); setLink(null); setImage(null); setPath(null); setTelemetry({}); setArrivals(NO_ARRIVALS);
         };
 
         // Stop waiting for every command's ack and first image (their media socket changed or closed)
@@ -241,6 +258,12 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             if (imageUrlRef.current !== null) URL.revokeObjectURL(imageUrlRef.current);
             imageUrlRef.current = url;
             setImage({url, header: parsed.header, receivedAt: now, delayMs});
+
+            // Follow where Buddy goes (an older robot build does not say)
+            const pose = parsed.header.pose;
+            if (pose !== undefined) setPath((prev: DrivenPath | null): DrivenPath => extendPath(prev, pose));
+
+            // Keep how old it was
             if (delayMs !== null) setLatency((prev: PageLatency): PageLatency => ({...prev, video: addSample(prev.video, delayMs)}));
 
             // Input latency: the first image grabbed after every answered command whose count it has reached
@@ -285,11 +308,18 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             if ((clickedAt !== undefined) && (handled !== undefined)) awaitedImagesRef.current.push({handled, clickedAt});
 
             // A stop or a drive waited for nothing, so its answer just replaces its group's last one
-            // (a drive repeats, so only its refusal is kept: Buddy's state shows an accepted one)
+            // (a drive repeats, so only its refusal is kept: Buddy's state shows an accepted one), and a drive's moves its group's count on
             const unqueued = Object.keys(UNQUEUED_COMMANDS).find((prefix: string): boolean => ack.id.startsWith(prefix));
             if (unqueued !== undefined) {
                 const {group, label, held} = UNQUEUED_COMMANDS[unqueued];
-                if (!held || !ack.ok) setCommands((prev: CommandStates): CommandStates => ({...prev, [group]: {...prev[group], last: {label, ...answer}}}));
+                const number               = Number(ack.id.slice(unqueued.length));
+                setCommands((prev: CommandStates): CommandStates => {
+                    const next = {...prev[group]};
+                    if (held)              next.heldDone = Math.max(next.heldDone, number);
+                    if (held && ack.ok)    next.heldOk   = Math.max(next.heldOk,   number);
+                    if (!held || !ack.ok)  next.last     = {label, ...answer};
+                    return {...prev, [group]: next};
+                });
                 return;
             }
 
@@ -298,7 +328,7 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
                 const sent = pendingRef.current[group];
                 if ((sent === null) || (sent.id !== ack.id)) continue;
                 pendingRef.current[group] = null;
-                setCommands((prev: CommandStates): CommandStates => ({...prev, [group]: {pending: null, last: {label: sent.label, ...answer}}}));
+                setCommands((prev: CommandStates): CommandStates => ({...prev, [group]: {...prev[group], pending: null, last: {label: sent.label, ...answer}}}));
             }
         };
 
@@ -328,6 +358,10 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
                 case "telemetry"     : takeSamples(frame.data.samples);                                                     break;
                 case "command_ack"   : takeAck    (frame.data);                                                             break;
                 case "pong"          : takePong   (frame.client_ts, frame.server_ts);                                       break;
+                case "vision"        :
+                case "vision_motion" :
+                case "vision_status" :
+                case "room_map"      : takeVision (frame);                                                                  break;
             }
         };
 
@@ -357,7 +391,7 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             wsRef.current?.close();
             wsRef.current = null;
         };
-    }, [wsUrl]);
+    }, [wsUrl, takeVision]);
 
     // Free the last image when the page closes
     useEffect(() => (): void => { if (imageUrlRef.current !== null) URL.revokeObjectURL(imageUrlRef.current); }, []);
@@ -390,11 +424,11 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
         ws.send(JSON.stringify({type: "command", data: {id, name, data}}));
     }, []);
 
-    // Send a command that never waits its group's turn (none while the socket reconnects: Buddy stops a drive by itself then);
-    // `press` marks a click or a change of held keys, which is timed
-    const sendUnqueued = useCallback((prefix: string, data: HeadDrive | WheelDrive | null, press: boolean): void => {
+    // Send a command that never waits its group's turn (none while the socket reconnects: Buddy stops a drive by itself then),
+    // and return the number in its ID; `press` marks a click or a change of held keys, which is timed
+    const sendUnqueued = useCallback((prefix: string, data: HeadDrive | WheelDrive | null, press: boolean): number | null => {
         const ws = wsRef.current;
-        if ((ws === null) || (ws.readyState !== WebSocket.OPEN)) return;
+        if ((ws === null) || (ws.readyState !== WebSocket.OPEN)) return null;
         const {name, group, label, held} = UNQUEUED_COMMANDS[prefix];
         commandCountRef.current += 1;
         const id = `${prefix}${commandCountRef.current}`;
@@ -405,13 +439,21 @@ export function useMediaViewer(sessionId: string | undefined): MediaViewer {
             if (held && (data !== null) && isMoving(data)) setCommands((prev: CommandStates): CommandStates => ({...prev, [group]: {...prev[group], last: {label, ok: true, message: null}}}));
         }
         ws.send(JSON.stringify({type: "command", data: {id, name, data}}));
+        return commandCountRef.current;
     }, []);
 
     // Drive the wheels or the head while a key is held, and stop either now (never held back by a command that is still waiting)
-    const driveWheels = useCallback<SendHeld<WheelDrive>>((way: WheelDrive, changed: boolean): void => sendUnqueued(WHEEL_DRIVE_ID_PREFIX, way, changed), [sendUnqueued]);
-    const driveHead   = useCallback<SendHeld<HeadDrive >>((way: HeadDrive,  changed: boolean): void => sendUnqueued(HEAD_DRIVE_ID_PREFIX,  way, changed), [sendUnqueued]);
-    const stopWheels  = useCallback((): void => sendUnqueued(WHEEL_STOP_ID_PREFIX, null, true), [sendUnqueued]);
-    const stopHead    = useCallback((): void => sendUnqueued(HEAD_STOP_ID_PREFIX,  null, true), [sendUnqueued]);
+    const driveWheels = useCallback<SendHeld<WheelDrive>>((way: WheelDrive, changed: boolean): number | null => sendUnqueued(WHEEL_DRIVE_ID_PREFIX, way, changed), [sendUnqueued]);
+    const driveHead   = useCallback<SendHeld<HeadDrive >>((way: HeadDrive,  changed: boolean): number | null => sendUnqueued(HEAD_DRIVE_ID_PREFIX,  way, changed), [sendUnqueued]);
+    const stopWheels  = useCallback((): void => { sendUnqueued(WHEEL_STOP_ID_PREFIX, null, true); }, [sendUnqueued]);
+    const stopHead    = useCallback((): void => { sendUnqueued(HEAD_STOP_ID_PREFIX,  null, true); }, [sendUnqueued]);
 
-    return {connected, session, robotState, link, image, arrivals, telemetry, latency, commands, sendCommand, driveWheels, driveHead, stopWheels, stopHead};
+    // Send the vision program a command (its next status shows what came of it)
+    const sendVision = useCallback((command: VisionCommand): void => {
+        const ws = wsRef.current;
+        if ((ws === null) || (ws.readyState !== WebSocket.OPEN)) return;
+        ws.send(JSON.stringify({type: "vision_command", data: command}));
+    }, []);
+
+    return {connected, session, robotState, link, image, arrivals, path, telemetry, latency, commands, sendCommand, driveWheels, driveHead, stopWheels, stopHead, sendVision};
 }

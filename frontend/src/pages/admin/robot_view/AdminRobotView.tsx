@@ -147,26 +147,29 @@ export function AdminRobotView(): ReactElement {
         },
     ];
 
+    // The page's header, which RobotConsole puts at the top of the first screen
+    const header = (
+        <SessionHeader
+            title         = "Robot View"
+            sessionId     = {id}
+            username      = {sessionInfo?.username ?? "unknown_username"}
+            source        = {sessionInfo?.source   ?? "unknown"}
+            mode          = "listener"
+            wsState       = {connected ? "connected" : "disconnected"}
+            inactive_chat = {false}
+            pills         = {<RobotHeaderPills streamStatus={streamStatus} lastEventAt={lastEventAt} connected={connected} />}
+        />
+    );
+
     // --------------------------------------------------------------------------------
     // Render
     // --------------------------------------------------------------------------------
     return (
-        <div className={`min-h-screen xl:h-screen flex flex-col bg-admin-surface text-admin-text xl:overflow-hidden ${ROBOT_VIEW_THEME}`}>
-            <SessionHeader
-                title         = "Robot View"
-                sessionId     = {id}
-                username      = {sessionInfo?.username ?? "unknown_username"}
-                source        = {sessionInfo?.source   ?? "unknown"}
-                mode          = "listener"
-                wsState       = {connected ? "connected" : "disconnected"}
-                inactive_chat = {false}
-                pills         = {<RobotHeaderPills streamStatus={streamStatus} lastEventAt={lastEventAt} connected={connected} />}
-            />
-
+        <div className={`min-h-screen flex flex-col bg-admin-surface text-admin-text ${ROBOT_VIEW_THEME}`}>
             {/* -------------------------------------------------------------------------------- */}
             {/* Robot Half, Around the Chat Column */}
             {/* -------------------------------------------------------------------------------- */}
-            <RobotConsole sessionId={id}>
+            <RobotConsole sessionId={id} header={header}>
                 <div className="h-full min-h-0 flex flex-col gap-3">
                     {/* The chat's length, a few messages at a time, and the message count (a tab on a narrower window) */}
                     {wide ? history : null}

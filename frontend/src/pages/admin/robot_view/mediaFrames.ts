@@ -141,8 +141,91 @@ export type TelemetryMessage = {
     samples          : TelemetrySample[];
 };
 
+
+// --------------------------------------------------------------------------------
+// Vision Frames
+// --------------------------------------------------------------------------------
+// From the vision program (the `robot-navigation-v1` repository), by way of the backend.
+// Positions are in pixels of the image a result came from.
+
+// The layers the program can draw, each with its own switch
+export type LayerName = "surfaces" | "objects" | "depth" | "corners";
+
+// One thing the program recognized: its box as left, top, width, and height
+export type VisionObject = {name: string; score: number; box: [number, number, number, number]};
+
+// What one layer found in one image (Surfaces and Depth come as small base64 images that stand for the whole one)
+export type VisionResult =
+    | {layer: "surfaces"; result: {png: string; legend: [string, string][]}}   // The legend pairs each surface's name with its color
+    | {layer: "objects";  result: VisionObject[]                           }
+    | {layer: "depth";    result: {jpeg: string}                           };
+
+// One layer's result, and the image it belongs to
+export type VisionFrame = VisionResult & {
+    media_session_id : string;
+    image_seq        : number;
+    took_ms          : number;   // How long its model took
+};
+
+// An SVG matrix (a, b, c, d, e, f)
+export type Matrix = [number, number, number, number, number, number];
+
+// How the picture moved from one image to the next
+export type VisionMotion = {
+    media_session_id : string;
+    from_seq         : number | null;                                // Null for the first image
+    image_seq        : number;
+    step             : Matrix | null;                                // Null when too few points could be followed
+    corners          : [number, number, number, number][] | null;   // Each point's x and y, then where its tail starts (null while Corners is off)
+};
+
+// One layer as the program runs it
+export type LayerStatus = {
+    on      : boolean;
+    rate_hz : number | null;   // Images handled a second (null for Corners, which take every one)
+    took_ms : number | null;
+    error   : string | null;   // Type of the failure that stopped it
+};
+
+// What the program is doing (sent every second, and after a switch changes)
+export type VisionStatus = {
+    layers    : Record<LayerName, LayerStatus>;
+    recording : boolean;   // It is saving the images and readings on the computer it runs on
+};
+
+// A page's command to the program
+export type VisionCommand =
+    | {name: "set_layers";     data: Partial<Record<LayerName, boolean>>}
+    | {name: "clear_room_map"; data: null                               };
+
+// One object on the room map, in meters ahead and to the left of where Buddy's app started
+export type PlacedObject = {name: string; x_m: number; y_m: number};
+
+// The room map, as seen from above: ahead is up, and left is left
+export type RoomMapData = {
+    png     : string;               // Base64, one pixel per 10 cm square: open floor, edges, and the rest see-through
+    top_m   : number;               // How far ahead its top edge is
+    left_m  : number;               // How far to the left its left edge is
+    tall_m  : number;
+    wide_m  : number;
+    objects : PlacedObject[];
+    path    : [number, number][];   // Where Buddy has been: meters ahead, meters to the left
+};
+
+// Every frame the program sends
+export type ProgramFrame =
+    | {type: "vision";        data: VisionFrame }
+    | {type: "vision_motion"; data: VisionMotion}
+    | {type: "vision_status"; data: VisionStatus}
+    | {type: "room_map";      data: RoomMapData | null};   // Null until Buddy has said where it is
+
+
+// --------------------------------------------------------------------------------
+// Every Frame, and Images
+// --------------------------------------------------------------------------------
 // Every frame the viewer socket sends as JSON
 export type ViewerFrame =
+    | ProgramFrame
     | {type: "media_session"; data: MediaSession                          }
     | {type: "media_status";  data: {state: RobotState; link: LinkState}  }
     | {type: "telemetry";     data: TelemetryMessage                      }
@@ -158,6 +241,14 @@ export type ImageHeader = {
     height            : number;
     rotation_deg      : number  | null;   // Display rotation still needed (null when unknown)
     mirrored          : boolean | null;   // Display mirroring still needed (null when unknown)
+    pose?             : RobotPose;        // Where Buddy was just before it grabbed the frame
+};
+
+// Buddy's position from its wheels, measured from where it stood and faced when the app started (it drifts)
+export type RobotPose = {
+    x_m         : number;   // Meters ahead of the start
+    y_m         : number;   // Meters to the left of the start
+    heading_deg : number;   // Turned to the left since the start (a full turn counts on past 360)
 };
 
 // One image, ready to show

@@ -6,11 +6,12 @@ Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
 The Telemetry tab under the chat history: the detail behind the few readings
 beside the camera image. The top picks out what matters for moving Buddy and
 for checking its sensors: the distances around the base, the seven ledge
-sensors, the battery, the wheel speeds, and the head motors' angles
-(`telemetryFields`). Under them are the video stream's numbers
-(`videoReadouts`). Below, each sensor source opens into a table of every field
-Buddy sent, under the SDK's names. A closed source draws no rows, so only an
-open one is redrawn as readings arrive. The folded connection details are last.
+sensors, the battery, the wheel speeds, the head motors' angles
+(`telemetryFields`), and where the wheels say Buddy is (`drivenPath`). Under them are the video stream's numbers
+(`videoReadouts`), and how well the vision program keeps up (`VisionRates`).
+Below, each sensor source opens into a table of every field Buddy sent, under the
+SDK's names. A closed source draws no rows, so only an open one is redrawn as
+readings arrive. The folded connection details are last.
 
 The tab's data comes from `TelemetryContext`, which `RobotConsole` fills: the
 tab is built by the page, outside the tree `RobotConsole` passes props down.
@@ -36,6 +37,7 @@ import        LedgeDots                from "./LedgeDots";
 import        ProximityMap             from "./ProximityMap";
 import type { InputModeState         } from "./RobotStatePanel";
 import        RobotStatePanel          from "./RobotStatePanel";
+import        VisionRates              from "./VisionRates";
 
 // How often the reading-age labels refresh
 const SAMPLE_AGE_TICK_MS = 1_000;
@@ -52,7 +54,7 @@ export default function TelemetryPanel({inputMode}: {
     inputMode : InputModeState | null;   // From the primary chat socket's control state
 }): ReactElement {
     // What the viewer socket has sent
-    const {connected, session, robotState, arrivals, telemetry} = useContext(TelemetryContext);
+    const {connected, session, robotState, arrivals, path, telemetry, vision} = useContext(TelemetryContext);
 
     // The clock for reading ages, which sources are open, and the sources in a steady order
     const now                 = useNow(SAMPLE_AGE_TICK_MS);
@@ -75,6 +77,12 @@ export default function TelemetryPanel({inputMode}: {
         ["Wheel speed (left / right)", `${formatValue(readNumber(motion, "leftWheelSpeed"))} / ${formatValue(readNumber(motion, "rightWheelSpeed"))}`],
         ["Head pitch / yaw",           `${formatValue(readNumber(head, "yesPosition"))}° / ${formatValue(readNumber(head, "noPosition"))}°`           ],
     ];
+
+    // Where the wheels say Buddy is, since the app started on it
+    if (path !== null) {
+        rows.push(["Driven (ahead / left)", `${path.now.x_m.toFixed(2)} m / ${path.now.y_m.toFixed(2)} m`]);
+        rows.push(["Turned left",           `${path.now.heading_deg.toFixed(0)}°`                         ]);
+    }
 
     // --------------------------------------------------------------------------------
     // Render
@@ -117,6 +125,8 @@ export default function TelemetryPanel({inputMode}: {
                     ))}
                 </div>
             </div>
+
+            <VisionRates vision={vision} />
 
             {/* -------------------------------------------------------------------------------- */}
             {/* Every Field, by Source */}
