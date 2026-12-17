@@ -10,6 +10,10 @@ as of November 2, 2026). There are two parts:
    looks and drives, wheel steps and drives, a stop for each, and the camera's frame
    rate. It also times the link to Buddy, for the page's latency bar.
 
+A separate program, the **vision program** (the `robot-navigation-v1` repository), can
+join a chat as one more viewer. It looks at the camera images on another computer and
+sends back what is in them, and the backend passes that to the pages.
+
 This is **tentative code, kept apart from the rest of the system**. The shared chat code
 only calls into it from a few marked lines (see [Hooks in existing files](#hooks-in-existing-files)),
 and a client that never uses it (the web app, QT) behaves exactly as before.
@@ -91,6 +95,17 @@ own screen, and only when its distance and ledge sensors allow it.
    (**Pause responses**, then **Respond now**). Buddy keeps streaming while it speaks,
    so in automatic mode it may hear and answer itself.
 
+8. Run the vision program on another computer (`python src/main.py`, see its repository).
+   The switches in the camera's header stop being gray. **Surfaces** colors the floor,
+   walls, doors, windows, and furniture, **Depth** colors what is near and far, and
+   **Objects** and **Corners** go on top of either. A switch starts or stops that layer in
+   the program, for everyone watching. **Vision program** in the Telemetry tab shows how
+   many images each layer handles a second, and how far behind its image a result arrives.
+   A red **Recording** mark shows while the program is saving the drive.
+9. Scroll down to the **Room Map**. With Surfaces and Objects on, it grows as Buddy drives:
+   open floor, edges, named objects, and the path. **Start over** clears it for everyone.
+   It is rough until Buddy's camera has been measured, and it drifts as Buddy drives.
+
 Each step logs a `[BuddyMedia]` line in `docker logs backend` (connects, refusals with
 their close code, start, the first image, each relayed command's name, and the close). A
 drive's repeats are not logged.
@@ -104,16 +119,17 @@ drive's repeats are not logged.
 
 ```diff
 +experimental/buddy/
-+├── config.py            # Capability names, the viewer's command list, heartbeat interval, close codes, and the log tag
++├── config.py            # Capability names, the viewer's command list, the vision frames, heartbeat interval, close codes, and the log tag
 +├── primary_hooks.py     # Input mode and probe-ack fields on the primary socket; which socket is a chat's media socket
 +├── media_consumer.py    # BuddyMediaConsumer: Buddy's media socket, commands sent to it, and the link timing
-+└── viewer_consumer.py   # MediaViewerConsumer: the admin page's media socket, and its commands
++└── viewer_consumer.py   # MediaViewerConsumer: the admin page's media socket, its commands, and the vision frames between viewers
 ```
 
 The frontend half is `frontend/src/pages/admin/robot_view/`, and the tests are
 `websocket/tests/test_buddy_media.py`. On the page, `RobotConsole` owns the viewer socket
 (`useMediaViewer`) and everything it feeds, and `AdminRobotView` owns the listener socket
-and the chat column.
+and the chat column. What the vision program sends is kept in `visionStore`, and drawn by
+`VisionOverlay` and `RoomMap`.
 
 <br>
 
@@ -222,7 +238,13 @@ to Buddy's ack, and sends the results to viewers as `link` in every `media_statu
 (`capture_ms`, `frame_kb`, `queue_bytes`) are missing from a robot build older than
 December 7, 2026. With such a build the camera, telemetry, and head moves still work;
 `robot_clock_offset_ms` stays null, and the page shows a dash for what depends on the
-missing fields.
+missing fields. The image header's `pose` and `head` are missing before December 16, 2026;
+the maps then show no path.
+
+**Buddy's position.** The image header's `pose` is where Buddy was when it took the picture,
+added up from its wheels since the app started. The page draws the path from it on the area
+maps, with Buddy in the middle and its front up, and lists it in the Telemetry tab. It
+drifts, and picking Buddy up throws it off.
 
 **Input latency.** The backend measures nothing for it; it only relays what the page
 needs. Buddy counts the commands it has answered (`commands_handled`), and puts the count
@@ -272,6 +294,35 @@ Anyone who may watch may send commands; the backend has no control lock. The whe
 lock is on the robot.
 
 On joining, a viewer gets the current media session and Buddy's newest state right away.
+
+### Vision frames
+
+The vision program opens this same socket with a staff account. The backend passes the
+frame types in `VISION_FRAMES` (`config.py`) from one viewer to the chat's other viewers
+without reading them, and keeps nothing: a page that joins later starts with the next
+result. Anyone who may watch may send them.
+
+| Frame | From | `data` |
+|---|---|---|
+| `vision` | Program | One layer's result for one image: `{media_session_id, image_seq, layer, took_ms, result}` |
+| `vision_motion` | Program | How the picture moved since the image before: `{media_session_id, from_seq, image_seq, step, corners}` |
+| `vision_status` | Program | Every second, and after each change: `{layers, recording}`. Each layer has `{on, rate_hz, took_ms, error}` |
+| `vision_command` | Page | `{"name": "set_layers", "data": {"surfaces": true, "depth": false}}`, with only the layers to change |
+| | | `{"name": "clear_room_map", "data": null}`: start the room map over |
+| `room_map` | Program | Every second: `{png, top_m, left_m, tall_m, wide_m, objects, path}`, or null until Buddy has said where it is |
+
+- `result` is `{png, legend}` for `surfaces`, `{jpeg}` for `depth`, and a list of
+  `{name, score, box}` for `objects`, where a box is `[left, top, width, height]` in
+  pixels of the image.
+- `step` is the movement as an SVG matrix `[a, b, c, d, e, f]`, or null when it could not
+  be told. The page adds the steps up, so that a result slides along with the picture
+  until the layer's next one. The Telemetry tab can turn that off.
+- `corners` is null while that layer is off.
+- In `room_map`, `png` has one pixel per 10 cm square, seen from above. Positions are meters
+  ahead of and to the left of where Buddy stood when its app started (the image header's
+  `pose`), and `top_m` and `left_m` say where the picture's top and left edges are.
+- A page that hears no `vision_status` for 3 s takes the program as stopped, clears the
+  layers, and grays out the switches.
 
 <br>
 
@@ -344,7 +395,8 @@ Each line is marked `Experimental Buddy media`.
   up to 100 undelivered messages per viewer socket and drops what does not fit. At 20
   frames a second that is about 4 seconds of images, telemetry, and state, so a page on a
   slow link shows old pictures before it shows fewer of them. The page's video delay
-  shows when this is happening.
+  shows when this is happening. The vision program adds up to four messages to each image,
+  so with it running those 100 messages are fewer seconds.
 - **No control lock on the backend.** Any viewer may send any command at any time. Buddy
   takes one wheel step at a time, and its wheels are unlocked only on its own screen. Two
   pages driving with the keys at once would steer against each other.
