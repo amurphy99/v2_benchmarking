@@ -141,7 +141,7 @@ class ActivityAdmin(ProfileRecordAdmin):
 class ActivityStateBindingAdmin(ProfileRecordAdmin):
     """Inspect bindings without bypassing the composer revision/publication service."""
 
-    list_display = ("activity", "key", "instruction", "instruction_order", "enabled")
+    list_display = ("activity", "key", "instruction", "instruction_order", "enabled", "compilation_status")
 
 @admin.register(RAGInstructions)
 class RAGInstructionsAdmin(ProfileRecordAdmin):
@@ -160,7 +160,7 @@ class RAGInstructionsAdmin(ProfileRecordAdmin):
 class InstructionCompilationJobAdmin(ProfileRecordAdmin):
     """Inspect compiler recovery/status without bypassing its lease/revision checks."""
 
-    list_display = ("id", "instruction", "source_revision", "status", "attempt_count", "created_at", "finished_at")
+    list_display = ("id", "instruction", "binding", "source_revision", "status", "attempt_count", "created_at", "finished_at")
     list_filter = ("status",)
 
 # LLMTurnLogs

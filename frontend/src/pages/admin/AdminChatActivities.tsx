@@ -16,6 +16,7 @@ Admins can:
 */
 import { useState, useCallback } from "react";
 import { useNavigate }           from "react-router-dom";
+import { FiEdit3, FiFileText, FiMessageCircle, FiPlus, FiTrash2 } from "react-icons/fi";
 
 import { AdminPage     } from "./components/ui/AdminPage";
 import { AdminCard     } from "./components/ui/AdminCard";
@@ -27,6 +28,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toastMessage } from "@/utils/functions/toast_helper";
 import RAGInstructionModal from "@/components/modals/RAGInstructionModal";
 import { ActivityComposer } from "./components/ActivityComposer";
+import { compilationStatusLabels, publicationStatus } from "@/utils/styling/activityLabels";
 
 type Mode = "create" | "edit";
 
@@ -81,6 +83,8 @@ export function AdminChatActivities() {
         setActiveInstruction(instruction);
         setModalMode("edit");
         refetch();
+        void queryClient.invalidateQueries({ queryKey: ["activities"] });
+        void queryClient.invalidateQueries({ queryKey: ["activity"] });
     };
 
     return (
@@ -103,10 +107,10 @@ export function AdminChatActivities() {
                         actions  = {
                             tab === "states" ?
                             <button
-                                className="px-4 py-2 rounded-lg bg-admin-text text-white text-sm font-medium hover:opacity-90 transition-opacity"
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-admin-text text-white text-sm font-medium hover:opacity-90 transition-opacity"
                                 onClick={openCreateModal}
                             >
-                                + New State
+                                <FiPlus aria-hidden="true" />New State
                             </button>
                             : undefined
                         }
@@ -114,8 +118,8 @@ export function AdminChatActivities() {
                 </div>
 
                 <nav aria-label="Activity administration" className="flex gap-2">
-                    <button type="button" className={`rounded-lg border border-admin-border px-4 py-2 text-sm ${tab === "activities" ? "bg-admin-text text-white" : "bg-white"}`} aria-pressed={tab === "activities"} onClick={() => setTab("activities")}>Activities</button>
-                    <button type="button" className={`rounded-lg border border-admin-border px-4 py-2 text-sm ${tab === "states" ? "bg-admin-text text-white" : "bg-white"}`} aria-pressed={tab === "states"} onClick={() => setTab("states")}>State library</button>
+                    <button type="button" className={`inline-flex items-center gap-2 rounded-lg border border-admin-border px-4 py-2 text-sm ${tab === "activities" ? "bg-admin-text text-white" : "bg-white"}`} aria-pressed={tab === "activities"} onClick={() => setTab("activities")}><FiMessageCircle aria-hidden="true" />Activities</button>
+                    <button type="button" className={`inline-flex items-center gap-2 rounded-lg border border-admin-border px-4 py-2 text-sm ${tab === "states" ? "bg-admin-text text-white" : "bg-white"}`} aria-pressed={tab === "states"} onClick={() => setTab("states")}><FiFileText aria-hidden="true" />State library</button>
                 </nav>
 
                 {/* Keep the composer mounted when switching tabs so unsaved activity edits survive. */}
@@ -139,29 +143,27 @@ export function AdminChatActivities() {
                                 .map((rag) => (
                                     <li key={rag.id} className="flex items-center justify-between py-3 gap-4">
                                         <div className="min-w-0">
-                                            <div className="flex items-center gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
                                                 <span className="text-sm font-semibold text-admin-text">{rag.name}</span>
-                                                <span className="text-xs text-admin-subtext bg-admin-surface px-2 py-0.5 rounded-full">{rag.activity === null ? "Shared state" : "Existing activity state"}</span>
-                                                <span className="text-xs text-admin-subtext">{rag.published_revision ? `Published r${rag.published_revision}` : "Draft only"}</span>
-                                                {rag.revision !== rag.published_revision && <span className="text-xs text-amber-800">Unpublished changes</span>}
+                                                <span className={`rounded-full px-2 py-0.5 text-xs ${rag.published_revision ? "bg-teal-50 text-teal-900" : "bg-amber-50 text-amber-900"}`}>{publicationStatus(rag)}</span>
                                             </div>
                                             <p className="text-xs text-admin-subtext mt-0.5 truncate">
                                                 {rag.description || "No description"}
                                             </p>
-                                            <p className="mt-1 text-xs text-admin-subtext">Specification: {rag.compilation_status.replaceAll("_", " ")}{"goals" in rag.draft_spec ? ` · ${rag.draft_spec.goals.length} goals` : ""}</p>
+                                            <p className="mt-1 text-xs text-violet-900">{compilationStatusLabels[rag.compilation_status]}{"goals" in rag.draft_spec ? ` · ${rag.draft_spec.goals.length} goals` : ""}</p>
                                         </div>
                                         <div className="flex gap-2 shrink-0">
                                             <button
-                                                className="px-3 py-1 text-xs rounded-md border border-admin-border text-admin-text hover:bg-admin-surface transition-colors"
+                                                className="inline-flex items-center gap-2 px-3 py-1 text-xs rounded-md border border-admin-border text-admin-text hover:bg-admin-surface transition-colors"
                                                 onClick={() => openEditModal(rag)}
                                             >
-                                                Edit
+                                                <FiEdit3 aria-hidden="true" />Edit
                                             </button>
                                             <button
-                                                className="px-3 py-1 text-xs rounded-md border border-red-200 text-red-500 hover:bg-red-50 transition-colors"
+                                                className="inline-flex items-center gap-2 px-3 py-1 text-xs rounded-md border border-red-200 text-red-500 hover:bg-red-50 transition-colors"
                                                 onClick={() => handleDelete(rag)}
                                             >
-                                                Delete
+                                                <FiTrash2 aria-hidden="true" />Delete
                                             </button>
                                         </div>
                                     </li>

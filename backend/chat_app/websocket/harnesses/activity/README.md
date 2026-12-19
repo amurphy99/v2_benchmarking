@@ -25,6 +25,7 @@ Activity contracts and services live in `chat_app/services/activity_services/`:
 `schema.py` owns state specifications and variable rendering, `composition.py`
 resolves activity bindings, and `profile_schema.py` owns profile tags/validators.
 The same package contains `activity_definitions.py`, `activity_composer.py`,
+`activity_state_specs.py` for placement-specific goal review and durable adaptation,
 `activity_compilation_runner.py`, `profiling.py`, and `profiling_runner.py`.
 Importing its package initializer or schema modules does not load the models,
 agents, or runners; service modules are imported explicitly by their callers.
@@ -154,7 +155,7 @@ The **Activities** tab displays activities as a grid of tiles. Select a tile to 
 an activity or choose **Create activity** to open a new draft in a modal. The editor
 creates, duplicates, previews, and publishes activity definitions, with a scrolling
 form and fixed action buttons. Add published states from the library, arrange them
-with the move buttons, and give each occurrence a unique state key. A shared state
+with the move buttons. Each occurrence receives an internal unique state key. A shared state
 can appear in several activities or more than once in one activity with different
 keys. Progress is independent because the runtime uses those activity-local keys.
 
@@ -162,19 +163,40 @@ Shared library identifiers are unique across the library; state keys are unique
 only within an activity. For example, a `week1_greeting` template and a different
 memory-activity greeting can both use `start_conversation` in their respective
 activities. Creating a separate template preserves both sets of instructions.
-Existing activity-owned instruction names are scoped to their owning activity;
-the state selector shows that owner to distinguish matching names.
+Existing activity-owned instruction names are scoped to their owning activity.
+State selectors display instruction names; source revisions and internal keys remain
+part of the backend's publication and progress tracking.
 
-Activity values supply common variables such as `topic` once across all states that
-define them. A state-only override takes precedence over the activity value. The
-complete precedence is published state value, activity value, then
-binding override. The same values render instructions and goal descriptions.
+Use **Values for this state only** to set the placeholder text for each state.
+Existing activity-wide values are carried into these controls when an old draft is loaded, 
+so editing an activity preserves its content. New state controls override the published 
+state values. The same values render instructions and goal descriptions.
 Missing variables, unknown names, non-text values, duplicate/reserved keys, and
 unpublished included templates prevent preview/publication.
 
-The Include state checkbox omits a beat entirely, for example Day 1's callback or
+Below the values, **Goals for this activity** shows the shared goals or the saved
+custom specification. **Generate goals from these values** saves pending edits and
+queues a durable adaptation job for that state placement. Its prompt compares the
+original instructions/shared goals with the instructions and goals after substitution.
+It preserves unaffected goal IDs and adapts goals whose meaning changes with the
+values. Researchers can edit the proposed goals and pacing or choose **Use shared
+goals** to remove the override. Changes affect only that placement in that activity.
+
+Custom goals are checked against the exact published instructions and effective
+values used to create them. Source/value edits flag outdated custom goals and reject
+late compiler results. Included states with pending generation cannot be previewed
+or published. A published activity freezes the final custom or shared specification;
+the runtime loads it without making another compiler call. Duplicating an activity
+copies its saved custom goals, and changing the copy's values requires a new review.
+
+**Delete activity** asks for confirmation, then deletes its custom values/goals,
+placements, publication, and adaptation jobs. Reusable state instructions remain in
+the library. An old activity owning instructions referenced by another activity is
+protected from deletion until those references are removed.
+
+The checkbox beside each state's name omits a beat entirely, for example Day 1's callback or
 Day 5's optional fun beat. Save the draft before previewing. The preview shows the
-resolved text, goals, reply limits, duration defaults, and source state revisions.
+resolved text and the goals that will be used.
 Publication checks those reviewed revisions again; a newly published shared state
 requires another preview. Publishing an activity pins all resolved states as one
 snapshot, so library edits do not silently alter an existing publication. Adopting
@@ -186,7 +208,7 @@ Both activities reference the same state IDs; neither copies or modifies the sha
 instructions. These activities are authored by researchers, not seeded automatically.
 
 Existing activity-owned states remain available in the library. An existing activity
-without bindings offers **Use this activity's existing published states** to copy
+without bindings offers **Use this activity's existing states** to copy
 their references/order into a draft. Its current runtime behavior remains on the
 compatibility path until a composed activity is published. Composed activities may
 start with any included state key, while `close_session` remains reserved for the
@@ -214,10 +236,16 @@ Staff-only endpoints supplement the existing `/api/rags/` CRUD routes:
 | `GET/PUT/PATCH /api/activities/{id}/` | Inspect/update a draft with its ordered bindings |
 | `POST /api/activities/{id}/preview/` | Resolve published states with activity/binding values |
 | `POST /api/activities/{id}/publish/` | Pin the reviewed resolved activity |
+| `POST /api/activities/{id}/states/{binding_id}/compile/` | Queue goals adapted to one saved state placement |
+| `DELETE /api/activities/{id}/` | Delete the current activity with its customizations and jobs |
 
-Update/action requests require `expected_revision` from the fetched instruction.
-Activity publication also requires the preview's `source_revisions`. Stale edits or
-changed source versions return HTTP 409. New unpublished states do not affect live activity order.
+Update/action requests require `expected_revision` from the fetched instruction or
+activity, including deletion and adaptation requests. Activity publication also
+requires the preview's `source_revisions`. Placement `custom_spec` accepts a reviewed
+specification or
+`null` to restore shared goals. Read-only `draft_spec`, `spec_current`, and compilation
+status fields report customization progress. Stale revisions or changed source
+versions return HTTP 409. New unpublished states do not affect live activity order.
 Published instructions, goals, values, and order are frozen together for each connection;
 publishing a revision does not refresh an existing conversation.
 

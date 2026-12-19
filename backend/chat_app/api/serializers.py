@@ -20,6 +20,7 @@ from ..services.activity_services.activity_definitions import create_instruction
 from ..services.activity_services.composition import MAX_ACTIVITY_STATES
 from ..models import Activity
 from ..services.activity_services.activity_composer import save_activity
+from ..services.activity_services.activity_state_specs import spec_is_current
 from ..helpers.downloadHelpers import get_download_data
 
 from django.conf                             import settings as django_settings
@@ -136,10 +137,31 @@ class InstructionRevisionSerializer(serializers.Serializer):
 class ActivityStateBindingSerializer(serializers.Serializer):
     """Expose an ordered reference to a shared state, never an editable copy of it."""
 
+    id = serializers.IntegerField(min_value=1, required=False)
     instruction_id = serializers.IntegerField(min_value=1)
     key = serializers.RegexField(r"^[a-z][a-z0-9_]*$", max_length=100)
     enabled = serializers.BooleanField(default=True)
     variable_values = serializers.JSONField(default=dict)
+    revision = serializers.IntegerField(read_only=True)
+    draft_spec = serializers.JSONField(read_only=True)
+    spec_current = serializers.SerializerMethodField()
+    compilation_status = serializers.CharField(read_only=True)
+    compilation_error = serializers.CharField(read_only=True)
+    custom_spec = serializers.JSONField(required=False, allow_null=True, write_only=True)
+    copy_from = serializers.IntegerField(min_value=1, required=False, write_only=True)
+
+    def get_spec_current(self, instance):
+        """Show researchers when values or published instructions outdate their goals."""
+        return spec_is_current(instance)
+
+    def validate_custom_spec(self, value):
+        """Validate manual placement-specific goals with the shared specification schema."""
+        if value is None:
+            return None
+        try:
+            return StateDefinition.model_validate(value).model_dump()
+        except ValueError as error:
+            raise serializers.ValidationError(str(error)) from error
 
     def to_representation(self, instance):
         """Preserve older saved binding values as their literal text representation."""

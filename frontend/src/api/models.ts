@@ -56,6 +56,8 @@ export interface Goal {
 // RAG/Activity Instructions
 // =======================================================================
 
+export type CompilationStatus = "not_requested" | "queued" | "running" | "ready" | "failed" | "superseded";
+
 export interface RAGInstructions {
     id               : number;
     name             : string;
@@ -67,7 +69,7 @@ export interface RAGInstructions {
     draft_spec       : StateDefinition | Record<string, never>;
     spec_revision    : number;
     variable_values  : Record<string, string>;
-    compilation_status: "not_requested" | "queued" | "running" | "ready" | "failed" | "superseded";
+    compilation_status: CompilationStatus;
     compilation_error: string;
     published_definition: Partial<PublishedStateDefinition>;
     published_revision: number;
@@ -107,10 +109,18 @@ export interface PublishedStateDefinition extends StatePreview {
 }
 
 export interface ActivityBinding {
+    id?: number;
     instruction_id: number;
     key: string;
     enabled: boolean;
     variable_values: Record<string, string>;
+    revision?: number;
+    draft_spec?: StateDefinition | Record<string, never>;
+    spec_current?: boolean;
+    compilation_status?: CompilationStatus;
+    compilation_error?: string;
+    custom_spec?: StateDefinition | null;
+    copy_from?: number;
 }
 
 export interface ActivityDraft {
@@ -129,6 +139,7 @@ export interface ActivityStatePreview extends StatePreview {
     revision: number;
     template_name: string;
     variable_values: Record<string, string>;
+    customized: boolean;
 }
 
 export interface ActivityPreview {

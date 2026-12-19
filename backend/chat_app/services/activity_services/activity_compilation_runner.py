@@ -12,6 +12,7 @@ from openai import AsyncOpenAI
 
 from .. import logging_utils as lu
 from .activity_definitions import claim_compilation, finish_compilation
+from .activity_state_specs import claim_binding_compilation, finish_binding_compilation
 from ..llm.endpoint import API_KEY, LLM_URL
 from ...websocket.agents.activity_compiler import ActivityCompilerAgent
 from ...websocket.services.bg_helpers import fire_and_log
@@ -48,11 +49,14 @@ class ActivityCompilationBackgroundApp:
 async def process_compilation(claim, agent):
     """Run inference outside transactions and persist only a current leased result."""
     job_id, token, source = claim
+    activity_state = source.get("kind") == "activity_state"
+    finish = finish_binding_compilation if activity_state else finish_compilation
     started = time.monotonic()
-    logger.info(f"{lu.CYAN}[ActivityCompiler] Started job=%s state=%s.{lu.RESET}", job_id, source["name"])
+    logger.info(f"{lu.CYAN}[ActivityCompiler] Started job=%s state=%s activity=%s binding=%s.{lu.RESET}",
+                job_id, source["name"], source.get("activity_id"), source.get("binding_id"))
     try:
-        result = await agent.compile(source)
-        saved = await database_sync_to_async(finish_compilation)(job_id, token, spec=result.model_dump())
+        result = await (agent.adapt(source) if activity_state else agent.compile(source))
+        saved = await database_sync_to_async(finish)(job_id, token, spec=result.model_dump())
         logger.info(f"{lu.CYAN}[ActivityCompiler] Completed job=%s result=%s goals=%s elapsed=%.1fs.{lu.RESET}",
                     job_id, "draft saved" if saved else "stale result discarded", len(result.goals), time.monotonic() - started)
     except asyncio.CancelledError:
@@ -60,7 +64,7 @@ async def process_compilation(claim, agent):
         raise
     except Exception as error:
         category = f"Compilation failed ({type(error).__name__}). Generate again if retries are exhausted."
-        await database_sync_to_async(finish_compilation)(job_id, token, error=category)
+        await database_sync_to_async(finish)(job_id, token, error=category)
         logger.warning(f"{lu.CYAN}[ActivityCompiler] Failed job=%s category=%s elapsed=%.1fs; retry status persisted.{lu.RESET}",
                        job_id, type(error).__name__, time.monotonic() - started)
 
@@ -68,6 +72,7 @@ async def process_compilation(claim, agent):
 async def run_compilation_queue(*, once=False, poll_seconds=2):
     """Process queued and expired-lease jobs with bounded retries and no hosted calls in transactions."""
     processed = 0
+    prefer_activity_state = False
     async with AsyncOpenAI(base_url=LLM_URL, api_key=API_KEY, timeout=settings.ACTIVITY_COMPILER_TIMEOUT_SEC, max_retries=0) as client:
         agent = ActivityCompilerAgent(instructor.from_openai(client, mode=instructor.Mode.JSON_SCHEMA),
             settings.ACTIVITY_COMPILER_MODEL, timeout_sec=settings.ACTIVITY_COMPILER_TIMEOUT_SEC,
@@ -75,10 +80,14 @@ async def run_compilation_queue(*, once=False, poll_seconds=2):
         logger.info(f"{lu.CYAN}[ActivityCompiler] Queue processor started.{lu.RESET}")
         while True:
             try:
-                claim = await database_sync_to_async(claim_compilation)()
+                first, second = (claim_binding_compilation, claim_compilation) if prefer_activity_state else (claim_compilation, claim_binding_compilation)
+                claim = await database_sync_to_async(first)()
+                if claim is None:
+                    claim = await database_sync_to_async(second)()
                 if claim:
                     await process_compilation(claim, agent)
                     processed += 1
+                    prefer_activity_state = not prefer_activity_state
                     continue
             except DatabaseError as error:
                 if once:

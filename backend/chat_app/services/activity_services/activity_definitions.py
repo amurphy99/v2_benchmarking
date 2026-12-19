@@ -159,6 +159,7 @@ def claim_compilation():
     """Lease ready/abandoned work, with bounded attempts and stale-source rejection."""
     now = timezone.now()
     job = (InstructionCompilationJob.objects.select_for_update(skip_locked=True)
+           .filter(binding__isnull=True)
            .filter(Q(status="queued", available_at__lte=now) | Q(status="running", lease_expires_at__lte=now))
            .order_by("available_at", "id").first())
     if job is None:
@@ -169,38 +170,48 @@ def claim_compilation():
         job.finished_at = now
         job.save()
         return None
+    return lease_compilation_job(job, instruction, now)
+
+
+def lease_compilation_job(job, target, now):
+    """Apply the same bounded lease policy to shared states and activity placements."""
     if job.attempt_count >= settings.ACTIVITY_COMPILER_MAX_ATTEMPTS:
-        job.status = instruction.compilation_status = "failed"
-        job.error = instruction.compilation_error = "Compilation exhausted its attempts. Generate again to retry."
+        job.status = target.compilation_status = "failed"
+        job.error = target.compilation_error = "Compilation exhausted its attempts. Generate again to retry."
         job.finished_at = now
         job.save()
-        instruction.save(update_fields=["compilation_status", "compilation_error"])
+        target.save(update_fields=["compilation_status", "compilation_error"])
         return None
-    job.status = instruction.compilation_status = "running"
+    job.status = target.compilation_status = "running"
     job.attempt_count += 1
     job.lease_token = str(uuid4())
     job.lease_expires_at = now + timedelta(seconds=settings.ACTIVITY_COMPILER_LEASE_SEC)
     job.model_name = settings.ACTIVITY_COMPILER_MODEL
     job.save()
-    instruction.save(update_fields=["compilation_status"])
+    target.save(update_fields=["compilation_status"])
     return job.pk, job.lease_token, job.source
+
+
+def record_compilation_failure(job, target, error):
+    """Persist retry intent without logging authored instructions or variable values."""
+    job.error = target.compilation_error = error
+    job.status = "queued" if job.attempt_count < settings.ACTIVITY_COMPILER_MAX_ATTEMPTS else "failed"
+    job.available_at = timezone.now() + timedelta(seconds=settings.ACTIVITY_COMPILER_RETRY_SEC)
+    target.compilation_status = job.status
 
 
 @transaction.atomic
 def finish_compilation(job_id, token, *, spec=None, error=""):
     """Save a valid draft only if this lease and the reviewed source are still current."""
-    job = InstructionCompilationJob.objects.select_for_update().get(pk=job_id)
-    if job.status != "running" or job.lease_token != token or job.lease_expires_at <= timezone.now():
+    job = InstructionCompilationJob.objects.select_for_update().filter(pk=job_id, binding__isnull=True).first()
+    if job is None or job.status != "running" or job.lease_token != token or job.lease_expires_at <= timezone.now():
         return False
     instruction = RAGInstructions.objects.select_for_update().get(pk=job.instruction_id)
     if instruction.revision != job.source_revision:
         job.status = "superseded"
     elif error:
         # Keep a concise error category, not a provider response or authored prompt.
-        job.error = instruction.compilation_error = error
-        job.status = "queued" if job.attempt_count < settings.ACTIVITY_COMPILER_MAX_ATTEMPTS else "failed"
-        job.available_at = timezone.now() + timedelta(seconds=settings.ACTIVITY_COMPILER_RETRY_SEC)
-        instruction.compilation_status = job.status
+        record_compilation_failure(job, instruction, error)
     else:
         parsed = StateDefinition.model_validate(spec)
         _, values = normalize_saved_definition(instruction.draft_spec, instruction.variable_values)

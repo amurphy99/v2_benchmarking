@@ -26,7 +26,7 @@ from django.shortcuts    import get_object_or_404
 from django.db.models.deletion import ProtectedError
 
 # Can I move the serializers.py file into this folder ?
-from ..models      import Account, Profile, Access, Goal, UserSettings, Reminder, ChatSession, RAGInstructions, Activity, ProfileEntry, ProfileEvidence, ProfilingJob
+from ..models      import Account, Profile, Access, Goal, UserSettings, Reminder, ChatSession, RAGInstructions, Activity, ActivityStateBinding, ProfileEntry, ProfileEvidence, ProfilingJob
 from  .serializers import AccountSerializer, ProfileSerializer, AccessSerializer, GoalSerializer, UserSettingsSerializer, ReminderSerializer, ChatSessionSerializer, DownloadDataSerializer, RAGInstructionsSerializer
 from  .serializers import AdminCaregiverSerializer, AdminCreateAccountSerializer, AdminProfileSerializer
 from  .serializers import ProfileEntrySerializer, ProfileEntryDetailSerializer, ProfilingJobSerializer, ProfileEntryFilterSerializer, ProfilingJobFilterSerializer
@@ -39,7 +39,8 @@ from ..services.activity_services.schema import (StateDefinition, GoalDefinition
                                                MAX_VARIABLES, MAX_VARIABLE_VALUE_LENGTH)
 from ..services.activity_services.composition import MAX_ACTIVITY_STATES
 from .serializers import ActivitySerializer, ActivityPublicationSerializer
-from ..services.activity_services.activity_composer import preview_activity, publish_activity
+from ..services.activity_services.activity_composer import preview_activity, publish_activity, delete_activity
+from ..services.activity_services.activity_state_specs import request_binding_compilation
 
 # ======================================================================= ===================================
 # Single-object endpoints (no list, one-to-one)
@@ -216,14 +217,18 @@ class ActivityViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         """Load ordered draft bindings without one query per activity card."""
-        return Activity.objects.prefetch_related("state_bindings").order_by("name")
+        return Activity.objects.prefetch_related(Prefetch("state_bindings", queryset=ActivityStateBinding.objects.select_related("instruction"))).order_by("name")
 
     def perform_destroy(self, instance):
-        """Protect old activity-owned states that another composed activity still uses."""
+        """Delete a confirmed current activity and protect instructions used elsewhere."""
+        data = InstructionRevisionSerializer(data=self.request.data)
+        data.is_valid(raise_exception=True)
         try:
-            instance.delete()
+            delete_activity(instance.pk, data.validated_data["expected_revision"])
+        except DefinitionConflict as error:
+            raise InstructionRevisionConflict(str(error)) from error
         except ProtectedError as error:
-            raise ValidationError("This activity owns states referenced by activity bindings. Remove those bindings before deleting it.") from error
+            raise ValidationError("Some instructions from this activity are still used in another activity. Remove those states from the other activity before deleting this one.") from error
 
     def _review_action(self, request, publish=False):
         """Validate the reviewed draft/source versions for preview or publication."""
@@ -250,6 +255,20 @@ class ActivityViewSet(viewsets.ModelViewSet):
     def publish(self, request, pk=None):
         """Pin the reviewed activity content for future runtime loading."""
         return self._review_action(request, publish=True)
+
+    @action(detail=True, methods=["post"], url_path=r"states/(?P<binding_id>\d+)/compile")
+    def compile_state(self, request, pk=None, binding_id=None):
+        """Queue goals adapted to the saved values of one state in this activity."""
+        activity = self.get_object()
+        data = InstructionRevisionSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        try:
+            updated = request_binding_compilation(activity.pk, int(binding_id), data.validated_data["expected_revision"])
+        except DefinitionConflict as error:
+            raise InstructionRevisionConflict(str(error)) from error
+        except ValueError as error:
+            raise ValidationError(str(error)) from error
+        return Response(self.get_serializer(updated).data)
 
 
 # ================================================================================

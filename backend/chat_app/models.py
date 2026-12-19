@@ -727,6 +727,12 @@ class ActivityStateBinding(models.Model):
     instruction_order = models.PositiveIntegerField(default=1)
     enabled = models.BooleanField(default=True)
     variable_values = models.JSONField(default=dict, blank=True)
+    # Custom goals belong to this placement, not to the reusable instructions.
+    revision = models.PositiveIntegerField(default=1)
+    draft_spec = models.JSONField(default=dict, blank=True)
+    spec_fingerprint = models.CharField(max_length=64, blank=True, default="")
+    compilation_status = models.CharField(max_length=24, choices=COMPILATION_CHOICES, default="not_requested")
+    compilation_error = models.TextField(blank=True, default="")
 
     class Meta:
         ordering = ("instruction_order", "id")
@@ -740,6 +746,7 @@ class InstructionCompilationJob(models.Model):
     """Durable, revision-bound compiler work; leases reject abandoned or stale results."""
 
     instruction = models.ForeignKey(RAGInstructions, on_delete=models.CASCADE, related_name="compilation_jobs")
+    binding = models.ForeignKey(ActivityStateBinding, null=True, blank=True, on_delete=models.CASCADE, related_name="compilation_jobs")
     source_revision = models.PositiveIntegerField()
     source = models.JSONField()
     compiler_version = models.CharField(max_length=64, default=COMPILER_VERSION)
@@ -754,7 +761,10 @@ class InstructionCompilationJob(models.Model):
     finished_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["instruction", "source_revision"], name="unique_instruction_compilation_revision")]
+        constraints = [
+            models.UniqueConstraint(fields=["instruction", "source_revision"], condition=Q(binding__isnull=True), name="unique_instruction_compilation_revision"),
+            models.UniqueConstraint(fields=["binding", "source_revision"], name="unique_binding_compilation_revision"),
+        ]
 
 # ================================================================================
 # LLMTurnLog -- logs raw LLM metadata per turn for the multi-agent activity chat

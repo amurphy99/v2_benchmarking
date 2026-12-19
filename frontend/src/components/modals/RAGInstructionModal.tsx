@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FiCheckCircle, FiFileText, FiEye, FiSliders, FiTarget, FiX } from "react-icons/fi";
 import type { CreateRAGInstructionsPayload, RAGInstructions, StateDefinition, StatePreview } from "@/api/models";
 import { compileRAGInstruction, createRAGInstruction, getRAGInstructions, getStateAuthoringSchema, previewRAGInstruction, publishRAGInstruction, updateRAGInstructions } from "@/api/endpoints/raginstructions";
 import { StateSpecificationEditor, StateVariablesEditor, type VariableEntry } from "./StateSpecificationEditor";
+import { compilationStatusLabels, publicationStatus } from "@/utils/styling/activityLabels";
 
 type Mode = "create" | "edit";
 type Tab = "instructions" | "specification" | "variables" | "preview";
@@ -165,21 +167,23 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
 
   return <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
     <section role="dialog" aria-modal="true" aria-labelledby="state-editor-title" className="flex min-h-0 max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
-      <div className="shrink-0 border-b border-admin-border p-5">
+      <div className="shrink-0 border-b border-blue-100 bg-blue-50/50 p-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="state-editor-title" className="text-lg font-semibold">{instruction ? `Edit ${instruction.name}` : "Create state instruction"}</h2>
-          <button type="button" aria-label="Close editor" disabled={!!busy} onClick={onClose} className={actionStyle}>✕</button>
+          <h2 id="state-editor-title" className="flex items-center gap-3 text-lg font-semibold"><FiFileText className="shrink-0 text-blue-800" aria-hidden="true" />{instruction ? `Edit ${instruction.name}` : "Create state instruction"}</h2>
+          <button type="button" aria-label="Close editor" disabled={!!busy} onClick={onClose} className={actionStyle}><FiX aria-hidden="true" /></button>
         </div>
         <p className="mt-2 text-sm text-admin-subtext">Write instructions, define placeholder values, and review generated goals before publishing. {instruction?.activity ? "Saved drafts do not change live chats." : "Activities can supply different values when reusing this shared state."}</p>
         {instruction && <div role="status" className="mt-3 flex flex-wrap gap-3 text-xs">
-          <span>Draft revision {instruction.revision}</span>
-          <span>Compiler: {compiler!.compilation_status.replaceAll("_", " ")}</span>
-          <span>{instruction.published_revision ? `Published revision ${instruction.published_revision}` : "Not published"}</span>
+          <span className="rounded-full bg-violet-100 px-3 py-1 text-violet-900">{compilationStatusLabels[compiler!.compilation_status]}</span>
+          <span className="rounded-full bg-admin-muted px-3 py-1">{publicationStatus(instruction)}</span>
           {dirty && <span className="font-medium text-amber-800">Unsaved changes</span>}
         </div>}
       </div>
       <nav aria-label="State editor sections" className="flex shrink-0 flex-wrap gap-1 border-b border-admin-border px-5 pt-3">
-        {(["instructions", "specification", "variables", "preview"] as Tab[]).map((item) => <button key={item} type="button" aria-current={tab === item ? "page" : undefined} onClick={() => showTab(item)} className={`rounded-t-md px-4 py-2 text-sm ${tab === item ? "bg-admin-surface font-semibold" : "text-admin-subtext"}`}>{({ instructions: "Instructions", specification: "Goals & timing", variables: "Variables", preview: "Preview" })[item]}</button>)}
+        {(["instructions", "specification", "variables", "preview"] as Tab[]).map((item) => {
+          const Icon = ({ instructions: FiFileText, specification: FiTarget, variables: FiSliders, preview: FiEye })[item];
+          return <button key={item} type="button" aria-current={tab === item ? "page" : undefined} onClick={() => showTab(item)} className={`inline-flex items-center gap-2 rounded-t-md border-b-2 px-4 py-2 text-sm ${tab === item ? "border-admin-accent bg-admin-accentSoft font-semibold text-admin-accent2" : "border-transparent text-admin-subtext"}`}><Icon aria-hidden="true" />{({ instructions: "Instructions", specification: "Goals & timing", variables: "Variables", preview: "Preview" })[item]}</button>;
+        })}
       </nav>
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Keep the scrolling viewport outside the fieldset so its contents cannot overlap the footer. */}
@@ -187,13 +191,13 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
           <fieldset disabled={!!busy} className="m-0 min-w-0 border-0 p-0">
             {tab === "instructions" && <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                <label className="text-sm font-medium">{instruction?.activity == null ? "State library identifier" : "State identifier"}<input className={fieldStyle} value={name} disabled={!!instruction} maxLength={100} placeholder="e.g. week1_greeting" onChange={(event) => { setName(event.target.value); markDirty(); }} /></label>
+                <label className="text-sm font-medium">Instruction name<input className={fieldStyle} value={name} disabled={!!instruction} maxLength={100} placeholder="e.g. week1_greeting" onChange={(event) => { setName(event.target.value); markDirty(); }} /></label>
                 {!!instruction?.activity && <label className="text-sm font-medium">Order<input className={fieldStyle} type="number" min={1} step={1} value={instructionOrder} onChange={(event) => { setInstructionOrder(event.target.value); markDirty(); }} /></label>}
               </div>
-              {instruction?.activity == null && <p className="text-xs text-admin-subtext">Library identifiers must be unique. For different greeting instructions, create a state such as week1_greeting; each activity can still give it the key start_conversation.</p>}
+              {instruction?.activity == null && <p className="text-xs text-admin-subtext">Choose a unique name using lowercase letters, numbers, and underscores. You can reuse these instructions in several activities.</p>}
               <label className="block text-sm font-medium">Short description<input className={fieldStyle} value={description} maxLength={2000} onChange={(event) => { setDescription(event.target.value); markDirty(); }} /></label>
               <label className="block text-sm font-medium">What should the robot do in this state?<textarea className={`${fieldStyle} leading-relaxed`} rows={13} maxLength={30000} value={instructions} placeholder="Explain the goals in plain language. Use {{topic}} for content you want to vary." onChange={(event) => { setInstructions(event.target.value); markDirty(); }} /></label>
-              <p className="text-xs text-admin-subtext">Saving new or changed instructions automatically queues compilation. It can take a few minutes. The existing publication remains active.</p>
+              <p className="text-xs text-admin-subtext">Saving new or changed instructions automatically generates goals. This can take a few minutes. Review the result before publishing.</p>
             </div>}
             {tab === "variables" && <StateVariablesEditor variables={variables} maxVariables={authoring?.max_variables} maxValueLength={authoring?.max_variable_value_length} onChange={(next) => { setVariables(next); markDirty(); }} />}
             {tab === "specification" && (!spec ? <div className="space-y-3 rounded-lg bg-admin-surface p-4">
@@ -219,7 +223,7 @@ export default function RAGInstructionModal({ isOpen, mode, initialValues, exist
             <div className="flex flex-wrap gap-2">
               <button type="button" className={actionStyle} disabled={!!busy} onClick={onClose}>Close</button>
               <button type="submit" className={actionStyle} disabled={!!busy || (!!instruction && !dirty)}>{busy === "save" ? "Saving…" : "Save draft"}</button>
-              <button type="button" className="rounded-md bg-admin-text px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40" disabled={!instruction || dirty || !currentSpec || !!busy || instruction.published_revision === instruction.revision} onClick={() => instruction && void runAction("publish", async () => saved(await publishRAGInstruction(instruction.id, instruction.revision)))}>{busy === "publish" ? "Publishing…" : "Publish reviewed state"}</button>
+              <button type="button" className="inline-flex items-center gap-2 rounded-md bg-admin-text px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40" disabled={!instruction || dirty || !currentSpec || !!busy || instruction.published_revision === instruction.revision} onClick={() => instruction && void runAction("publish", async () => saved(await publishRAGInstruction(instruction.id, instruction.revision)))}><FiCheckCircle aria-hidden="true" />{busy === "publish" ? "Publishing…" : "Publish instructions"}</button>
             </div>
           </div>
         </div>

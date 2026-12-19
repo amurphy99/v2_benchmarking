@@ -1,6 +1,6 @@
 # Database schema
 
-Updated December 15, 2026. This describes the Django model definitions, including
+Updated December 19, 2026. This describes the Django model definitions, including
 profiling, state authoring, and activity composition. A deployed database changes only when migrations run.
 
 The **main database** (`default`, models in `chat_app/models.py`) owns the source
@@ -22,7 +22,7 @@ holds search indexes that can be rebuilt. The database router keeps them separat
 | `AlbumImage` | Topic image URL and photographer credit; sessions may reference one. These are not participant photo uploads. |
 | `UserSettings`, `Goal`, `Reminder` | One settings row and conversation goal per participant; any number of calendar reminders. |
 | `Activity`, `RAGInstructions` | Activity drafts/publications and reusable state templates. New library state names are unique; existing activity-owned state names remain unique within their activity. |
-| `ActivityStateBinding` | Ordered reference to a shared state, with an activity-local key, inclusion flag, and variable overrides. |
+| `ActivityStateBinding` | Ordered reference to a shared state, with an activity-local key, values, optional custom specification, and generation status. |
 | `InstructionCompilationJob` | Durable, source-revision-bound instruction compilation with leases/retries. |
 | `LLMTurnLog` | Session/user, activity/state progress, latency, and structured planner/responder logs for a saved turn. |
 
@@ -57,7 +57,7 @@ their original rendered text. Old declaration metadata is omitted from API resul
 and removed from the draft when it is saved. Existing rendered publications retain
 their text. This JSON contract change adds no model fields or migration files.
 
-`Activity` adds `title`, `description`, and activity-wide `variable_values`, plus
+`Activity` adds `title`, `description`, and a retained activity-wide `variable_values` compatibility field, plus
 `revision`, `published_definition`, `published_revision`, `published_at`, and
 `published_by`. New fields have defaults or allow nulls for unattended generated
 migrations. A publication freezes the complete ordered, rendered states and their
@@ -66,27 +66,47 @@ that snapshot automatically; adopting newly published state versions produces a 
 activity revision. The reviewer foreign key uses SET_NULL.
 
 `ActivityStateBinding` has an activity foreign key (CASCADE), instruction foreign key
-(PROTECT), `key`, `instruction_order`, `enabled`, and `variable_values`. Keys and
-orders are each unique per activity. Bindings are ordered draft data; disabled states
+(PROTECT), `key`, `instruction_order`, `enabled`, and `variable_values`. It also has
+`revision`, `draft_spec`, `spec_fingerprint`, `compilation_status`, and
+`compilation_error` for activity-specific goals and pacing. `draft_spec={}` uses the
+shared specification. A custom specification is complete, independently editable,
+and validated by the same `StateDefinition` contract. Its fingerprint identifies the
+published source ID/revision, original instructions/specification, and effective
+values/resolved text used to create it. Changed inputs require review or regeneration
+before the custom specification can be published. Keys and
+orders are each unique per activity. Binding IDs survive saves, reordering, and
+renaming, preserving custom goals and queued jobs. Bindings are ordered draft data; disabled states
 are omitted from the activity publication. Deleting a referenced state is blocked
 until its bindings are removed. An old activity owning a state reused elsewhere is
 also protected from cascading that deletion.
 
-Values resolve in this order: published state value, activity-wide value, and
-binding override. Validation and literal rendering happen
+The composer edits values per state only. When loading an older activity, existing
+activity-wide values are folded into the corresponding state controls and retained
+on the next save. For existing API clients, values still resolve in this order:
+published state value, retained activity-wide value, and binding override. Validation and literal rendering happen
 before publication. A state can be referenced by several activities, and the same
 state can appear twice within an activity with different keys and values. Bindings
 store no participant progress. Existing activities without a composed publication
 retain their activity-owned loading path; publishing a composed definition adopts
 the new snapshot path. Study enrollment, scheduling, and durable runs are separate work.
 
-`InstructionCompilationJob` belongs to an instruction with a unique
-`(instruction, source_revision)` pair. `source` freezes the name, source instructions,
-description, previous specification, and placeholder names. Actual variable values
-are not needed by the compiler. `compiler_version`/`model_name` identify the
+`InstructionCompilationJob` always references an instruction and optionally an
+activity-state `binding`. Shared-state jobs have a unique
+`(instruction, source_revision)` pair where `binding IS NULL`. Adaptation jobs have
+a unique `(binding, source_revision)` pair, using the binding revision. Shared-state
+`source` freezes the name, instructions, description, previous specification, and
+placeholder names. Adaptation `source` instead freezes the original template/goals,
+resolved activity instructions/goals, actual values, source fingerprint, and target
+IDs. Both use the same leased queue and high-reasoning client, with separate prompts.
+`compiler_version`/`model_name` identify the
 compiler. `status`, `attempt_count`, `available_at`, `lease_token`, and
 `lease_expires_at` support retries/recovery; `error`, `created_at`, and `finished_at`
-record diagnostics. Deleting an instruction cascades its jobs. Compilers never publish
+record diagnostics. Deleting a placement cascades its adaptation jobs; deleting an
+instruction cascades its shared-state jobs. Activity deletion removes its placements,
+custom values/goals, published snapshot, and adaptation jobs in one transaction.
+Reusable library instructions are preserved. Old activity-owned instructions used
+by another activity remain protected, with the deletion rolled back. Late results
+cannot recreate deleted customizations. Compilers never publish
 their output automatically and cannot commit results against an expired lease or a
 newer editor revision. All records use the main database; no vector migration is needed.
 
