@@ -152,6 +152,12 @@ export interface ActivityPreview {
     states: ActivityStatePreview[];
 }
 
+/** Safe activity choices returned to authenticated conversation clients. */
+export interface PublishedActivity {
+    name: string;
+    title: string;
+}
+
 export interface ChatActivity extends ActivityDraft {
     id: number;
     revision: number;

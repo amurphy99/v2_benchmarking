@@ -34,8 +34,12 @@ A chat type that has none takes neither parameter, and its sessions store `""`.
 An unknown name refuses the connection with close code `4005`. The chat type,
 condition, and variant are saved on the `ChatSession`.
 
-`ws/chat/activity/` is an older route that always runs the `activity` chat type
-(the chat page still uses it).
+`ws/chat/activity/` always runs the default `memory_activity` with the `activity`
+chat type. `ws/chat/activity/<activity_name>/` selects a composed publication;
+authenticated clients list choices at `GET /api/activities/published/`. The Reachy
+demo uses this named route. The activity harness's `prepare()` hook validates and
+pins the publication before accepting or replacing a session; unavailable activities
+close with `4006`. The selected activity name is included in existing turn logs.
 
 <br>
 

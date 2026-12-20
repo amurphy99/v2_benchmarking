@@ -219,6 +219,17 @@ class ActivityViewSet(viewsets.ModelViewSet):
         """Load ordered draft bindings without one query per activity card."""
         return Activity.objects.prefetch_related(Prefetch("state_bindings", queryset=ActivityStateBinding.objects.select_related("instruction"))).order_by("name")
 
+    @action(detail=False, methods=["get"], permission_classes=[permissions.IsAuthenticated])
+    def published(self, request):
+        """List published choices for authenticated chat clients without exposing drafts."""
+        publications = Activity.objects.filter(published_revision__gt=0).order_by("name").values(
+            "name", "published_definition",
+        )
+        return Response([
+            {"name": row["name"], "title": row["published_definition"].get("title") or row["name"]}
+            for row in publications if row["published_definition"].get("states")
+        ])
+
     def perform_destroy(self, instance):
         """Delete a confirmed current activity and protect instructions used elsewhere."""
         data = InstructionRevisionSerializer(data=self.request.data)

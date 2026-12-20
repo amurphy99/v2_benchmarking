@@ -132,8 +132,9 @@ wss://<host>/ws/chat/?token=<access token>&source=webapp&chat_type=active_listen
 - `unguided` -- open conversation. Spoken end-chat and pause requests are recognized by fixed
   phrases (section 3.7).
 - `active_listening` -- an LLM assessment of each user turn shapes the reply. Experimental.
-- `activity` -- the memory activity. `ws/chat/activity/` is an older route for this chat type
-  and ignores `chat_type`.
+- `activity` -- a published conversational activity. `chat_type=activity` and
+  `ws/chat/activity/` select the default `memory_activity`. Use the named route below
+  to select another activity. Activity paths fix the chat type and ignore `chat_type`.
 - `map_task` -- the Map Task. The user gives directions from their map, and the avatar follows
   them on its own map, which differs in places. `variant` picks the map: `demo` (the default) is
   a made-up test map. It has no spoken end-chat or pause; the client ends the chat.
@@ -142,6 +143,49 @@ Only `map_task` takes a `variant` so far, and no chat type has conditions yet. S
 `condition`, or a `variant` the chat type doesn't have, is refused. Values are exact (they are not lowercased the way `source` is). The chat
 type, condition, and variant are saved with the session. The list lives in
 `websocket/harnesses/registry.py`; `websocket/harnesses/README.md` explains the chat types.
+
+### Step 5 (optional): Select a published activity
+
+Connect using the activity's identifier, which is its `name` in the activity composer:
+
+```text
+wss://<host>/ws/chat/activity/week1_day1/?token=<access token>&source=reachyrobot
+```
+
+The trailing slash is required. Identifiers are case-sensitive, start with a lowercase
+letter, and contain only lowercase letters, digits, and underscores, up to 100 characters.
+The same named route works with any allowed `source`; it does not change that source's
+audio or turn-taking defaults.
+
+To populate a selector, request the published activity list using the same access token:
+
+```text
+GET https://<host>/api/activities/published/
+Authorization: Bearer <access token>
+```
+
+```json
+[
+  {"name": "week1_day1", "title": "Day 1: Get to Know Each Other"}
+]
+```
+
+This endpoint requires authentication and exposes only identifiers and published titles.
+Draft-only activities and empty publications are omitted;
+the editing endpoints remain staff-only. Send `name` in the WebSocket path and show
+`title` to the user. The Reachy demo provides this selector beside its conversation buttons.
+
+The server validates and loads the selected activity before accepting the socket or
+replacing an existing session. A missing, unpublished, or unusable publication is rejected
+with `4006`. Browsers may report a refused WebSocket upgrade as a generic connection
+failure instead of exposing its close code. A named route requires an activity-wide
+publication from the composer; it never falls back to another activity.
+
+Each new connection loads the latest published activity instructions, values, and goals.
+As before, an active conversation uses its loaded definition until it ends.
+Selecting another activity requires a new conversation. The default routes retain
+support for existing activity-owned memory instructions.
+Participant enrollment and scheduled activity assignment are not required.
 
 ### Close codes
 
@@ -152,6 +196,7 @@ type, condition, and variant are saved with the session. The list lives in
 | `4002` | Unrecognized `source` query parameter |
 | `4004` | This primary connection was replaced by a newer connection for the same user |
 | `4005` | Unrecognized `chat_type`, or a `condition` or `variant` the chat type doesn't have |
+| `4006` | Requested activity is missing, unpublished, or has an unusable publication |
 
 `4003` / `4404` only apply to the admin listener endpoint, not to the primary chat socket.
 The listener closes with `4404` when the session does not exist, and with `4003` when the
@@ -564,7 +609,7 @@ In `unguided` chats the intent phrases live in `websocket/harnesses/unguided/int
 confirmation: the first trigger gets `"Okay, are you sure that's all for our chat?"`, and
 only an affirmative reply produces the goodbye plus close.
 
-Activity chats (`chat_type=activity`, or `ws/chat/activity/`) do not use these phrases. They
+Activity chats (`chat_type=activity`, `ws/chat/activity/`, or a named activity route) do not use these phrases. They
 send the same `chat_ended` frame, in the same order, when the activity's own closing flow
 finishes. Map Task chats (`chat_type=map_task`) don't recognize them either, and never send
 `chat_ended`.
@@ -793,14 +838,16 @@ A second `reply_now` sent before the first reply arrives replaces the first.
 
 ### 4.2 Audio client in automatic mode (Reachy Mini)
 
-Reachy uses the existing authenticated primary chat socket. For the activity harness:
+Reachy uses the existing authenticated primary chat socket. To select a published activity:
 
 ```text
-wss://<host>/ws/chat/?token=<access token>&source=reachyrobot&chat_type=activity
+wss://<host>/ws/chat/activity/week1_day1/?token=<access token>&source=reachyrobot
 ```
 
-The older `/ws/chat/activity/?token=<access token>&source=reachyrobot` route selects
-the same harness. No separate Reachy consumer, audio endpoint, or session-creation
+Use the published activity list in section 1 to obtain available identifiers. Both
+`/ws/chat/activity/?token=<access token>&source=reachyrobot` and
+`/ws/chat/?token=<access token>&source=reachyrobot&chat_type=activity` retain the default
+`memory_activity`. No separate Reachy consumer, audio endpoint, or session-creation
 request is required.
 
 1. **Authenticate** using section 1 and open the socket with `source=reachyrobot`.
@@ -872,7 +919,7 @@ Things most likely to trip up a new client:
 9. **`control_state` never reaches a primary client.** It broadcasts to admin listeners only.
    Read control state from the `state` field of your own `command_ack`s. (Section 3.6)
 10. **Only the primary chat socket is described here.** Every chat type, including the
-    older `ws/chat/activity/` route, uses this exact same protocol with a different chat
+    default and named activity routes, uses this exact same protocol with a different chat
     type behind it, so a client written to this document works against all of them.
 11. **Audio must be streamed as it is captured, never sent in one burst.** Holding the
     user's speech back until a reply is wanted pushes the end of long turns into the next

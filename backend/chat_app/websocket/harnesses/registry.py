@@ -46,6 +46,8 @@ def build_harness(
     chat_type : str | None,    # Requested `chat_type` (None for the default chat type)
     condition : str | None,    # Requested `condition` (None for the chat type's default)
     variant   : str | None,    # Requested `variant` (None for the chat type's default)
+    *,
+    activity_name: str | None = None,  # Activity identifier from the named activity route.
 ) -> ChatHarness:
     harness_class = CHAT_TYPES.get(chat_type or DEFAULT_CHAT_TYPE)
     if harness_class is None: raise ChatTypeRejected(f"unknown chat_type {chat_type!r}")
@@ -55,6 +57,8 @@ def build_harness(
     chosen_variant   = _choose(variant,   harness_class.VARIANTS  )
     if chosen_condition is None: raise ChatTypeRejected(f"chat_type {harness_class.NAME!r} has no condition {condition!r}")
     if chosen_variant   is None: raise ChatTypeRejected(f"chat_type {harness_class.NAME!r} has no variant {variant!r}")
+    if harness_class is ActivityHarness:
+        return harness_class(consumer, condition=chosen_condition, variant=chosen_variant, activity_name=activity_name)
     return harness_class(consumer, condition=chosen_condition, variant=chosen_variant)
 
 # The requested option, else the chat type's default (None for a name it doesn't have)

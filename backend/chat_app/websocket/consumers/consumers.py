@@ -18,6 +18,7 @@ from channels.db                import database_sync_to_async as db_s2a
 from ...services                           import logging_utils as lu
 from ...services.db_services               import ChatService
 from  ..harnesses.registry                 import ChatTypeRejected, build_harness
+from  ..harnesses.activity.repository      import ActivityUnavailable
 from  ..services.bg_helpers                import fire_and_log
 from  ..services.chatHelpers               import ChatHandler
 from  ..services.chat_state                import StagedUtteranceBuffer
@@ -35,6 +36,7 @@ from .handlers.ws_events    import handle_receive_json
 
 # Close code for an unknown `chat_type`, `condition`, or `variant` (`CLIENT_PROTOCOL.md` §1)
 CHAT_TYPE_REJECTED_CLOSE_CODE = 4005
+ACTIVITY_REJECTED_CLOSE_CODE = 4006  # Unknown, unpublished, or unusable activity publication.
 
 
 # ================================================================================
@@ -69,12 +71,21 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         if self.source == "unknown":
             await self.close(code=4002); return
 
-        # Build the requested chat type's harness (the `ws/chat/activity/` route fixes the type)
-        chat_type = self.scope["url_route"]["kwargs"].get("chat_type", self.scope["chat_type"])
-        try: self.harness = build_harness(self, chat_type, self.scope["condition"], self.scope["variant"])
+        # Load the selected activity before accepting or replacing an existing chat.
+        route = self.scope["url_route"]["kwargs"]
+        chat_type = route.get("chat_type", self.scope["chat_type"])
+        try:
+            self.harness = build_harness(
+                self, chat_type, self.scope["condition"], self.scope["variant"],
+                activity_name=route.get("activity_name"),
+            )
+            await self.harness.prepare()
         except ChatTypeRejected as exc:
             logger.warning(f"{lu.CC_MAIN} Refused a chat connection: {exc}.{lu.RESET}")
             await self.close(code=CHAT_TYPE_REJECTED_CLOSE_CODE); return
+        except ActivityUnavailable as exc:
+            logger.warning(f"{lu.CC_MAIN} Refused an activity connection: {exc}.{lu.RESET}")
+            await self.close(code=ACTIVITY_REJECTED_CLOSE_CODE); return
 
         # Get the user information and any additional parameters sent in the URL (e.g. "source" here)
         # Configuration based on the source platform for the chat

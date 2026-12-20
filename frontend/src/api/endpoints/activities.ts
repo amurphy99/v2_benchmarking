@@ -1,5 +1,8 @@
 import { request } from "../client";
-import type { ActivityDraft, ActivityPreview, ChatActivity } from "../models";
+import type { ActivityDraft, ActivityPreview, ChatActivity, PublishedActivity } from "../models";
+
+/** List published conversation choices without the staff composer's draft content. */
+export const listPublishedActivities = () => request<PublishedActivity[]>("/activities/published/");
 
 /** List activity drafts and their publications for the staff composer. */
 export const listActivities = () => request<ChatActivity[]>("/activities/");

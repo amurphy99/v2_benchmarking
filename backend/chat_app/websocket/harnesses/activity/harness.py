@@ -39,13 +39,14 @@ class ActivityHarness(ChatHarness):
     ACTIVITY_NAME = "memory_activity"
     ALLOW_SPEECH_INTERRUPTION = True  # Activity replies yield to new recognized user speech.
 
-    def __init__(self, consumer, *, condition: str, variant: str) -> None:
+    def __init__(self, consumer, *, condition: str, variant: str, activity_name: str | None = None) -> None:
         """Initialize connection-local state and the planner/responder agents.
 
         Args:
             consumer (ChatConsumer): Owning connection, account, and session.
             condition (str): Condition selected by the shared harness registry.
             variant (str): Variant selected by the shared harness registry.
+            activity_name (str | None): Named publication, or the default memory activity.
         """
         super().__init__(consumer, condition=condition, variant=variant)
 
@@ -53,6 +54,8 @@ class ActivityHarness(ChatHarness):
             "current_scenario": START_SCENARIO,
         })
 
+        self.activity_name = activity_name if activity_name is not None else self.ACTIVITY_NAME
+        self._require_composed = activity_name is not None
         self.definition = None
         self.planner = PlannerAgent(
             cf.instructor_client,
@@ -62,6 +65,19 @@ class ActivityHarness(ChatHarness):
             cf.openai_client,
             cf.INSTRUCTOR_MODEL_NAME,
         )
+
+    async def prepare(self) -> None:
+        """Load the latest published activity before replacing an existing chat."""
+        if self.definition is None:
+            self.definition = await load_definition(
+                self.activity_name, require_composed=self._require_composed,
+            )
+            # Log configuration once, rather than repeating instructions every turn.
+            logger.info(
+                "[Activity] activity=%s loaded states=%s",
+                self.activity_name,
+                " -> ".join(row["name"] for row in self.definition),
+            )
 
     @property
     def rag_state(self) -> dict:
@@ -102,16 +118,9 @@ class ActivityHarness(ChatHarness):
                 close_after=close_after,
             )
 
-        if self.definition is None:
-            self.definition = await load_definition(self.ACTIVITY_NAME)
-
-            # Log configuration once, rather than repeating instructions every turn.
-            logger.info(
-                "[Activity] session=%s activity=%s loaded states=%s",
-                self.consumer.session_id,
-                self.ACTIVITY_NAME,
-                " -> ".join(row["name"] for row in self.definition),
-            )
+        # Normal connections already loaded their definition before acceptance.
+        # Direct harness callers can prepare it here without changing turn semantics.
+        await self.prepare()
 
         if self.definition and not working_state.get("_turn_index"):
             # Composed activities can start with any configured state key. Keep
@@ -207,7 +216,7 @@ class ActivityHarness(ChatHarness):
                 db_s2a(ChatService.log_llm_turn)(
                     session_id=self.consumer.session_id,
                     user_id=self.consumer.user.id,
-                    activity_name=self.ACTIVITY_NAME,
+                    activity_name=self.activity_name,
                     **llm_log,
                 ),
                 name=f"llm-turn-log-session-{self.consumer.session_id}",

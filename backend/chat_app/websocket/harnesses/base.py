@@ -150,6 +150,10 @@ class ChatHarness(ABC):
     # --------------------------------------------------------------------------------
     # Connection
     # --------------------------------------------------------------------------------
+    async def prepare(self) -> None:
+        """Validate task configuration before accepting or replacing a chat session."""
+        pass
+
     # The connection is ready: its session exists, and audio can arrive
     async def start(self) -> None:
         pass

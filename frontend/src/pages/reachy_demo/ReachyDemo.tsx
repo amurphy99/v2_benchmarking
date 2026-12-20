@@ -3,6 +3,9 @@
  * Dialogue, STT, TTS, and persistence stay in the existing backend.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+
+import { listPublishedActivities } from "@/api/endpoints/activities";
 
 import ReachyAvatar from "./ReachyAvatar";
 import type { ReachyAvatarHandle } from "./ReachyAvatar";
@@ -29,6 +32,24 @@ export default function ReachyDemo() {
 
     const chat = useReachyChat(behavior);
     const canStart = chat.phase === "idle" || chat.phase === "ended";
+    const [activityName, setActivityName] = useState("");
+    const {
+        data: activities = [],
+        isPending: activitiesLoading,
+        error: activitiesError,
+        refetch: refreshActivities,
+    } = useQuery({
+        queryKey: ["publishedActivities"],
+        queryFn: listPublishedActivities,
+        refetchOnWindowFocus: canStart,
+    });
+
+    useEffect(() => {
+        // Preserve the current choice during a chat, even if the list is refreshed.
+        if (canStart && !activities.some((activity) => activity.name === activityName)) {
+            setActivityName(activities[0]?.name ?? "");
+        }
+    }, [activities, activityName, canStart]);
 
     useEffect(() => {
         return () => {
@@ -51,8 +72,7 @@ export default function ReachyDemo() {
             <h1>Reachy Mini Simulator</h1>
 
             <p>
-                Start a conversation, then speak normally. This uses your
-                account&apos;s activity chat and the app&apos;s default voice.
+                Choose an activity, start a conversation, then speak normally.
             </p>
 
             <div className="reachy-demo-workspace">
@@ -69,16 +89,37 @@ export default function ReachyDemo() {
                         className="reachy-demo-controls"
                         aria-label="Conversation controls"
                     >
+                        <label className="reachy-demo-activity-select" htmlFor="reachy-activity">
+                            Activity
+                            <select
+                                id="reachy-activity"
+                                value={activityName}
+                                disabled={!canStart || activitiesLoading || !activities.length || !!activitiesError}
+                                onChange={(event) => setActivityName(event.target.value)}
+                            >
+                                {!activities.length && (
+                                    <option value="">
+                                        {activitiesLoading ? "Loading activities…" : "No activities available"}
+                                    </option>
+                                )}
+                                {activities.map((activity) => (
+                                    <option key={activity.name} value={activity.name}>
+                                        {activity.title}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
                         <button
                             type="button"
-                            disabled={!canStart}
+                            disabled={!canStart || !activityName || activitiesLoading || !!activitiesError}
                             onClick={() => {
                                 behavior.onMotionCancel();
                                 setPreview({
                                     state: "idle",
                                     analyser: null,
                                 });
-                                chat.start();
+                                chat.start(activityName);
                             }}
                         >
                             {chat.phase === "ended"
@@ -94,6 +135,18 @@ export default function ReachyDemo() {
                             End conversation
                         </button>
                     </div>
+
+                    {activitiesError && (
+                        <p role="alert">
+                            Could not load activities: {activitiesError.message}{" "}
+                            <button type="button" onClick={() => void refreshActivities()}>
+                                Retry
+                            </button>
+                        </p>
+                    )}
+                    {!activitiesLoading && !activitiesError && !activities.length && (
+                        <p role="status">Publish an activity in the admin page to start a conversation.</p>
+                    )}
 
                     <p role="status">
                         Connection: {chat.phase}. Robot:{" "}

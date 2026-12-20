@@ -33,8 +33,17 @@ Application code and existing profiling migrations import this package directly;
 there is no root-level profile-schema compatibility module. The migration updates
 change Python import paths without changing migration names or database operations.
 
-The harness selects `memory_activity`. Clients use `chat_type=activity` or the
-existing `ws/chat/activity/` route. State instructions come from the main database,
+Clients select a composed publication with `ws/chat/activity/<activity_name>/`.
+`GET /api/activities/published/` returns authenticated clients the published names,
+and titles without exposing drafts. `chat_type=activity` and the existing
+`ws/chat/activity/` route retain the default `memory_activity`, including existing
+activity-owned publications. Named routes require a composer publication.
+The harness validates and pins the selected publication before accepting or replacing
+a session. Missing, unpublished, or invalid selections are rejected with code `4006`.
+Each new connection loads the latest published activity. As before, it uses those
+loaded states for the conversation. The activity code stays on the harness and in
+existing turn logs; selection adds no session fields or revision history.
+State instructions come from the main database,
 not semantic vector retrieval. Both agents receive their client/model through
 constructor injection and use the existing configured IU-compatible clients.
 
@@ -42,8 +51,9 @@ constructor injection and use the existing configured IU-compatible clients.
 
 1. The harness deep-copies `rag_state`, including nested history, goal progress,
    planner memory, counters, and closing flags.
-2. On first normal generation, it loads the activity's published instructions and
-   specifications together and caches them for the connection. A composed activity
+2. Connection setup loads the activity's published instructions and specifications
+   together and caches them for the connection. Direct harness callers can also
+   prepare the publication on first generation. A composed activity
    starts at its first included state. Existing activity-owned sequences still start
    with `start_conversation`. Draft-only rows are excluded.
 3. The planner receives the current state, goals, progress, recent context,
@@ -141,8 +151,8 @@ up to 20 variables, with at most 8,000 characters per value.
 For example, instructions `Ask about {{topic}}.` and a goal `The participant shares
 a detail about {{topic}}.` both use the same saved topic value. Values are currently
 configured as state values, activity values, or overrides for one state binding.
-The live harness still selects `memory_activity`; automatic selection of other
-published activities belongs to study scheduling.
+Clients can select any composed publication using its named activity route. Default
+routes select `memory_activity`; automatic assignment belongs to study scheduling.
 
 Previously saved variable metadata is normalized when read. Existing explicit values
 are retained; old defaults become the single saved value, and old numbers, booleans,

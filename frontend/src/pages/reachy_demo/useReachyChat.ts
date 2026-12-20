@@ -365,8 +365,12 @@ export default function useReachyChat(behavior: ChatBehavior) {
         setWaiting(false);
     };
 
-    const start = () => {
+    const start = (activityName: string) => {
         if (!["idle", "ended"].includes(phaseRef.current)) return;
+        if (!activityName) {
+            setError("Choose a published activity before starting a chat.");
+            return;
+        }
 
         setError(null);
         setTurns([]);
@@ -385,7 +389,10 @@ export default function useReachyChat(behavior: ChatBehavior) {
             // Create playback from the button's user gesture.
             player.startPlayer();
 
-            const url = new URL("/ws/chat/activity/", window.location.href);
+            const url = new URL(
+                `/ws/chat/activity/${encodeURIComponent(activityName)}/`,
+                window.location.href,
+            );
             url.protocol =
                 window.location.protocol === "https:" ? "wss:" : "ws:";
             url.searchParams.set("token", token);
@@ -542,8 +549,9 @@ export default function useReachyChat(behavior: ChatBehavior) {
                     changePhase("ending");
                 } else {
                     setError(
-                        `Chat connection closed (${event.code}). ` +
-                        "Start a new conversation to retry.",
+                        event.code === 4006
+                            ? "The selected activity is unavailable. Refresh the page and choose a published activity."
+                            : `Chat connection closed (${event.code}). Start a new conversation to retry.`,
                     );
                     closeSession(false);
                 }
@@ -551,7 +559,7 @@ export default function useReachyChat(behavior: ChatBehavior) {
 
             socket.onerror = () => {
                 if (socketRef.current === socket) {
-                    fail(new Error("Could not connect to the chat server."));
+                    fail(new Error("Could not start the selected activity. Refresh the page and try again."));
                 }
             };
         } catch (cause) {

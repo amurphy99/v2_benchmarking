@@ -31,10 +31,18 @@ Model, textures, Draco decoder, and emotion JSON files are served locally from
 
 ## Conversation flow
 
-`useReachyChat` opens `/ws/chat/activity/` with the existing access token and
-`source=reachyrobot`. This reaches the normal
+The Activity selector lists `GET /api/activities/published/` results for the signed-in
+account. It shows published titles, disables selection during a conversation, and
+requires a choice before starting. Loading failures offer Retry; an empty list asks
+for an activity to be published. Draft instructions are never returned to this page.
+
+`useReachyChat` opens `/ws/chat/activity/<activity_name>/` for the selected activity,
+with the existing access token and `source=reachyrobot`. This reaches the normal
 `ChatConsumer` and activity harness; no
-Reachy-specific backend consumer or voice override is required.
+Reachy-specific backend consumer or voice override is required. Each new conversation
+loads the latest published activity instructions, values, and goals. A new conversation
+can select another activity; selection adds no database fields or revision history.
+Enrollment and study-day assignment are not used by this manual selector.
 
 The microphone uses `AudioStreamer` to send 16 kHz mono signed 16-bit PCM.
 `user_utt` updates the user transcript, `llm_response` adds the assistant reply,
@@ -58,8 +66,8 @@ Each new primary chat connection can replace another connection for the same
 account. Do not run a normal chat tab or a second primary robot client alongside
 this demo using the same account.
 
-This page tests the activity pipeline currently implemented. Persistent
-cross-session participant memories remain planned work in
+This page tests the activity pipeline currently implemented, including automatic
+profile building after activity chats. Live retrieval of those memories remains planned in
 [`ACTIVITY_PIPELINE_REFACTOR_PLAN.md`](../../../../backend/chat_app/websocket/agents/ACTIVITY_PIPELINE_REFACTOR_PLAN.md).
 
 ## Reply timing and interruptions
