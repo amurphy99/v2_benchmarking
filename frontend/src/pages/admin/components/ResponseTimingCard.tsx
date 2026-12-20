@@ -84,7 +84,7 @@ const HELD_CLASS = "rounded bg-violet-100 px-1.5 py-0.5 text-violet-900";
 const CODE_CLASS = "rounded bg-slate-100 px-1 font-mono text-admin-text!";
 
 // When the latency fixes reached the deployed server (2 PM in Chicago), and the warning on a chat from before then
-const LATENCY_FIXES_DATE = "2026-12-18T14:00:00-06:00";
+const LATENCY_FIXES_DATE = "2026-12-20T14:00:00-06:00";
 const OLD_TIMING_CLASS   = "inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800";
 
 // The line before each column after the reply's text, but not inside a group

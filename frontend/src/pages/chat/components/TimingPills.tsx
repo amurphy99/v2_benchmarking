@@ -3,16 +3,18 @@
 `@frontend/src/pages/chat/components/TimingPills`
 
 Shown under the chat's title in debug mode: the total wait first, then the
-reply's stages, and the round trip to the server last. Each pill stacks what it
-measures (a small label with its icon) over its main value, and that over a
-second one (`useChatTimings`; left out on phones). A reply's number shows its
-latest value over the chat's typical one. Server ↔ Page shows its recent average
-over the whole session's, as the robot page does. Stacked three high, all six
-fit in one row on the chat page. Hovering a pill says what it measures. Each
-kind of number has its own color and icon, and Response and Reply Check share
-theirs, as both are model calls. Every pill is at least as wide as the widest
-label, so a pill keeps its size as its numbers change, and in a chat type with a
-reply check the Reply Check pill holds its place from the start.
+reply's stages, and the round trip to the server last. Each pill puts what it
+measures (a small label with its icon) over its main value, with a second,
+smaller one in the pill's color at the right edge (`useChatTimings`; left out
+on phones). A reply's number shows its latest value and the chat's typical one.
+Server ↔ Page shows its recent average and the whole session's, as the robot
+page does. Both second values read "avg", though a reply's is its median. Two
+lines high, all six fit in one row on the chat page. Hovering a pill says what
+it measures. Each kind of number has its own color and icon, and Response and
+Reply Check share theirs, as both are model calls. Every pill is at least as
+wide as the widest label and the widest numbers ("999 ms" beside "avg 999 ms"),
+so a pill keeps its size as its numbers change, and in a chat type with a reply
+check the Reply Check pill holds its place from the start.
 
 The Total wait pill opens the latest reply's breakdown, stage by stage
 (`replyStages`): Google recognizing their words, any wait to start and why, the
@@ -38,33 +40,34 @@ import      { REPLY_CHECK_FEATURES, STAGE_LABELS, TIMING_LABELS             } fr
 import type { ChatTimings, ReplyNumberName, ReplyStage                      } from "@/pages/common/debug/useChatTimings";
 import      { averageOf, formatMs, replyStages, replyWaitMs, waitCountsFrom } from "@/pages/common/debug/useChatTimings";
 
-// The pills' shape: label over main value over the second one (`!`: Bootstrap's border, padding, and fonts win otherwise)
-const TIMING_PILL_CLASS = "flex min-w-[9.5rem] flex-col items-start gap-0.5 whitespace-nowrap rounded-xl! border! px-3! py-1.5! text-left";
+// The pills' shape: the label over the two values
+// (`!`: Bootstrap's border, padding, and fonts win otherwise)
+const TIMING_PILL_CLASS = "flex min-w-40 flex-col items-start gap-0.5 whitespace-nowrap rounded-xl! border! px-3! py-1.5! text-left";
 
 // A pill that opens a breakdown: it can be clicked, and shows the keyboard's focus
 const TIMING_BUTTON_CLASS = "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2";
 
-// One kind of number's look: its icon, the pill's colors, the color of its main value, and the word before its second one
-type PillLook = {icon: IconType; colors: string; value: string; second: string};
+// One kind of number's look: its icon, the pill's colors, and its main value's color
+type PillLook = {icon: IconType; colors: string; value: string};
 
 // Each number's look (Response and Reply Check share a color and an icon: both are model calls)
 const TIMING_PILL_LOOKS: Record<TimingName, PillLook> = {
-    delay   : {icon: BsStopwatch, colors: "border-chat-accent/30! bg-chat-accentSoft text-chat-accent", value: "text-chat-text",    second: "typical"},
-    stt     : {icon: BsMic,       colors: "border-emerald-200! bg-emerald-50 text-emerald-700",         value: "text-emerald-950", second: "typical"},
-    network : {icon: BsWifi,      colors: "border-sky-200! bg-sky-50 text-sky-700",                     value: "text-sky-950",     second: "session"},
-    llm     : {icon: BsCpu,       colors: "border-violet-200! bg-violet-50 text-violet-700",            value: "text-violet-950",  second: "typical"},
-    check   : {icon: BsCpu,       colors: "border-violet-200! bg-violet-50 text-violet-700",            value: "text-violet-950",  second: "typical"},
-    tts     : {icon: BsSoundwave, colors: "border-amber-200! bg-amber-50 text-amber-700",               value: "text-amber-950",   second: "typical"},
+    delay   : {icon: BsStopwatch, colors: "border-chat-accent/30! bg-chat-accentSoft text-chat-accent", value: "text-chat-text"   },
+    stt     : {icon: BsMic,       colors: "border-emerald-200! bg-emerald-50 text-emerald-700",         value: "text-emerald-950"},
+    network : {icon: BsWifi,      colors: "border-sky-200! bg-sky-50 text-sky-700",                     value: "text-sky-950"    },
+    llm     : {icon: BsCpu,       colors: "border-violet-200! bg-violet-50 text-violet-700",            value: "text-violet-950" },
+    check   : {icon: BsCpu,       colors: "border-violet-200! bg-violet-50 text-violet-700",            value: "text-violet-950" },
+    tts     : {icon: BsSoundwave, colors: "border-amber-200! bg-amber-50 text-amber-700",               value: "text-amber-950"  },
 };
 
-// A pill's two values: its main one, and the second one under it (each null before the first)
+// A pill's two values: its main one, and the second one at its right (each null before the first)
 type PillValues = {main: number | null; second: number | null};
 
 
 // --------------------------------------------------------------------------------
 // Pill Pieces
 // --------------------------------------------------------------------------------
-// One number: its icon and name, over its main value and its second one (not on phones)
+// One number: its icon and name over its two values (the second at the right, not on phones)
 function PillText({name, values, expanded, icon}: {
     name      : TimingName;  // Which number
     values    : PillValues;  // Its main value, and the second one
@@ -82,9 +85,11 @@ function PillText({name, values, expanded, icon}: {
                 {(expanded !== undefined) ? <BsChevronDown aria-hidden="true" className={`ml-auto shrink-0 ${expanded ? "rotate-180" : ""}`} /> : null}
             </span>
 
-            {/* The main value, then the second one under it */}
-            <span className={`text-base font-semibold leading-5 tabular-nums ${look.value}`}>{formatMs(values.main)}</span>
-            <span className="hidden text-xs leading-4 sm:block">{look.second} <span className="tabular-nums">{formatMs(values.second)}</span></span>
+            {/* The main value, and the second one in the pill's color at the right edge, on its baseline */}
+            <span className="flex w-full items-baseline justify-between gap-2">
+                <span className={`text-base font-semibold leading-5 tabular-nums ${look.value}`}>{formatMs(values.main)}</span>
+                <span className="hidden text-xs leading-4 tabular-nums sm:block">avg {formatMs(values.second)}</span>
+            </span>
         </>
     );
 }
@@ -123,7 +128,7 @@ export default function TimingPills({timings, features, voiceHeard}: {
     // With a reply check, the Reply Check pill shows from the start (so it never pushes the pills after it along)
     const checkShown = features.some((feature: string) => REPLY_CHECK_FEATURES.includes(feature)) || (timings.check.last !== null);
 
-    // A reply's number: its latest value over its typical one. The round trip: its recent average over the session's
+    // A reply's number: latest, then typical. The round trip: recent average, then the session's
     const latest  = (name: ReplyNumberName): PillValues => ({main: timings[name].last, second: timings[name].typical});
     const network : PillValues = {main: timings.network.recent, second: averageOf(timings.network)};
 

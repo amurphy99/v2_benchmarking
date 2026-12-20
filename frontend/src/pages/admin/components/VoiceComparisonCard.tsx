@@ -5,7 +5,7 @@
 The voice detector only watches a chat, and each reply saves what it heard of
 the turn the reply answers (`ChatMessage.timing.voice`). This card shows, over
 the chat's replies, what the avatar's cues would have done if they followed it
-instead of Google (`voiceComparison`), drawn as on the chat page's debug mode
+instead of Google (`voiceComparison`), drawn as three small tables
 (`VoiceComparisonTable`). It shows only for a chat the detector heard: not one
 from before it ran, and not a study session's, where it is off.
 

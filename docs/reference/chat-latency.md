@@ -38,19 +38,19 @@ When a user account has "debug mode" enabled, they will see a series of latency 
 
 <dl><dd><details closed><summary><em>The timing tiles under the chat's title (sample numbers).</em></summary>
 
-<img src="../images/latency/tiles.webp" width="780" alt="The six timing tiles in one row: Total wait 3.7 s, STT Delay 1.2 s, Response 1.1 s, Reply Check 758 ms, TTS Synth 1.0 s, and Server ↔ Page 67 ms, each with its typical value under it">
+<img src="../images/latency/tiles.webp" width="780" alt="The six timing tiles in one row: Total wait 3.7 s, STT Delay 1.2 s, Response 1.1 s, Reply Check 758 ms, TTS Synth 1.0 s, and Server ↔ Page 67 ms, each with its avg value to its right">
 <br>
 
 </details></dd></dl>
 
 |      |               |
 | :--: | ------------- |
-| <img src="../images/latency/tile-total-wait.webp" width="164" alt="Total wait tile: 3.7 s, typical 3.9 s"> | Total system reply delay. Clicking it opens a breakdown with more details (see below).
-| <img src="../images/latency/tile-stt-delay.webp" width="164" alt="STT Delay tile with its microphone lit: 1.2 s, typical 1.1 s"> | Time between the `end_timestamp` of the last word to when we get the `final_result` text. <br>*The microphone lights up green while [VAD](#after-a-chat-the-voice-detection-card) detects speech.* |
-| <img src="../images/latency/tile-response.webp" width="164" alt="Response tile: 1.1 s, typical 1.2 s"> | LLM response generation call. |
-| <img src="../images/latency/tile-reply-check.webp" width="164" alt="Reply Check tile: 758 ms, typical 626 ms"> | The `reply_check` call (runs simultaneously with the response generation call). |
-| <img src="../images/latency/tile-tts-synth.webp" width="164" alt="TTS Synth tile: 1.0 s, typical 1.3 s"> | TTS synthesis time. |
-| <img src="../images/latency/tile-server-page.webp" width="164" alt="Server ↔ Page tile: 67 ms, session 76 ms"> | Round trip for data between the browser and the backend server. |
+| <img src="../images/latency/tile-total-wait.webp" width="172" alt="Total wait tile: 3.7 s, avg 3.9 s"> | Total system reply delay. Clicking it opens a breakdown with more details (see below).
+| <img src="../images/latency/tile-stt-delay.webp" width="172" alt="STT Delay tile with its microphone lit: 1.2 s, avg 1.1 s"> | Time between the `end_timestamp` of the last word to when we get the `final_result` text. <br>*The microphone lights up green while [VAD](#after-a-chat-the-voice-detection-card) detects speech.* |
+| <img src="../images/latency/tile-response.webp" width="172" alt="Response tile: 1.1 s, avg 1.2 s"> | LLM response generation call. |
+| <img src="../images/latency/tile-reply-check.webp" width="172" alt="Reply Check tile: 758 ms, avg 626 ms"> | The `reply_check` call (runs simultaneously with the response generation call). |
+| <img src="../images/latency/tile-tts-synth.webp" width="172" alt="TTS Synth tile: 1.0 s, avg 1.3 s"> | TTS synthesis time. |
+| <img src="../images/latency/tile-server-page.webp" width="172" alt="Server ↔ Page tile: 67 ms, avg 76 ms"> | Round trip for data between the browser and the backend server. |
 
 
 <dl><dd><details closed><summary><em>Clicking "Total Wait" shows a step-by-step summary for the latest reply.</em></summary>
@@ -66,7 +66,7 @@ When a user account has "debug mode" enabled, they will see a series of latency 
 
 <dl><dd><details open><summary><em>The Timing tab, three replies into a chat (sample numbers).</em></summary>
 
-<img src="../images/latency/live-timing.webp" width="420" alt="The Timing tab: Total wait, Response, Reply Check, and TTS Synth, each with its typical value, then the latest replies step by step">
+<img src="../images/latency/live-timing.webp" width="420" alt="The Timing tab: Total wait, Response, Reply Check, and TTS Synth, each with its avg value, then the latest replies step by step">
 <br>
 
 </details></dd></dl>

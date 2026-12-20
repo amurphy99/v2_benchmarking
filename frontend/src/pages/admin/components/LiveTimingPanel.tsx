@@ -1,15 +1,16 @@
-/* The live chat page's Timing tab: the participant's waits, and each reply's stages.
+/* Live chat page's Timing tab: the participant's waits and each reply's stages.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/components/LiveTimingPanel`
 
 Built from the backend's `reply_timing` frames (`useChatTimings`), which come
-for every chat. At the top, each number's latest value and the chat's typical one:
-the wait the participant heard, the reply's own model calls, the reply check,
-and the first sentence's speech. Below, the latest replies, newest first, each
-broken down into its stages, with any shared feature that was off for it, and
-its avatar's prop when that wasn't in use. The wait comes in once the
-participant's page reports that the reply's audio started, so a robot's replies
-(which play their own speech) show none.
+for every chat. At the top, each number's latest value and the chat's typical
+one (its median, labeled "avg" as on the chat page's tiles): the wait the
+participant heard, the reply's own model calls, the reply check, and the first
+sentence's speech. Below, the latest replies, newest first, each broken down
+into its stages, with any shared feature that was off for it, and its avatar's
+prop when that wasn't in use. The wait comes in once the participant's page
+reports that the reply's audio started, so a robot's replies (which play their
+own speech) show none.
 
 */
 import type { ReactElement } from "react";
@@ -45,7 +46,7 @@ export function LiveTimingPanel({timings, replies, withProp}: {
                     <div key={name} className="rounded-xl border border-admin-border bg-admin-panel shadow-sm px-3 py-2" title={TIMING_LABELS[name].help}>
                         <div className="text-[11px] uppercase font-semibold tracking-wide text-admin-subtext">{TIMING_LABELS[name].label}</div>
                         <div className="text-lg font-semibold text-admin-text">{formatMs(timings[name].last)}</div>
-                        <div className="text-xs text-admin-subtext">typical {formatMs(timings[name].typical)}</div>
+                        <div className="text-xs text-admin-subtext">avg {formatMs(timings[name].typical)}</div>
                     </div>
                 ))}
             </div>
