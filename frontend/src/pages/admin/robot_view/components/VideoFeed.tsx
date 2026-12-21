@@ -5,24 +5,22 @@
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
 Shows the newest image the robot sent, as large as the panel's height allows
 (Buddy sends 640×480). Two short columns of white text sit against its sides,
-in the black space, with only what matters while Buddy is being moved: what is
-around it on the left, over a map of what the sensors see (`AreaMap`), and the
-stream on the right, over where the head points (`HeadMap`), as the wheels and
-the head sit on those sides in Robot Controls (`videoReadouts`). A reading that
-would make Buddy refuse a wheel step turns red, in a box that says why. Before
-the first image, and after Video turns off, a message says what the camera is
-waiting for, and why when Buddy reports that it is dropping its frames, so a
-problem during testing is visible without reading the backend logs.
+in the black space, with only what matters while Buddy is being moved: Status
+on the left, over a map of what the sensors see (`AreaMap`), and Stream on the
+right, over where the head points (`HeadMap`), as the wheels and the head sit on
+those sides in Robot Controls (`videoReadouts`). Across from each title is a
+pill: what is left of Buddy's battery, and how old the newest image is. A
+reading that would make Buddy refuse a wheel step turns red, in a box that says
+why. Before the first image, and after Video turns off, a message says what the
+camera is waiting for, and why when Buddy reports that it is dropping its
+frames, so a problem during testing is visible without reading the backend logs.
 
-The header, titled Camera Feed, says how old the newest image is and what is
-left of Buddy's battery, each in a pill that is an icon and a value, so the
-header fits one row on most wide windows. What the vision program finds is
-drawn over the image (`VisionOverlay`). Its switches are in the header
-(`LayerSwitches`), beside a mark that shows while the program is saving the
-images. The switch at the end of the header picks the page's display mode
-(`RobotConsole` lays the page out by it); a narrower window has only the
-default one, and no switch. Before the image's age, `RobotConsole` hands in the
-keyboard switch, and in the max mode the frame rate dropdown too.
+What the vision program finds is drawn over the image (`VisionOverlay`). Its
+switches come first in the header (`LayerSwitches`), beside a mark that shows
+while the program is saving the images. The page's own switches are at the
+header's right end: the keyboard's, in the max mode the frame rate's
+(`RobotConsole` hands both in), and the display mode's (`RobotConsole` lays the
+page out by it; a narrower window has only the default mode, and no switch).
 
 In the medium and max modes, the right column also holds two latency tiles,
 under the head map. In the max mode the pads sit at the bottom of the columns,
@@ -32,6 +30,7 @@ pad is ever cut off.
 
 */
 import type { CSSProperties, ReactElement, ReactNode    } from "react";
+import type { IconType                                  } from "react-icons";
 import      { LuBatteryMedium, LuImage, LuTriangleAlert } from "react-icons/lu";
 
 // From this project
@@ -103,7 +102,7 @@ export default function VideoFeed({connected, session, image, robotState, body, 
     onVision : (command: VisionCommand) => void;   // Send it a command
 
     // The header's other switches
-    switches : ReactNode;                     // The keyboard switch, and the frame rate dropdown in the max mode, before the image's age
+    switches : ReactNode;                     // The keyboard switch, and the frame rate dropdown in the max mode, before the display modes
     mode     : DisplayMode;                   // The page's display mode
     onMode   : (mode: DisplayMode) => void;   // Pick another
 }): ReactElement {
@@ -147,12 +146,28 @@ export default function VideoFeed({connected, session, image, robotState, body, 
         </div>
     );
 
-    // One column: a title, its readings, and what follows them (scrolling when the window is too short),
-    // then a foot at the bottom (the column is hidden where the panel is too narrow for it)
-    const column = (title: string, rows: ReadoutRow[], more: ReactNode, foot: ReactNode): ReactElement => (
+    // The pill across from a column's title: an icon and a value (amber when it needs attention)
+    const titlePill = (Icon: IconType, help: string, value: string, alert: boolean): ReactElement => (
+        <span title={help} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium leading-4 tabular-nums ring-1 ${alert ? "bg-amber-400/15 text-amber-300 ring-amber-400/40" : "bg-white/5 text-white/80 ring-white/10"}`}>
+            <Icon aria-hidden="true" className="shrink-0 text-sm" />
+            {value}
+        </span>
+    );
+
+    // The left column's pill, and the right one's (a dash before the first image)
+    const batteryPill = titlePill(LuBatteryMedium, "Buddy's battery", (battery !== null) ? `${formatValue(battery)}%` : "—", false);
+    const agePill     = titlePill(LuImage, "Time since the newest image arrived", (ageMs !== null) ? `${(ageMs / 1_000).toFixed(1)} s ago` : "—", stale);
+
+    // One column: a title and its pill, readings, and what follows them (scrolling when the window is
+    // too short), then a foot at the bottom (the column is hidden where the panel is too narrow for it)
+    const column = (title: string, pill: ReactElement, rows: ReadoutRow[], more: ReactNode, foot: ReactNode): ReactElement => (
         <div className="hidden md:flex shrink-0 w-[200px] flex-col gap-4 py-4">
-            <div className="min-h-0 flex flex-col gap-2 overflow-y-auto px-4">
-                <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">{title}</div>
+            {/* A pixel above and below, so the scroll box does not cut off the pill's and tiles' edges */}
+            <div className="min-h-0 flex flex-col gap-2 overflow-y-auto px-4 py-px">
+                <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">{title}</span>
+                    {pill}
+                </div>
                 {rows.map(({label, value, alert}: ReadoutRow): ReactElement => (alert === null) ? <div key={label}>{reading(label, value, false)}</div> : (
                     <div key={label} className="-mx-2 rounded-md bg-red-500/15 px-2 py-1 ring-1 ring-red-400/50">
                         {reading(label, value, true)}
@@ -186,29 +201,29 @@ export default function VideoFeed({connected, session, image, robotState, body, 
     // --------------------------------------------------------------------------------
     return (
         <section className="h-full min-h-0 flex flex-col rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden">
-            {/* Title, switches (vision, keys, FPS in Max), image age, battery, and display modes in one row */}
-            {/* (it wraps with the title sharing the first row, so the header takes two rows at most) */}
-            <header className="shrink-0 flex items-center justify-end gap-2 px-3 py-1.5 border-b border-admin-border bg-admin-muted flex-wrap">
-                <div className="mr-auto pr-2 text-sm font-semibold text-admin-text">Camera Feed</div>
+            {/* Title and the vision program's switches, then the page's own switches at the right end */}
+            <header className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-1.5 border-b border-admin-border bg-admin-muted">
+                <div className="pr-2 text-sm font-semibold text-admin-text">Camera Feed</div>
                 <LayerSwitches vision={vision} onCommand={onVision} />
                 {recording ? <Pill dot variant="severity-severe" value="Recording" /> : null}
-                {switches}
-                <Pill variant={stale ? "paused" : "info"} label={<LuImage title="Last image" />} value={(ageMs !== null) ? `${(ageMs / 1_000).toFixed(1)} s ago` : "—"} />
-                <Pill label={<LuBatteryMedium title="Battery" />} value={(battery !== null) ? `${formatValue(battery)}%` : "—"} />
 
-                {/* The display modes (none on a narrower window; the buttons take their text size from here) */}
-                <div className="hidden xl:inline-flex items-center rounded-lg border border-admin-border bg-admin-panel p-0.5 text-xs leading-4">
-                    {DISPLAY_MODES.map(({mode: choice, label, help}): ReactElement => (
-                        <button key={choice} type="button" aria-pressed={mode === choice} title={help} className={`rounded-md! px-2.5 py-0.5 transition-colors ${(mode === choice) ? "bg-admin-accent font-semibold text-white shadow-sm" : "text-admin-subtext hover:text-admin-text"}`} onClick={(): void => onMode(choice)}>
-                            {label}
-                        </button>
-                    ))}
+                <div className="ml-auto flex items-center gap-2">
+                    {switches}
+
+                    {/* The display modes (none on a narrower window; the buttons take their text size from here) */}
+                    <div className="hidden xl:inline-flex items-center rounded-lg border border-admin-border bg-admin-panel p-0.5 text-xs leading-4">
+                        {DISPLAY_MODES.map(({mode: choice, label, help}): ReactElement => (
+                            <button key={choice} type="button" aria-pressed={mode === choice} title={help} className={`rounded-md! px-2.5 py-0.5 transition-colors ${(mode === choice) ? "bg-admin-accent font-semibold text-white shadow-sm" : "text-admin-subtext hover:text-admin-text"}`} onClick={(): void => onMode(choice)}>
+                                {label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
             </header>
 
-            {/* What is around Buddy, the image (dimmed when stale or not live), and the stream, all from the top */}
+            {/* Status, the image (dimmed when stale or not live), and the stream, all from the top */}
             <div className="relative flex-1 min-h-0 flex items-stretch justify-center bg-black overflow-hidden">
-                {column("Around Buddy", aroundRows, areaMap, wheelPad)}
+                {column("Status", batteryPill, aroundRows, areaMap, wheelPad)}
                 <div className="relative h-full min-w-0 flex items-center justify-center" style={{aspectRatio: aspect}}>
                     {(image !== null) ? (
                         <img
@@ -220,7 +235,7 @@ export default function VideoFeed({connected, session, image, robotState, body, 
                     ) : null}
                     {(live && !stale) ? <VisionOverlay vision={vision} mediaSessionId={session.media_session_id} header={image.header} style={imageStyle} /> : null}
                 </div>
-                {column("Stream", streamRows, <>{headMap}{links}</>, headPad)}
+                {column("Stream", agePill, streamRows, <>{headMap}{links}</>, headPad)}
                 {!live ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-4 text-center text-sm text-white/80 pointer-events-none">
                         <div>{message}</div>

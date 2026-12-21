@@ -67,7 +67,7 @@ type LatencyTile = {
 export default function LatencyBar({link, latency, look}: {
     link    : LinkState | null;    // The backend's timing of its link to Buddy (null until Buddy's first ack)
     latency : PageLatency;         // This page's own round trip, each image's age, and each command's input latency
-    look    : "bar" | "camera";    // A light row under the page's header, or dark tiles in the camera's left column
+    look    : "bar" | "camera";    // A light row under the page's header, or dark tiles in the camera's right column
 }): ReactElement {
     // The newest command's name and two parts, for its tile's hover text
     const command = (link !== null) ? link.last_command : null;
