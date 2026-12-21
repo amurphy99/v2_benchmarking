@@ -3,7 +3,8 @@
 `@frontend/src/pages/admin/robot_view/components/ChatHistoryPanel`
 
 Experimental (see `backend/chat_app/websocket/experimental/buddy/README.md`).
-A fixed-height panel above the tabs. Its header carries what two of the page
+It fills the box the page gives it: a fixed-height one above the tabs beside the
+camera, or the History tab elsewhere. Its header carries what two of the page
 header's pills used to: the chat's length on the left and the message count on
 the right, either side of the title. The list is the admin pages'
 `ChatMessages` in its compact form, and it scrolls inside the panel.
@@ -46,7 +47,7 @@ export default function ChatHistoryPanel({messages, startTsUnix, streamStatus}: 
     const duration = (startTsUnix === null) ? "—" : formatElapsedTime(Math.max(0, Math.floor(endMs / 1_000) - startTsUnix));
 
     return (
-        <div className="shrink-0 h-[300px] rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden flex flex-col">
+        <div className="h-full rounded-xl border border-admin-border bg-admin-panel shadow-sm overflow-hidden flex flex-col">
             {/* The chat's length, the title, and the message count */}
             <div className="shrink-0 grid grid-cols-[1fr_auto_1fr] items-baseline gap-2 border-b border-admin-border px-3 py-2">
                 <span className="text-xs tabular-nums text-admin-subtext">Duration {duration}</span>

@@ -12,6 +12,13 @@ tabs hold the telemetry (the one tab fed by the robot half: every reading, the
 video stream's numbers, and the connection details), the chat controls, the
 avatar actions, and the biomarkers.
 
+On a wide window, a switch in the camera's header picks one of three display
+modes (`RobotConsole`): the chat column beside the camera, under it beside
+Robot Controls, or below a camera that fills the window, beside the room map.
+The choice is kept here, since the chat column changes with it: away from the
+camera's side, its history becomes a tab. Every visit starts in the default
+mode, and a narrower window always shows that one.
+
 The page has its own look, white with neutral grays, so panels and warnings
 stand out during testing. Tailwind's admin colors are CSS variables, so setting
 them on the page's root restyles every admin component it reuses.
@@ -49,6 +56,7 @@ import        RobotConsole       from "./components/RobotConsole";
 import        RobotHeaderPills   from "./components/RobotHeaderPills";
 import type { InputModeState   } from "./components/RobotStatePanel";
 import        TelemetryPanel     from "./components/TelemetryPanel";
+import type { DisplayMode      } from "./components/VideoFeed";
 import      { useWideLayout    } from "./useWideLayout";
 
 // The page's own colors: white and neutral grays, with blue for what is selected
@@ -118,12 +126,20 @@ export function AdminRobotView(): ReactElement {
     // --------------------------------------------------------------------------------
     // Chat Tabs
     // --------------------------------------------------------------------------------
+    // The display mode picked in the camera's header (a narrower window always shows the default one)
+    const [picked, setPicked] = useState<DisplayMode>("default");
+    const wideWindow          = useWideLayout();
+    const mode                = wideWindow ? picked : "default";
+
+    // The chat column is beside the camera only in the default mode on a wide window
+    const beside = wideWindow && (mode === "default");
+
     // An empty tab or the chat history first, then telemetry, chat controls, avatar actions, and biomarkers
-    const wide    = useWideLayout();
     const history = <ChatHistoryPanel messages={session.messages} startTsUnix={sessionInfo?.startTs ?? null} streamStatus={streamStatus} />;
     const tabs: SideTab[] = [
-        // Wide: an empty tab, under the history's own panel. Narrower: the history is the first tab
-        wide ? {id: "none", label: "None", content: null} : {id: "history", label: "History", content: history},
+        // Beside the camera: an empty tab, under the history's panel. Elsewhere the history, filling its tab
+        // (except below 900 px, where the chat column has no set height: there the history keeps 300 px)
+        beside ? {id: "none", label: "None", content: null} : {id: "history", label: "History", fill: true, content: <div className="h-[300px] min-[900px]:h-full">{history}</div>},
         {
             id      : "telemetry",
             label   : "Telemetry",
@@ -169,13 +185,13 @@ export function AdminRobotView(): ReactElement {
             {/* -------------------------------------------------------------------------------- */}
             {/* Robot Half, Around the Chat Column */}
             {/* -------------------------------------------------------------------------------- */}
-            <RobotConsole sessionId={id} header={header}>
+            <RobotConsole sessionId={id} header={header} mode={mode} onMode={setPicked}>
                 <div className="h-full min-h-0 flex flex-col gap-3">
-                    {/* The chat's length, a few messages at a time, and the message count (a tab on a narrower window) */}
-                    {wide ? history : null}
+                    {/* The chat history (a tab instead, when the column is not beside the camera) */}
+                    {beside ? <div className="shrink-0 h-[300px]">{history}</div> : null}
 
                     {/* The tabs start over on their first one when the layout changes, since that tab is not the same */}
-                    <div className="flex-1 min-h-0"><SideTabs key={wide ? "wide" : "narrow"} label="Side panel" tabs={tabs} /></div>
+                    <div className="flex-1 min-h-0"><SideTabs key={beside ? "beside" : "elsewhere"} label="Side panel" tabs={tabs} /></div>
                 </div>
             </RobotConsole>
         </div>

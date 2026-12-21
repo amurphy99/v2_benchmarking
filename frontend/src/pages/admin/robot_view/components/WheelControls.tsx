@@ -12,8 +12,10 @@ standing beside it; this page cannot unlock them. Stop sends `stop_wheels` at
 once, whatever else is waiting, so it stays live while the step buttons are
 grayed out. Holding W, A, S, or D drives Buddy instead, at the steps' own
 speeds, until the keys are let go (`useHeldKeys`); each button shows its key in
-its corner. The map to the right of the pad (`AreaMap`) shows what the distance
-and ledge sensors report around Buddy.
+its corner. The keys work only while the keyboard is switched on
+(`KeyboardSwitch`). The map to the left of the pad (`AreaMap`) shows what the
+distance and ledge sensors report around Buddy. In the camera's column (the max
+display mode) the pad is drawn dark and alone, as the column has that map.
 
 `wheelStatus` reads the wheels' status from Buddy's state. The pad uses it for
 its buttons and its line, and `RobotControls` for the pill in its header.
@@ -74,23 +76,29 @@ const WHEEL_PAD: (WheelButton | "stop" | null)[] = [
 // Wheel Controls
 // ================================================================================
 // Forward, Backward, the two turns, Stop, and W A S D, with Buddy's last answer, beside the area map
-export default function WheelControls({disabled, robotState, body, path, command, onStep, onDrive, onStop}: {
+export default function WheelControls({tone, disabled, keys, robotState, body, path, command, onStep, onDrive, onStop}: {
+    // Look and state
+    tone       : "light" | "dark";                      // Light in Robot Controls, dark in the camera's column (the max display mode)
     disabled   : boolean;                               // No command can go out (the viewer socket or Video is off)
+    keys       : boolean;                               // The keyboard is switched on (only while commands can go out)
     robotState : RobotState | null;                     // Buddy's newest state (null before the first; an older robot build reports no wheels)
-    body       : Record<string, unknown> | undefined;   // Newest body reading's fields, for the map (undefined before the first)
-    path       : DrivenPath | null;                     // Where Buddy is and the way it came, for the map (null when it does not say)
-    command    : CommandState;                          // The step waiting for its ack, and Buddy's answer to the last step, drive, or stop
-    onStep     : (direction: WheelDirection) => void;   // Send one step
-    onDrive    : SendHeld<WheelDrive>;                  // Send one drive command
-    onStop     : () => void;                            // Stop the wheels now
+    body       : Record<string, unknown> | undefined;   // Newest body reading's fields, for the light pad's map (undefined before the first)
+    path       : DrivenPath | null;                     // Where Buddy is and the way it came, for the light pad's map (null when it does not say)
+
+    // Commands
+    command : CommandState;                          // The step waiting for its ack, and Buddy's answer to the last step, drive, or stop
+    onStep  : (direction: WheelDirection) => void;   // Send one step
+    onDrive : SendHeld<WheelDrive>;                  // Send one drive command
+    onStop  : () => void;                            // Stop the wheels now
 }): ReactElement {
     // A step can go out only while the wheels are unlocked and still; Stop needs only the socket
     const {pending, last} = command;
     const wheels          = wheelStatus(robotState);
     const cannotStep      = disabled || (pending !== null) || (wheels !== "unlocked");
 
-    // The drive keys work while the wheels are unlocked, moving or not (Buddy refuses a drive during a step)
-    const canDrive                      = !disabled && ((wheels === "unlocked") || (wheels === "moving"));
+    // The drive keys work while the keyboard is on and the wheels are unlocked, moving or not
+    // (Buddy refuses a drive during a step)
+    const canDrive                      = keys && ((wheels === "unlocked") || (wheels === "moving"));
     const {way: drive, stages, release} = useHeldKeys(canDrive, DRIVE_KEYS, NO_DRIVE, DRIVE_PRESSES, command, DRIVE_LABEL, onDrive);
 
     // Stop lets go of the keys too, so a key still held does not start Buddy again
@@ -120,11 +128,15 @@ export default function WheelControls({disabled, robotState, body, path, command
     // A turn's label reads "turn left" in the line, not `turn_left`
     if (status.what !== null) status = {...status, what: status.what.replace("_", " ")};
 
-    // The map sits right of the pad (below it where the column is too narrow for both)
+    // Dark: the pad alone (the camera's column above it has the area map)
+    const pad = <ControlPad tone={tone} title="Wheels" tag={canDrive ? "hold keys to drive" : null} cells={cells} command={command} status={status} />;
+    if (tone === "dark") return pad;
+
+    // Light: the map sits left of the pad (under it where the half is too narrow, as the wrap runs up)
     return (
-        <div className="min-w-0 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
-            <ControlPad title="Wheels" tag={canDrive ? "hold keys to drive" : null} cells={cells} command={command} status={status} />
+        <div className="min-w-0 flex flex-wrap-reverse items-center justify-center gap-x-6 gap-y-3">
             <AreaMap body={body} path={path} tone="light" />
+            {pad}
         </div>
     );
 }

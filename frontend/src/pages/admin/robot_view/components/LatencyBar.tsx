@@ -1,4 +1,4 @@
-/* Latency tiles under the robot page's header: each stage's two averages.
+/* Latency tiles with each stage's two averages, in a bar or beside the camera.
 --------------------------------------------------------------------------------
 `@frontend/src/pages/admin/robot_view/components/LatencyBar`
 
@@ -32,6 +32,11 @@ page shows the same values. The other three are this page's own. Hovering a
 tile says what it measures, and the command tile's hover adds the newest
 command's two parts.
 
+In the medium and max display modes the bar is gone, and the two links' tiles,
+Robot ↔ Server and Server ↔ Page, sit dark and stacked in the camera's right
+column instead, under the head map. That column's Stream readings already show
+the video delay and the input latency, and the command total is left out.
+
 */
 import type { ReactElement } from "react";
 import type { IconType     } from "react-icons";
@@ -48,7 +53,8 @@ type LatencyTile = {
     help    : string;          // Shown on hover
     icon    : IconType;
     show    : string;          // Window width it appears from ("" for always): a narrower window keeps only the tiles that matter most
-    colors  : string;          // Border, fill, and label color
+    camera  : boolean;         // Also beside the camera, in the medium and max display modes
+    colors  : string;          // Border, fill, and label color in the bar
     recent  : number | null;   // The average that leans on the newest readings
     session : number | null;   // The average of every reading since the stream started
 };
@@ -57,20 +63,25 @@ type LatencyTile = {
 // ================================================================================
 // Latency Bar
 // ================================================================================
-// One row of tiles at the right of the page, with room on the left for more
-export default function LatencyBar({link, latency}: {
-    link    : LinkState | null;   // The backend's timing of its link to Buddy (null until Buddy's first ack)
-    latency : PageLatency;        // This page's own round trip, each image's age, and each command's input latency
+// One row of tiles at the right of the page, or the two links' tiles stacked beside the camera
+export default function LatencyBar({link, latency, look}: {
+    link    : LinkState | null;    // The backend's timing of its link to Buddy (null until Buddy's first ack)
+    latency : PageLatency;         // This page's own round trip, each image's age, and each command's input latency
+    look    : "bar" | "camera";    // A light row under the page's header, or dark tiles in the camera's left column
 }): ReactElement {
     // The newest command's name and two parts, for its tile's hover text
     const command = (link !== null) ? link.last_command : null;
     const parts   = (command === null) ? "No command sent yet." : `Newest: ${command.name}, robot ${formatMs(command.robot_ms)} + page ${formatMs(command.page_rtt_ms)}.`;
 
+    // --------------------------------------------------------------------------------
+    // Tiles
+    // --------------------------------------------------------------------------------
     // What a pilot feels first, then its parts, then one command's round trip
     const tiles: LatencyTile[] = [
         {
             label   : "Input latency",
             show    : "",
+            camera  : false,
             help    : "From a click on this page to the first picture Buddy took after answering that command, arriving here: the wait before you can see a command take effect. Only this page's own commands are timed.",
             icon    : BsJoystick,
             colors  : "border-rose-200 bg-rose-50 text-rose-700",
@@ -80,6 +91,7 @@ export default function LatencyBar({link, latency}: {
         {
             label   : "Video delay ≈",
             show    : "hidden min-[470px]:block",
+            camera  : false,
             help    : "One way: how old the camera image is when it arrives on this page. An estimate: it depends on comparing three clocks.",
             icon    : BsCameraVideo,
             colors  : "border-emerald-200 bg-emerald-50 text-emerald-700",
@@ -89,6 +101,7 @@ export default function LatencyBar({link, latency}: {
         {
             label   : "Robot ↔ Server",
             show    : "hidden min-[680px]:block",
+            camera  : true,
             help    : "Round trip: the backend's heartbeat to Buddy and back, once a second. It includes the time Buddy takes to get to the command.",
             icon    : BsRobot,
             colors  : "border-violet-200 bg-violet-50 text-violet-700",
@@ -98,6 +111,7 @@ export default function LatencyBar({link, latency}: {
         {
             label   : "Server ↔ Page",
             show    : "hidden min-[890px]:block",
+            camera  : true,
             help    : "Round trip: this page's ping to the backend and back.",
             icon    : BsWifi,
             colors  : "border-sky-200 bg-sky-50 text-sky-700",
@@ -107,6 +121,7 @@ export default function LatencyBar({link, latency}: {
         {
             label   : "Command total",
             show    : "hidden min-[1100px]:block",
+            camera  : false,
             help    : `Round trip: from a page's click to Buddy's answer reaching that page. It stops at the answer, a short text, where Input latency waits for the picture. ${parts}`,
             icon    : BsArrowLeftRight,
             colors  : "border-amber-200 bg-amber-50 text-amber-700",
@@ -115,6 +130,28 @@ export default function LatencyBar({link, latency}: {
         },
     ];
 
+    // --------------------------------------------------------------------------------
+    // Render
+    // --------------------------------------------------------------------------------
+    // Beside the camera: the two links, dark and stacked, in the look of the column's readings
+    if (look === "camera") return (
+        <div className="mt-2 flex flex-col gap-2">
+            {tiles.filter((tile: LatencyTile): boolean => tile.camera).map(({label, help, icon: Icon, recent, session}: LatencyTile): ReactElement => (
+                <div key={label} title={help} className="rounded-lg bg-white/5 px-2.5 py-1.5 ring-1 ring-white/10">
+                    <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase leading-4 tracking-wider text-white/50">
+                        <Icon aria-hidden="true" className="shrink-0" />
+                        {label}
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[15px] font-semibold leading-5 tabular-nums text-white">{formatMs(recent)}</span>
+                        <span className="whitespace-nowrap text-[10px] tabular-nums text-white/40">session {formatMs(session)}</span>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+
+    // Under the page's header: every tile that fits, in a row
     return (
         <div className="shrink-0 flex items-stretch gap-2 overflow-x-auto border-b border-admin-border bg-admin-panel px-4 md:px-6 py-2">
             {tiles.map(({label, help, show, icon: Icon, colors, recent, session}: LatencyTile): ReactElement => (

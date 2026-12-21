@@ -10,9 +10,11 @@ tab's count sits in a badge beside its label, and a label never wraps, so the
 switcher keeps one height whatever the count is.
 
 The robot view (`pages/admin/robot_view/`) makes its first tab an empty one, so
-the space under its chat history stays clear until a tab is asked for. The
-avatar demo page asks for the `dark` look: its selected tab is filled dark,
-like every chosen button on that page.
+the space under its chat history stays clear until a tab is asked for. Where
+the chat history is a tab instead, that tab's panel is as tall as the area
+(`fill`), so the history fills it and scrolls on its own. The avatar demo page
+asks for the `dark` look: its selected tab is filled dark, like every chosen
+button on that page.
 
 */
 import type { ReactElement, ReactNode } from "react";
@@ -23,6 +25,7 @@ export type SideTab = {
     id      : string;
     label   : string;
     count?  : number;      // Shown in a badge when above zero (the Biomarkers tab's scores so far)
+    fill?   : boolean;     // Make its panel as tall as the area, for content that fills it and scrolls on its own
     content : ReactNode;   // Null for a tab that shows nothing
 };
 
@@ -54,8 +57,8 @@ export default function SideTabs({label, tabs, dark = false}: {
 
             {/* Selected tab, scrolling on its own */}
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-                {tabs.map(({id, content}: SideTab): ReactElement => (
-                    <div key={id} role="tabpanel" hidden={selected !== id}>{content}</div>
+                {tabs.map(({id, fill, content}: SideTab): ReactElement => (
+                    <div key={id} role="tabpanel" hidden={selected !== id} className={fill ? "h-full" : undefined}>{content}</div>
                 ))}
             </div>
         </aside>

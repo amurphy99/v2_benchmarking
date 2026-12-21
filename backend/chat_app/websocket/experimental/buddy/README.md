@@ -38,13 +38,14 @@ own screen, and only when its distance and ledge sensors allow it.
 1. Start a chat on Buddy as usual. Nothing changes until one of Buddy's toggles is pressed.
 2. On the admin dashboard, open the live chat. A Buddy session's monitor page has a
    **Robot view** button in its header, which opens `/admin/chat/<id>/robot`.
-3. Turn on **Video** on Buddy. The camera area changes from "Camera not connected" to
-   images several times a second (Buddy starts at 5). Two short columns sit against the
+3. Turn on **Video** on Buddy. The **Camera Feed** area changes from "Camera not connected"
+   to images several times a second (Buddy starts at 5), and its header shows how old the
+   newest image is and Buddy's battery. Two short columns sit against the
    picture. **Around Buddy**, on the left, has the nearest object in front (the closest of
-   the five front sensors) and behind, in centimeters, the ledge sensors, and a map of
-   where the head points. **Stream**, on the right, has the frame rate arriving, the video
-   delay, the input latency, and the battery, over a **Map** of what the distance and
-   ledge sensors report around Buddy (the same map as beside the Wheels pad, step 5). A
+   the five front sensors) and behind, in centimeters, and the ledge sensors, over a
+   **Map** of what the distance and ledge sensors report around Buddy (the same map as
+   beside the Wheels pad, step 5). **Stream**, on the right, has the frame rate arriving,
+   the video delay, and the input latency, over a map of where the head points. A
    reading that would make Buddy refuse a wheel step turns red, in a box that says why
    (`blocked: closer than 15 cm`). The latency bar under the header fills in: each tile
    shows its recent average large and its average over the session beside it. The first
@@ -52,23 +53,40 @@ own screen, and only when its distance and ledge sensors allow it.
    pressed: it times that press to the first picture Buddy took after answering it. The
    tabs under Chat History open on **None**, which leaves that space empty. **Telemetry**
    has everything else: each distance sensor, the ledge sensors, the video stream's
-   numbers, every field of each sensor source, and the folded connection details.
-4. In **Robot Controls**, press a button on the **Head** pad: each moves the head one 15°
+   numbers, every field of each sensor source, and the folded connection details. The
+   **Keys** button in the Camera Feed header starts off, and turns off again whenever
+   Video starts: switch it on to drive and turn the head with the keys (steps 4 and 5).
+
+   On a wide window, the **Default / Medium / Max** switch at the end of the Camera Feed
+   header picks how much room the camera gets. **Default** is the layout above. **Medium**
+   runs the camera across the window, over Robot Controls and the chat. **Max** fills the
+   window with it, with the Wheels pad at the bottom of its left column, the Head pad at
+   the bottom of its right column, and an **FPS** dropdown in its header; scroll down for
+   the room map, with the chat beside it. In Medium and Max the page's header hides until
+   the pointer reaches the
+   top edge of the window, and the Robot ↔ Server and Server ↔ Page tiles move under the
+   head map, on the right. Every visit starts in Default.
+4. In **Robot Controls**, press a button on the **Head** pad, on the right (in Max, at the
+   bottom of the camera's right column): each moves the head one 15°
    step. The line under the pad shows Buddy's answer (`started`, or why it refused, such
    as `Head is busy`), a dot marks the button that was pressed (green for accepted, red
    for refused), and the head's angles beside the picture update with the next heartbeat.
-   Or hold an **arrow key**: the head turns at 30°/s until the key is let go, and two
-   together, such as ↑ and ←, turn it diagonally. The red **Stop** in the middle of the
-   pad stops any head move where the head is, and **Center**, under the head map,
-   straightens it, as **C** does. Each button shows its key in its corner. The angle
+   Or switch **Keys** on and hold an **arrow key**: the head turns at 30°/s until the
+   key is let go, and two together, such as ↑ and ←, turn it diagonally. The red **Stop**
+   in the middle of the pad stops any head move where the head is, and **Center**, under
+   the head map (in Max, in the pad's bottom-right corner), straightens it, as **C** does
+   while Keys is on. Each button shows its key in its corner. The angle
    signs, the head stop, and both motors moving at once are not yet checked on the robot.
 5. Tap **Wheels** on Buddy's own screen to unlock them: the pill in the Robot Controls
-   header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad
-   is no longer grayed out. Press **Forward**, **Backward**, or one of the two turn
+   header changes from **Wheels Locked** to **Wheels Unlocked**, and the **Wheels** pad,
+   on the left, is no longer grayed out (in Max, where the pad sits at the bottom of the
+   camera's left column, its line stops saying Locked). Press **Forward**, **Backward**,
+   or one of the two turn
    buttons. Buddy takes one slow step, about 10 cm or a turn of about 15° in place, or
    the line under the pad says why it will not (`Center ToF sees an object at 80 mm`).
    **Stop** always goes out at once, and stays red while the other buttons are grayed
-   out. Or hold **W**, **A**, **S**, or **D** (forward, left, backward, right; each
+   out. Or, with **Keys** on, hold **W**, **A**, **S**, or **D** (forward, left,
+   backward, right; each
    button shows its key in its corner): Buddy drives at the same slow speeds until the
    keys are let go, and two together, such as W and A, drive a curve. Switching to
    another window or tab, pressing **Stop**, or Buddy refusing or cutting the drive short
@@ -85,7 +103,8 @@ own screen, and only when its distance and ledge sensors allow it.
    error), since where each sits is not known yet. Ledge sensor 3 is ignored by the
    page's warnings, so it never turns the **Ledge** row red; its dot is dimmed but still
    shows what it reports.
-6. In the Robot Controls header, pick a **Camera FPS** (5, 10, 15, or 20). **FPS** beside
+6. In the Robot Controls header (in Max, the dropdown in the Camera Feed header), pick an
+   **FPS** (5, 10, 15, or 20). **FPS** beside
    the picture shows the rate arriving. **Video stream** in the Telemetry tab shows
    whether Buddy and the network keep up: frames asked for and arriving, Buddy's capture
    time per frame, the image size, its send queue, and the frames dropped and sent.

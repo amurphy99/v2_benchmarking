@@ -42,7 +42,7 @@ import      { clockSample, keepClockSample, videoDelayMs } from "./linkTiming";
 import      { parseImageMessage, parseViewerFrame        } from "./mediaFrames";
 import      { isMoving                                   } from "./useHeldKeys";
 import      { VisionStore                                } from "./visionStore";
-import type { HeadDrive, ImageHeader, LinkState, MediaSession, ProgramFrame, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample, VisionCommand, WheelDrive } from "./mediaFrames";
+import type { HeadDirection, HeadDrive, ImageHeader, LinkState, MediaSession, ProgramFrame, RobotCommandAck, RobotCommandName, RobotState, TelemetrySample, VisionCommand, WheelDirection, WheelDrive } from "./mediaFrames";
 
 // Delay before reconnecting an interrupted viewer socket
 const MEDIA_RECONNECT_DELAY_MS = 1_000;
@@ -117,7 +117,7 @@ export type CommandState = {
 export type CommandStates = Record<CommandGroup, CommandState>;
 
 // Send one command in its group (a press that lands while the group waits is ignored)
-export type SendCommand = (group: CommandGroup, name: RobotCommandName, data: Record<string, unknown>, label: string) => void;
+type SendCommand = (group: CommandGroup, name: RobotCommandName, data: Record<string, unknown>, label: string) => void;
 
 // Send one held key's command (`changed` when the held keys changed, not for a repeat); return the number in its ID, or null when none went out
 export type SendHeld<W> = (way: W, changed: boolean) => number | null;
@@ -166,12 +166,14 @@ export type MediaViewer = {
     telemetry   : Record<string, SourceTelemetry>;
     latency     : PageLatency;
     commands    : CommandStates;
-    sendCommand : SendCommand;
+    moveHead    : (direction: HeadDirection) => void;    // One head step, or straighten it ("center")
+    stepWheels  : (direction: WheelDirection) => void;   // One wheel step
+    setFps      : (fps: number) => void;                 // The camera's frame rate
     driveWheels : SendHeld<WheelDrive>;
     driveHead   : SendHeld<HeadDrive>;
     stopWheels  : () => void;
     stopHead    : () => void;
-    sendVision  : (command: VisionCommand) => void;   // Goes to the vision program, not to Buddy
+    sendVision  : (command: VisionCommand) => void;      // Goes to the vision program, not to Buddy
 };
 
 // No command waiting or answered in any group
@@ -426,6 +428,11 @@ export function useMediaViewer(sessionId: string | undefined, takeVision: (frame
         ws.send(JSON.stringify({type: "command", data: {id, name, data}}));
     }, []);
 
+    // One head step, one wheel step, and the camera's frame rate, each waiting its group's turn
+    const moveHead   = useCallback((direction: HeadDirection ): void => sendCommand("head",   "move_head",        {direction}, direction  ), [sendCommand]);
+    const stepWheels = useCallback((direction: WheelDirection): void => sendCommand("wheels", "move_wheels",      {direction}, direction  ), [sendCommand]);
+    const setFps     = useCallback((fps: number              ): void => sendCommand("camera", "set_video_config", {fps},       `${fps} fps`), [sendCommand]);
+
     // Send a command that never waits its group's turn (none while the socket reconnects: Buddy stops a drive by itself then),
     // and return the number in its ID; `press` marks a click or a change of held keys, which is timed
     const sendUnqueued = useCallback((prefix: string, data: HeadDrive | WheelDrive | null, press: boolean): number | null => {
@@ -457,5 +464,5 @@ export function useMediaViewer(sessionId: string | undefined, takeVision: (frame
         ws.send(JSON.stringify({type: "vision_command", data: command}));
     }, []);
 
-    return {connected, session, robotState, link, image, arrivals, path, telemetry, latency, commands, sendCommand, driveWheels, driveHead, stopWheels, stopHead, sendVision};
+    return {connected, session, robotState, link, image, arrivals, path, telemetry, latency, commands, moveHead, stepWheels, setFps, driveWheels, driveHead, stopWheels, stopHead, sendVision};
 }

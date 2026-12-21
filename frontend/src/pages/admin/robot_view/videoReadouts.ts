@@ -10,8 +10,7 @@ front (the closest of the five front sensors), the nearest one behind, and the
 ledge sensors. A row carries an alert when its reading would make Buddy refuse
 a wheel step, except that an ignored ledge sensor (`LEDGE_SENSORS_IGNORED`) is
 named in its row without turning it red. The right one says how the picture is
-doing: the frame rate arriving here, the video delay, the input latency, and
-the battery.
+doing: the frame rate arriving here, the video delay, and the input latency.
 
 The rest of the stream's numbers (what was asked for, where Buddy spends its
 time, its send queue and counters) are built here too, for the Telemetry tab.
@@ -24,7 +23,7 @@ import type { RobotState                                                   } fro
 import      { formatValue                                                  } from "./mediaFrames";
 import type { DistanceReading, DistanceSensor, LedgeReading                } from "./telemetryFields";
 import      { BACK_SENSOR, FRONT_SENSORS, LEDGE_SENSORS_IGNORED, MM_PER_CM } from "./telemetryFields";
-import      { WHEEL_STOP_DISTANCE_MM, readDistance, readLedges, readNumber } from "./telemetryFields";
+import      { WHEEL_STOP_DISTANCE_MM, readDistance, readLedges             } from "./telemetryFields";
 import type { ImageArrivals, PageLatency, SourceTelemetry                  } from "./useMediaViewer";
 
 // Bytes in a kilobyte, for the send queue
@@ -85,14 +84,12 @@ function distanceRow(label: string, readings: DistanceReading[]): ReadoutRow {
 // --------------------------------------------------------------------------------
 // Stream
 // --------------------------------------------------------------------------------
-// The frame rate arriving, the video delay, the input latency, and the battery
-export function streamRows(arrivals: ImageArrivals, latency: PageLatency, telemetry: Record<string, SourceTelemetry>): ReadoutRow[] {
-    const battery = readNumber(telemetry["body"]?.sample.values, "batteryLevel");
+// The frame rate arriving, the video delay, and the input latency
+export function streamRows(arrivals: ImageArrivals, latency: PageLatency): ReadoutRow[] {
     return [
-        {label: "FPS",           value: oneDecimal(arrivals.fps),                              alert: null},
-        {label: "Video delay",   value: formatMs(latency.video.recent),                        alert: null},
-        {label: "Input latency", value: formatMs(latency.input.recent),                        alert: null},
-        {label: "Battery",       value: (battery !== null) ? `${formatValue(battery)}%` : "—", alert: null},
+        {label: "FPS",           value: oneDecimal(arrivals.fps),       alert: null},
+        {label: "Video delay",   value: formatMs(latency.video.recent), alert: null},
+        {label: "Input latency", value: formatMs(latency.input.recent), alert: null},
     ];
 }
 

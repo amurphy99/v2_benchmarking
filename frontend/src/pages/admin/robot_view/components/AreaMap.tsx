@@ -198,8 +198,7 @@ export default function AreaMap({body, path, tone}: {
             </div>
 
             {/* The ledge sensors, in sensor order */}
-            <div className="flex items-center gap-1.5" title="Ledge sensors in sensor order. Green: quiet. Red: alarm. Amber: sensor error. Hollow: not reported. A dimmed dot is ignored by the page's warnings.">
-                <span className={`text-[9px] font-semibold uppercase tracking-wider ${colors.detail}`}>Ledge</span>
+            <div className="flex items-center" title="Ledge sensors in sensor order. Green: quiet. Red: alarm. Amber: sensor error. Hollow: not reported. A dimmed dot is ignored by the page's warnings.">
                 <LedgeDots ledges={readLedges(body)} tone={tone} />
             </div>
         </div>
