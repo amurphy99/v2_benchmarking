@@ -3,9 +3,9 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from channels.db import database_sync_to_async as db_s2a
-from django.conf import settings
 
 from chat_app import config as cf
+from chat_app.services.activity_services import activity_chat_settings as settings
 from chat_app.services.db_services import ChatService
 from chat_app.websocket.harnesses.base import ChatHarness, ResponseOutcome, TurnAttempt, InterruptedReply
 from chat_app.websocket.services.bg_helpers import fire_and_log

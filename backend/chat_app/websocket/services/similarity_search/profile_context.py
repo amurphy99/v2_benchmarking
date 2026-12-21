@@ -5,9 +5,8 @@ import time
 from dataclasses import asdict
 from itertools import zip_longest
 
-from django.conf import settings
-
 from chat_app.services import logging_utils as lu
+from chat_app.services.activity_services import activity_chat_settings as settings
 from chat_app.websocket.services.bg_helpers import fire_and_log
 
 logger = logging.getLogger(__name__)

@@ -3,11 +3,11 @@ import logging
 from datetime import timedelta
 from uuid import uuid4
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from . import activity_chat_settings as settings
 from .schema import (START_SCENARIO, CLOSE_SESSION_STATE, StateDefinition, render_definition,
                      validate_placeholders, normalize_saved_definition)
 from ...models import Activity, InstructionCompilationJob, RAGInstructions

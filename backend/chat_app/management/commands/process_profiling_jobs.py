@@ -4,13 +4,13 @@ import logging
 import os
 
 from channels.db import database_sync_to_async
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
 from chat_app.models import ChatSession, ProfilingJob
 from chat_app.services import logging_utils as lu
+from chat_app.services.activity_services import activity_chat_settings as settings
 from chat_app.services.activity_services.profiling import enqueue_session_profiling
 from chat_app.services.activity_services.profiling_runner import create_profiling_client, run_profiling_queue
 from rag_vectorstore.services.profile_embeddings import ProfileEmbeddingProvider

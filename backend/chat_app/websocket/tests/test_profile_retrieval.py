@@ -4,14 +4,15 @@ import json
 import math
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
-from django.test import TransactionTestCase, override_settings
+from django.test import TransactionTestCase
 from django.utils import timezone
 
 from chat_app.models import Account, ChatMessage, ChatSession, Profile, ProfileEntry, ProfileEvidence, ProfilingJob
+from chat_app.services.activity_services import activity_chat_settings
 from chat_app.websocket.agents.planner import PlannerMemory, ResponsePlan
 from chat_app.websocket.agents.profile_retrieval import ProfileSearchPlan
 from chat_app.websocket.harnesses.activity.pipeline import generate_turn
@@ -50,7 +51,7 @@ class ProfileLookupTests(TransactionTestCase):
                 input_text=entry.summary, input_hash="b" * 64, embedding=[score, math.sqrt(1 - score ** 2)] + [0.0] * 766)
         return entry
 
-    @override_settings(PROFILE_RETRIEVAL_LIMIT=10)
+    @patch.object(activity_chat_settings, "PROFILE_RETRIEVAL_LIMIT", 10)
     def test_cosine_search_filters_ownership_policies_stale_vectors_and_weak_matches(self):
         """Return ten valid matches even when higher-scoring projections are ineligible."""
         stale = self.memory(score=1.0)

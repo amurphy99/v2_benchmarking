@@ -4,15 +4,16 @@ from datetime import timedelta
 import json
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
-from django.test import TransactionTestCase, override_settings
+from django.test import TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from chat_app.models import Activity, ActivityStateBinding, InstructionCompilationJob, RAGInstructions
+from chat_app.services.activity_services import activity_chat_settings
 from chat_app.services.activity_services.activity_composer import save_activity, preview_activity, publish_activity, delete_activity
 from chat_app.services.activity_services.activity_definitions import (create_instruction, update_instruction, publish_instruction,
     request_compilation, claim_compilation, finish_compilation, DefinitionConflict)
@@ -23,10 +24,13 @@ from chat_app.websocket.agents.activity_compiler import ActivityCompilerAgent, A
 from chat_app.websocket.harnesses.activity.repository import load_definition
 
 
-@override_settings(ACTIVITY_COMPILER_MAX_ATTEMPTS=2, ACTIVITY_COMPILER_MODEL="test-model",
-                   ACTIVITY_COMPILER_LEASE_SEC=600, ACTIVITY_COMPILER_RETRY_SEC=0)
 class ActivityStateSpecificationTests(TransactionTestCase):
     def setUp(self):
+        configuration = patch.multiple(activity_chat_settings, ACTIVITY_COMPILER_MAX_ATTEMPTS=2,
+                                       ACTIVITY_COMPILER_MODEL="test-model", ACTIVITY_COMPILER_LEASE_SEC=600,
+                                       ACTIVITY_COMPILER_RETRY_SEC=0)
+        configuration.start()
+        self.addCleanup(configuration.stop)
         self.user = get_user_model().objects.create_user(username="activity_goal_editor", is_staff=True)
         self.client = APIClient()
         self.client.force_authenticate(self.user)

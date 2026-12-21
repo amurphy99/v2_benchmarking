@@ -122,7 +122,9 @@ changes invalidate cached candidates at the next reply and schedule a refresh.
 Only accepted saved replies can submit a planner's focused request. Conversation
 progress remains in the existing exchange commit path, separate from search caches.
 
-Settings in `backend/settings.py` can be set through the environment:
+Settings are defined in `chat_app/services/activity_services/activity_chat_settings.py`
+and imported directly by activity services. Environment names, defaults, and casts
+are unchanged; these options are separate from `django.conf.settings`:
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -450,7 +452,8 @@ color. A queued message means the session was scheduled, not that an LLM call ha
 started. Existing entries receiving more evidence do not
 count as newly added profile entries.
 
-Settings live under `PROFILING_*` in `backend/settings.py`; defaults enable queueing,
+Settings live under `PROFILING_*` in `services/activity_services/activity_chat_settings.py`
+and are imported directly by the activity code; defaults enable queueing,
 use the configured chat model with high reasoning effort, allow 180 seconds/8,192
 output tokens per agent call, and bound retries/leases. Set `PROFILING_ENABLED=false`
 to stop queueing/processing, or change `PROFILING_REASONING_EFFORT` for IU compatibility.

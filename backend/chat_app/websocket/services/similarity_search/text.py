@@ -3,13 +3,13 @@ import asyncio
 import logging
 
 from channels.db import database_sync_to_async
-from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 from pgvector.django import CosineDistance
 
 from chat_app.models import ChatSession, Profile, ProfileEntry
 from chat_app.services import logging_utils as lu
+from chat_app.services.activity_services import activity_chat_settings as settings
 from chat_app.services.activity_services.profile_schema import ProfileTag
 from rag_vectorstore.models import ProfileEntryEmbedding
 from rag_vectorstore.services.profile_embeddings import EMBEDDING_CONFIG, INDEX_VERSION

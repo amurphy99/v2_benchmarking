@@ -1,23 +1,28 @@
 """Database authoring/lease/publication regressions; hosted inference is not used."""
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TransactionTestCase, override_settings
+from django.test import TransactionTestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from chat_app.services.activity_services import activity_chat_settings
 from chat_app.services.activity_services.schema import StateDefinition
 from chat_app.models import Activity, InstructionCompilationJob, RAGInstructions
 from chat_app.services.activity_services.activity_definitions import (DefinitionConflict, claim_compilation, create_instruction,
     finish_compilation, preview_instruction, publish_instruction, request_compilation, update_instruction)
 
 
-@override_settings(ACTIVITY_COMPILER_MAX_ATTEMPTS=2, ACTIVITY_COMPILER_MODEL="test-model",
-                   ACTIVITY_COMPILER_LEASE_SEC=600, ACTIVITY_COMPILER_RETRY_SEC=0)
 class ActivityDefinitionTests(TransactionTestCase):
     # Async database helpers close old connections, so their reads need committed
     # fixtures rather than TestCase's outer, uncommitted atomic transaction.
     def setUp(self):
+        configuration = patch.multiple(activity_chat_settings, ACTIVITY_COMPILER_MAX_ATTEMPTS=2,
+                                       ACTIVITY_COMPILER_MODEL="test-model", ACTIVITY_COMPILER_LEASE_SEC=600,
+                                       ACTIVITY_COMPILER_RETRY_SEC=0)
+        configuration.start()
+        self.addCleanup(configuration.stop)
         self.user = get_user_model().objects.create_user(username="state_editor", is_staff=True)
         Activity.objects.create(name="memory_activity")
         self.instruction = create_instruction({"name": "start_conversation", "description": "Greeting", "instructions": "Greet the participant.", "instruction_order": 1})

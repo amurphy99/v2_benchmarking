@@ -6,11 +6,11 @@ import time
 
 import instructor
 from channels.db import database_sync_to_async
-from django.conf import settings
 from django.db import DatabaseError
 from openai import AsyncOpenAI
 
 from .. import logging_utils as lu
+from . import activity_chat_settings as settings
 from .activity_definitions import claim_compilation, finish_compilation
 from .activity_state_specs import claim_binding_compilation, finish_binding_compilation
 from ..llm.endpoint import API_KEY, LLM_URL

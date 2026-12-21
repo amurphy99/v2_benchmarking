@@ -14,7 +14,7 @@ from channels.db import database_sync_to_async
 from django.contrib.auth import get_user_model
 from django.core.management import call_command, CommandError
 from django.db import transaction
-from django.test import SimpleTestCase, TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 from openai import AsyncOpenAI
 
@@ -22,18 +22,21 @@ from chat_app.management.commands.process_profiling_jobs import retry_job
 from chat_app.models import Account, ChatMessage, ChatSession, Profile, ProfileEntry, ProfileEvidence, ProfilingJob
 from chat_app.services.activity_services.profile_schema import ProfileTag, PROFILE_TAG_CHOICES, PROFILE_TAGS, PROFILE_TAG_GUIDE, validate_profile_tags
 from chat_app.services.db_services import ChatService
-from chat_app.services.activity_services import profiling_runner
+from chat_app.services.activity_services import activity_chat_settings, profiling_runner
 from chat_app.services.activity_services.profiling import agent_payload, claim_job, enqueue_session_profiling, process_job, prune_profile_embeddings
 from chat_app.websocket.agents.profiling import EntryProposal, ProfileExtraction, ProfileReconciliation, ProfilingAgent, ProfilingOutputLimit, SYSTEM_PROMPT
 from rag_vectorstore.models import ProfileEntryEmbedding
 from rag_vectorstore.services.profile_embeddings import ProfileEmbeddingProvider
 
 
-@override_settings(PROFILING_ENABLED=True, PROFILING_DEFAULT_TIMEZONE="America/Indiana/Indianapolis", PROFILING_RETRY_SEC=0)
 class ProfilingIntegrationTests(TransactionTestCase):
     databases = {"default", "vector"}
 
     def setUp(self):
+        configuration = patch.multiple(activity_chat_settings, PROFILING_ENABLED=True,
+                                       PROFILING_DEFAULT_TIMEZONE="America/Indiana/Indianapolis", PROFILING_RETRY_SEC=0)
+        configuration.start()
+        self.addCleanup(configuration.stop)
         self.user = get_user_model().objects.create_user(username="profiling_participant")
         self.profile = Profile.objects.create(account=Account.objects.create(user=self.user))
         self.session = ChatSession.objects.create(profile=self.profile, chat_type="activity", source="webapp")
@@ -335,7 +338,7 @@ class ProfilingIntegrationTests(TransactionTestCase):
 
     def test_new_extraction_version_retires_entries_removed_from_the_transcript_profile(self):
         self.assertTrue(self.run_job(self.queue()))
-        with override_settings(PROFILING_MAX_TOKENS=9000):
+        with patch.object(activity_chat_settings, "PROFILING_MAX_TOKENS", 9000):
             job = enqueue_session_profiling(self.session)
             agent = self.agent()
             agent.review.side_effect = lambda payload, draft: ProfileExtraction(covered_message_ids=draft.covered_message_ids, entries=[])
@@ -365,7 +368,7 @@ class ProfilingIntegrationTests(TransactionTestCase):
 
 
 class ProfilingClientTests(SimpleTestCase):
-    @override_settings(PROFILING_ENABLED=True)
+    @patch.object(activity_chat_settings, "PROFILING_ENABLED", True)
     def test_automatic_processor_starts_once_per_event_loop(self):
         """Multiple requests/closures share one task that outlives an individual request."""
         async def run():
@@ -391,7 +394,7 @@ class ProfilingClientTests(SimpleTestCase):
                 await asyncio.gather(replacement, return_exceptions=True)
         async_to_sync(run)()
 
-    @override_settings(PROFILING_ENABLED=True)
+    @patch.object(activity_chat_settings, "PROFILING_ENABLED", True)
     def test_dummy_llm_mode_does_not_start_background_requests(self):
         """Local dummy-chat tests must not launch the hosted profiling client."""
         with patch.dict("os.environ", {"USE_LLM": "false"}), \
