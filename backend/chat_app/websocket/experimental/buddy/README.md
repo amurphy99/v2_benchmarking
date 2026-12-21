@@ -45,18 +45,18 @@ own screen, and only when its distance and ledge sensors allow it.
    behind, in centimeters, and the ledge sensors, over a **Map** of what the distance and
    ledge sensors report around Buddy (the same map as beside the Wheels pad, step 5).
    **Stream**, on the right, has the age of the newest image across from its title (amber
-   past 5 seconds), then the frame rate arriving, the video delay, and the input latency,
-   over a map of where the head points. A reading that would make Buddy refuse a wheel
-   step turns red, in a box that says why (`blocked: closer than 15 cm`). The latency bar
-   under the header fills in: each tile shows its recent average large and its average
-   over the session beside it. The first tile, **Input latency**, fills in once a head,
-   wheel, or frame rate button has been pressed: it times that press to the first picture
-   Buddy took after answering it. The tabs under Chat History open on **None**, which
-   leaves that space empty. **Telemetry** has everything else: each distance sensor, the
-   ledge sensors, the video stream's numbers, every field of each sensor source, and the
-   folded connection details. The **Keys** button in the Camera Feed header starts off,
-   and turns off again whenever Video starts: switch it on to drive and turn the head with
-   the keys (steps 4 and 5).
+   past 5 seconds), then the frame rate arriving, the video delay (both a dash once images
+   stop), and the input latency, over a map of where the head points. A reading that would
+   make Buddy refuse a wheel step turns red, in a box that says why (`blocked: closer than
+   15 cm`). The latency bar under the header fills in: each tile shows its recent average
+   large and its average over the session beside it. The first tile, **Input latency**,
+   fills in once a head, wheel, or frame rate button has been pressed: it times that press
+   to the first picture Buddy took after answering it. The tabs under Chat History open on
+   **None**, which leaves that space empty. **Telemetry** has everything else: each
+   distance sensor, the ledge sensors, the video stream's numbers, every field of each
+   sensor source, and the folded connection details. The **Keys** button in the Camera
+   Feed header starts off, and turns off again whenever Video starts: switch it on to
+   drive and turn the head with the keys (steps 4 and 5).
 
    On a wide window, the **Default / Medium / Max** switch at the end of the Camera Feed
    header picks how much room the camera gets. **Default** is the layout above. **Medium**

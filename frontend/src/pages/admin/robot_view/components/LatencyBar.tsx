@@ -137,13 +137,13 @@ export default function LatencyBar({link, latency, look}: {
     if (look === "camera") return (
         <div className="mt-2 flex flex-col gap-2">
             {tiles.filter((tile: LatencyTile): boolean => tile.camera).map(({label, help, icon: Icon, recent, session}: LatencyTile): ReactElement => (
-                <div key={label} title={help} className="rounded-lg bg-white/5 px-2.5 py-1.5 ring-1 ring-white/10">
+                <div key={label} title={help} className="rounded-lg bg-white/5 px-2 py-1.5 ring-1 ring-white/10">
                     <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase leading-4 tracking-wider text-white/50">
                         <Icon aria-hidden="true" className="shrink-0" />
                         {label}
                     </div>
-                    <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[15px] font-semibold leading-5 tabular-nums text-white">{formatMs(recent)}</span>
+                    <div className="flex items-baseline justify-between gap-1">
+                        <span className="whitespace-nowrap text-[15px] font-semibold leading-5 tabular-nums text-white">{formatMs(recent)}</span>
                         <span className="whitespace-nowrap text-[10px] tabular-nums text-white/40">session {formatMs(session)}</span>
                     </div>
                 </div>

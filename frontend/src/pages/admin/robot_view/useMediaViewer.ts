@@ -56,6 +56,9 @@ const MEDIA_PING_INTERVAL_MS = 2_000;
 // Image arrivals kept for the arriving frame rate and data rate
 const MEDIA_ARRIVALS_KEPT = 20;
 
+// Time without an image until the newest one is stale, and the rates and recent delay are cleared
+export const IMAGE_STALE_MS = 5_000;
+
 // Labels a drive's answers are kept under: the wheels' drive, and the head's
 export const DRIVE_LABEL = "drive";
 export const LOOK_LABEL  = "look";
@@ -89,7 +92,7 @@ export type ShownImage = {
 
 // Images arriving on this page
 export type ImageArrivals = {
-    fps      : number | null;   // Images per second
+    fps      : number | null;   // Images per second (both are null before the second image, and once images stop)
     kbPerSec : number | null;   // Kilobytes per second
 };
 
@@ -125,7 +128,7 @@ export type SendHeld<W> = (way: W, changed: boolean) => number | null;
 // Latency this page measures itself (the backend measures the rest, in `link`)
 export type PageLatency = {
     page  : RunningStat;   // This page's round trip to the backend
-    video : RunningStat;   // How old each image was on arrival
+    video : RunningStat;   // How old each image was on arrival (its recent average is null once images stop)
     input : RunningStat;   // From a command's click to the first image Buddy grabbed after answering it
 };
 
@@ -233,6 +236,7 @@ export function useMediaViewer(sessionId: string | undefined, takeVision: (frame
         if (!wsUrl) return;
         let disposed       = false;
         let reconnectTimer : number | null = null;
+        let staleTimer     : number | undefined;   // Runs out when images stop arriving
 
         // A new media session (Video turned on again) replaces the old one's data and image
         const resetForSession = (mediaSessionId: string | null): void => {
@@ -277,6 +281,14 @@ export function useMediaViewer(sessionId: string | undefined, takeVision: (frame
                 awaitedImagesRef.current = awaitedImagesRef.current.filter((awaited: AwaitedImage): boolean => !shown.includes(awaited));
                 setLatency((prev: PageLatency): PageLatency => ({...prev, input: shown.reduce((stat: RunningStat, awaited: AwaitedImage): RunningStat => addSample(stat, now - awaited.clickedAt), prev.input)}));
             }
+
+            // Forget the rates and the recent delay once images stop (they start over with the next image)
+            window.clearTimeout(staleTimer);
+            staleTimer = window.setTimeout((): void => {
+                arrivalsRef.current = [];
+                setArrivals(NO_ARRIVALS);
+                setLatency((prev: PageLatency): PageLatency => ({...prev, video: {...prev.video, recent: null}}));
+            }, IMAGE_STALE_MS);
 
             // Frame rate and data rate over the last few arrivals (the first one only starts the clock)
             const recent = [...arrivalsRef.current, {at: now, bytes: buffer.byteLength}].slice(-MEDIA_ARRIVALS_KEPT);
@@ -392,6 +404,7 @@ export function useMediaViewer(sessionId: string | undefined, takeVision: (frame
         return (): void => {
             disposed = true;
             if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+            window.clearTimeout(staleTimer);
             wsRef.current?.close();
             wsRef.current = null;
         };

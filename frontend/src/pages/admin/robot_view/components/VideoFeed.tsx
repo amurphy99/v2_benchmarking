@@ -41,6 +41,7 @@ import type { MediaSession, MediaSessionStatus, RobotState, VisionCommand } from
 import      { formatValue                                  } from "../mediaFrames";
 import      { readNumber                                   } from "../telemetryFields";
 import type { ShownImage                                   } from "../useMediaViewer";
+import      { IMAGE_STALE_MS                               } from "../useMediaViewer";
 import type { ReadoutRow                                   } from "../videoReadouts";
 import type { VisionStore                                  } from "../visionStore";
 import      { useVision                                    } from "../visionStore";
@@ -51,9 +52,6 @@ import        VisionOverlay                                  from "./VisionOverl
 
 // How often the frame-age label refreshes
 const FRAME_AGE_TICK_MS = 1_000;
-
-// Frame age past which the image is dimmed as stale
-const FRAME_STALE_MS = 5_000;
 
 // Shape of the image area before the first image (Buddy sends 640×480)
 const EMPTY_IMAGE_ASPECT = "4 / 3";
@@ -114,7 +112,7 @@ export default function VideoFeed({connected, session, image, robotState, body, 
     // Frame age, refreshed every second even when no image arrives
     const now   = useNow(FRAME_AGE_TICK_MS);
     const ageMs = (image !== null) ? Math.max(0, now - image.receivedAt) : null;
-    const stale = (ageMs !== null) && (ageMs > FRAME_STALE_MS);
+    const stale = (ageMs !== null) && (ageMs > IMAGE_STALE_MS);
 
     // Rotation and mirroring the robot says the image still needs
     const transforms: string[] = [];
