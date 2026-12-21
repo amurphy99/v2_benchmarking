@@ -193,9 +193,8 @@ class ChatConsumer(AsyncJsonWebsocketConsumer):
         self.stt_provider     = SpeechToTextProvider(consumer=self, loop=asyncio.get_running_loop(), language=self.language, clock=self.audio_clock)
         self.streaming_active = True
 
-        # The voice detector hears the same audio, and only watches (a study session's chat runs without it;
-        # a debug-mode client sees each voice start and stop)
-        self.voice_detector = VoiceDetector(self.audio_clock, study=(self.study_step_id is not None), send=(self.send_json if self.debug_mode else None))
+        # The voice detector hears the same audio, and only watches (a debug-mode client sees each voice start and stop)
+        self.voice_detector = VoiceDetector(self.audio_clock, send=(self.send_json if self.debug_mode else None))
 
         # Rolling audio chunk buffer for audio biomarkers
         # Contains: (first sample on the audio clock, raw_pcm_bytes). Pruned by processing.audio

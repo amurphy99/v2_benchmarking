@@ -23,9 +23,9 @@ A voice is dated on the chat's audio clock (`audio_clock.py`), as the words are,
 so the two compare directly. In debug mode the client hears each voice start and
 stop (`voice_activity`, `CLIENT_PROTOCOL.md` §3.9).
 
-It runs in every chat but a study session's (`VOICE_IN_STUDY_SESSIONS`). If
-anything in it fails, it logs the failure once and switches itself off for the
-rest of that chat, which goes on without it (`README.md`, "The voice detector").
+It runs in every chat. If anything in it fails, it logs the failure once and
+switches itself off for the rest of that chat, which goes on without it
+(`README.md`, "The voice detector").
 
 """
 from __future__  import annotations
@@ -73,9 +73,6 @@ VOICE_STOP_WINDOWS  = 10    # Windows in a row below that level before it stops 
 # Matching voices with Google's words
 VOICE_WORD_SLACK = timedelta(seconds=0.3)  # A word ending this close to a voice was said in it
 VOICE_WORDS_WAIT = timedelta(seconds=3.0)  # A voice with no words this long after it stopped had none
-
-# Whether a study session's chats run it too (it saves the participant's pauses with each reply)
-VOICE_IN_STUDY_SESSIONS = False
 
 # Voices, signs of listening, and stretches of the avatar's voice kept for records (the oldest go)
 VOICE_HISTORY_KEEP = 400
@@ -154,11 +151,11 @@ class VoiceDetector:
     NOTE: Everything runs on the chat's event loop, where every caller already is.
           The model takes about 0.1 ms a window, under 0.5% of one core a chat.
     """
-    # Hear nothing yet, switched on outside a study session (the model loads with the first chat)
-    def __init__(self, clock: AudioClock, *, study: bool, send: VoiceSend | None) -> None:
-        self.on     = VOICE_IN_STUDY_SESSIONS or (not study)  # Listening (off in a study session, and for good once it fails)
-        self._clock = clock                                   # Dates each sample, as it dates the words
-        self._send  = send                                    # Sends the client each start and stop (None outside debug mode)
+    # Hear nothing yet, switched on (the model loads with the first chat)
+    def __init__(self, clock: AudioClock, *, send: VoiceSend | None) -> None:
+        self.on     = True   # Listening (off for good once it fails)
+        self._clock = clock  # Dates each sample, as it dates the words
+        self._send  = send   # Sends the client each start and stop (None outside debug mode)
 
         # The voice going on now (None in a pause), and what starts or stops one
         self._voice  : HeardVoice | None = None

@@ -918,7 +918,7 @@ saved with the reply (`ChatMessage.timing`).
 | `tts_ms` | integer or null | The first sentence's speech synthesized (null until then, and when the backend doesn't speak) |
 | `avatar_until_ms` | integer or null | The user's last word ended -> the avatar stopped saying its last reply, when they had spoken over it (null when it had already stopped). The silence the user heard is `delay_ms` less this |
 | `delay_ms` | integer or null | The user's last word ended -> the client reported the reply's audio started (null until then, and without word timings) |
-| `voice` | object or null | What the voice detector heard of the turn the reply answers, beside what Google heard (below). Null when the detector is off: in a study session's chat, and in one where it failed. A record saved before the detector ran has no `voice` |
+| `voice` | object or null | What the voice detector heard of the turn the reply answers, beside what Google heard (below). Null when the detector is off, in a chat where it failed. A record saved before the detector ran has no `voice` |
 | `features` | object of booleans | The chat type's shared features, as switched for this reply |
 | `prop` | string | The level the avatar's prop was set to for this reply (section 3.6; `""` for a chat type without the setting). A reply saved before the setting existed has no `prop` in its saved record |
 

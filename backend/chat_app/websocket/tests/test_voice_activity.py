@@ -91,7 +91,7 @@ async def settle() -> None:
 # ================================================================================
 class DetectorTestCase(unittest.IsolatedAsyncioTestCase):
     # A detector whose model hears `chances` (its debug frames go to `self.send`), and its audio clock
-    def hear_script(self, chances: list[float], model: type[ScriptedModel] = ScriptedModel, *, study: bool = False, debug: bool = True) -> VoiceDetector:
+    def hear_script(self, chances: list[float], model: type[ScriptedModel] = ScriptedModel, *, debug: bool = True) -> VoiceDetector:
         self.model, self.clock, self.send = model(chances), AudioClock(), AsyncMock()
         self.now_sec, self.played = 0.0, 0
         for replacement in (
@@ -100,7 +100,7 @@ class DetectorTestCase(unittest.IsolatedAsyncioTestCase):
         ):
             replacement.start()
             self.addCleanup(replacement.stop)
-        self.detector = VoiceDetector(self.clock, study=study, send=(self.send if debug else None))
+        self.detector = VoiceDetector(self.clock, send=(self.send if debug else None))
         return self.detector
 
     # Play `seconds` more audio, each chunk arriving a network trip after its last sample was captured
@@ -250,17 +250,9 @@ class NoiseTests(DetectorTestCase):
 
 
 # --------------------------------------------------------------------------------
-# Off, and Failing
+# Failing
 # --------------------------------------------------------------------------------
 class SwitchedOffTests(DetectorTestCase):
-    # A study session's chat runs without it: it hears nothing and keeps nothing
-    async def test_a_study_sessions_chat_runs_without_it(self) -> None:
-        self.hear_script(windows(VOICE_HEARD, 20), study=True)
-        self.play(0.64)
-        self.assertFalse(self.detector.on)
-        self.assertEqual((self.model.fed, await self.shown()), ([], []))
-        self.assertIsNone(self.detector.heard_turn([word("hi", 0.5)], moment(1.0)))
-
     # A failure is logged once and switches it off for the rest of the chat (a voice shown ends with it)
     async def test_a_failure_switches_it_off_for_the_rest_of_the_chat(self) -> None:
         self.hear_script(windows(VOICE_HEARD, 8), model=FailingModel)
@@ -300,7 +292,7 @@ class InstalledModelTests(unittest.IsolatedAsyncioTestCase):
     # The model the package installs loads and runs, and hears no voice in silence
     async def test_the_installed_model_hears_no_voice_in_silence(self) -> None:
         clock, send = AudioClock(), AsyncMock()
-        detector    = VoiceDetector(clock, study=False, send=send)
+        detector    = VoiceDetector(clock, send=send)
         for chunk in range(1, 32):
             arrived = moment(chunk * CHUNK_SEC)
             detector.hear(CHUNK, clock.note(CHUNK, arrived), arrived)
