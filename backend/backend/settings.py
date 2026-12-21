@@ -227,6 +227,12 @@ PROFILING_LEASE_SEC        = config("PROFILING_LEASE_SEC", default=900, cast=int
 PROFILING_MAX_ATTEMPTS     = config("PROFILING_MAX_ATTEMPTS", default=4, cast=int)
 PROFILING_RETRY_SEC        = config("PROFILING_RETRY_SEC", default=30, cast=int)
 
+# Live profile lookups run beside the conversation, using the existing memory index.
+PROFILE_RETRIEVAL_ENABLED = config("PROFILE_RETRIEVAL_ENABLED", default=True, cast=bool)
+PROFILE_RETRIEVAL_LIMIT = config("PROFILE_RETRIEVAL_LIMIT", default=10, cast=int)
+PROFILE_RETRIEVAL_MIN_SIMILARITY = config("PROFILE_RETRIEVAL_MIN_SIMILARITY", default=0.55, cast=float)
+PROFILE_RETRIEVAL_REFRESH_SEC = config("PROFILE_RETRIEVAL_REFRESH_SEC", default=20, cast=float)
+
 # Instruction compilation is offline authoring work, with its own inference budget.
 ACTIVITY_COMPILER_ENABLED = config("ACTIVITY_COMPILER_ENABLED", default=True, cast=bool)
 ACTIVITY_COMPILER_MODEL = config("ACTIVITY_COMPILER_MODEL", default=config("LLM_NAME", default="gemma-4-31B-it"))

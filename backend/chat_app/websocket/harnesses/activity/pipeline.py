@@ -23,6 +23,7 @@ async def generate_turn(
     planner,
     responder,
     interruptions=(),
+    profile_context=None,
 ):
     """Plan and draft one reply, updating only the supplied attempt-local state.
 
@@ -36,6 +37,8 @@ async def generate_turn(
         responder (ResponseAgent): Drafts text for the current state using that guidance.
         interruptions (tuple[InterruptedReply, ...]): Saved reply text with incomplete
             delivery, passed to both agents separately from eligible goal evidence.
+        profile_context (dict | None): One rechecked memory snapshot shared by both
+            agents; historical memories do not contribute current goal evidence.
 
     Returns:
         tuple[str, dict]: Cleaned reply and turn-log fields, including state before/
@@ -91,6 +94,7 @@ async def generate_turn(
         "working_memory": rag_state.get("planner_memory", {}),
         "recent_context": history[-20:],
         "INTERRUPTED_REPLIES": [asdict(item) for item in interruptions],
+        "PROFILE_CONTEXT": profile_context or {},
     }
 
     plan = {
@@ -107,6 +111,7 @@ async def generate_turn(
         "exit_quote": "",
         "evidence": [],
         "updated_memory": rag_state.get("planner_memory", {}),
+        "profile_query": "",
     }
 
     planner_error = False
@@ -177,6 +182,7 @@ async def generate_turn(
                 "goal_progress": proposed_progress,
                 "RESPONSE_PLAN": response_plan,
                 "INTERRUPTED_REPLIES": [asdict(item) for item in interruptions],
+                "PROFILE_CONTEXT": profile_context or {},
             },
             history[-20:] + [user_message],
         )
@@ -261,6 +267,8 @@ async def generate_turn(
         "transition": asdict(transition),
         "goal_progress": proposed_progress,
         "interruptions": [asdict(item) for item in interruptions],
+        "profile_entry_ids": [entry["id"] for entry in (profile_context or {}).get("memories", [])],
+        "profile_search_pending": (profile_context or {}).get("search_pending", False),
     }
 
     for prefix, usage in (

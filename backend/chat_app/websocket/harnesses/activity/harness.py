@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from channels.db import database_sync_to_async as db_s2a
+from django.conf import settings
 
 from chat_app import config as cf
 from chat_app.services.db_services import ChatService
@@ -11,6 +12,10 @@ from chat_app.websocket.services.bg_helpers import fire_and_log
 
 from chat_app.websocket.agents.planner import PlannerAgent
 from chat_app.websocket.agents.responder import ResponseAgent
+from chat_app.websocket.agents.profile_retrieval import ProfileRetrievalAgent
+from chat_app.websocket.services.similarity_search.profile_context import ProfileContext
+from chat_app.websocket.services.similarity_search.text import ProfileTextSearch
+from rag_vectorstore.services.profile_embeddings import ProfileEmbeddingProvider
 from .closing import handle_closing_turn
 from .pipeline import generate_turn
 from .repository import load_definition
@@ -57,6 +62,7 @@ class ActivityHarness(ChatHarness):
         self.activity_name = activity_name if activity_name is not None else self.ACTIVITY_NAME
         self._require_composed = activity_name is not None
         self.definition = None
+        self.profile_context = None
         self.planner = PlannerAgent(
             cf.instructor_client,
             cf.INSTRUCTOR_MODEL_NAME,
@@ -78,6 +84,35 @@ class ActivityHarness(ChatHarness):
                 self.activity_name,
                 " -> ".join(row["name"] for row in self.definition),
             )
+
+    async def start(self) -> None:
+        """Start profile prefetching only after the authenticated session exists."""
+        await super().start()
+        if settings.PROFILE_RETRIEVAL_ENABLED and cf.openai_client is not None and cf.instructor_client is not None:
+            self.profile_context = ProfileContext(
+                self.consumer.session.profile_id, self.consumer.session_id,
+                ProfileRetrievalAgent(cf.instructor_client, cf.INSTRUCTOR_MODEL_NAME),
+                ProfileTextSearch(ProfileEmbeddingProvider(cf.openai_client)),
+            )
+            self._refresh_profiles()
+
+    def stop(self) -> None:
+        """Cancel this connection's speculative retrieval before shared teardown."""
+        if self.profile_context is not None:
+            self.profile_context.stop()
+        super().stop()
+
+    def _refresh_profiles(self, request: str = "") -> None:
+        """Use committed dialogue to prefetch the current state's next useful memories."""
+        if self.profile_context is None:
+            return
+        if self.rag_state.get("_closing_flow_active"):
+            self.profile_context.stop()
+            return
+        current = self.rag_state["current_scenario"] if self.rag_state.get("_turn_index") else self.definition[0]["name"]
+        row = next((row for row in self.definition if row["name"] == current), None)
+        if row is not None:
+            self.profile_context.update(row, self.rag_state.get("_history", []), request=request)
 
     @property
     def rag_state(self) -> dict:
@@ -127,6 +162,13 @@ class ActivityHarness(ChatHarness):
             # this choice provisional until the first exchange is saved as usual.
             working_state["current_scenario"] = self.definition[0]["name"]
 
+        profile_context = {}
+        if self.profile_context is not None:
+            row = next(row for row in self.definition if row["name"] == working_state["current_scenario"])
+            history = working_state.get("_history", []) + [{"role": "user", "text": attempt.user_text}]
+            self.profile_context.update(row, history)
+            profile_context = await self.profile_context.snapshot()
+
         text, llm_log = await generate_turn(
             definition=self.definition,
             rag_state=working_state,
@@ -135,6 +177,7 @@ class ActivityHarness(ChatHarness):
             planner=self.planner,
             responder=self.responder,
             interruptions=getattr(attempt, "interruptions", ()),
+            profile_context=profile_context,
         )
 
         return ResponseOutcome(
@@ -159,6 +202,8 @@ class ActivityHarness(ChatHarness):
         """Keep reply (InterruptedReply) text but invalidate goals based on its delivery."""
         super().on_interrupted(reply)
         self._mark_interrupted(self.rag_state, reply)
+        if self.profile_context is not None:
+            self.profile_context.invalidate()
 
 
     @staticmethod
@@ -208,6 +253,12 @@ class ActivityHarness(ChatHarness):
         super().on_reply_saved(outcome)
 
         llm_log = self.state.llm_log
+        request = ""
+        if llm_log and llm_log["state_before"] == self.rag_state["current_scenario"]:
+            agents_data = llm_log["agents_data"]
+            if not agents_data.get("responder_error"):
+                request = agents_data["planner_output"].get("profile_query", "")
+        self._refresh_profiles(request)
 
         if llm_log:
             self._log_saved_turn(llm_log, previous_progress)

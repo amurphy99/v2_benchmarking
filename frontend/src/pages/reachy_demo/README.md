@@ -66,9 +66,11 @@ Each new primary chat connection can replace another connection for the same
 account. Do not run a normal chat tab or a second primary robot client alongside
 this demo using the same account.
 
-This page tests the activity pipeline currently implemented, including automatic
-profile building after activity chats. Live retrieval of those memories remains planned in
-[`ACTIVITY_PIPELINE_REFACTOR_PLAN.md`](../../../../backend/chat_app/websocket/agents/ACTIVITY_PIPELINE_REFACTOR_PLAN.md).
+This page uses automatic profile building after activity chats and background profile
+retrieval during later activity chats. The backend supplies both chat agents with
+the same available memory context; the client needs no retrieval commands or extra
+authoring fields. See the [activity README](../../../../backend/chat_app/websocket/harnesses/activity/README.md#live-profile-context)
+for search behavior and settings.
 
 ## Reply timing and interruptions
 

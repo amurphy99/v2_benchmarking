@@ -1,6 +1,6 @@
 # Database schema
 
-Updated December 19, 2026. This describes the Django model definitions, including
+Updated December 20, 2026. This describes the Django model definitions, including
 profiling, state authoring, and activity composition. A deployed database changes only when migrations run.
 
 The **main database** (`default`, models in `chat_app/models.py`) owns the source
@@ -256,9 +256,10 @@ write endpoints for generated memories/jobs, and no raw-vector API.
 
 Deleting a participant cascades through their main-database records; deleting a
 source message/job removes its evidence. Vector rows have no cross-database cascade.
-The worker periodically removes stale/deleted projections, and future conversational
-retrieval must recheck ownership, entry revision, usable evidence, and conversation
-policy in the main DB.
+The worker periodically removes stale/deleted projections. Live conversational
+retrieval in `websocket/services/similarity_search/text.py` rechecks ownership,
+entry revision, usable evidence, and conversation policy in the main DB before
+supplying cached candidates.
 
 ## Migrations and implementation boundary
 
@@ -286,4 +287,7 @@ Completed live activity sessions now queue extraction/review/reconciliation and
 vector indexing in the existing backend. `services/activity_services/profiling_runner.py` starts the
 processor automatically on HTTP/WebSocket traffic and session closing. Agent prompts
 are in `websocket/agents/profiling.py`; validated writes/recovery are in
-`services/activity_services/profiling.py`. Conversational retrieval comes later.
+`services/activity_services/profiling.py`. Live activity retrieval is read-only:
+`websocket/agents/profile_retrieval.py` selects focused tags/queries, while
+`websocket/services/similarity_search/` owns text ranking and connection-local
+background caches. Profile creation and evidence statistics retain their existing lifecycle.

@@ -20,6 +20,9 @@ The implementation roadmap and progress history are in
 | `closing.py` | Handle summary offers, summary choices, final questions, and farewells |
 | `../../agents/planner.py` | Define `PlannerMemory`, `ResponsePlan`, and the planner prompt/model call |
 | `../../agents/responder.py` | Define the spoken-response prompt/model call |
+| `../../agents/profile_retrieval.py` | Select profile tags and a focused query for a state or planner request |
+| `../../services/similarity_search/text.py` | Rank existing profile vectors and recheck canonical memories |
+| `../../services/similarity_search/profile_context.py` | Schedule background lookups and supply per-reply context |
 
 Activity contracts and services live in `chat_app/services/activity_services/`:
 `schema.py` owns state specifications and variable rendering, `composition.py`
@@ -57,7 +60,8 @@ constructor injection and use the existing configured IU-compatible clients.
    starts at its first included state. Existing activity-owned sequences still start
    with `start_conversation`. Draft-only rows are excluded.
 3. The planner receives the current state, goals, progress, recent context,
-   saved-turn counts, current finalized user text, and working memory.
+   saved-turn counts, current finalized user text, working memory, and available
+   `PROFILE_CONTEXT`. The responder receives the same profile snapshot.
 4. Its `ResponsePlan` proposes concrete reply guidance, quoted goal evidence,
    an exit reason/next state, and `updated_memory: PlannerMemory`.
 5. The runtime validates evidence and selects an allowed transition or continued
@@ -74,6 +78,66 @@ still have its audio interrupted; persistence does not establish that the entire
 reply was heard. Request failures are logged. Planner failure falls back to the
 current instructions/goals; responder failure produces a clarification reply and
 preserves the current state and prior goal progress.
+
+## Live profile context
+
+Profile extraction still runs after a chat. During an activity chat, retrieval is
+read-only and runs beside the sequential planner/responder calls:
+
+- At activity start, state entry, or a new planner `profile_query`, the retrieval
+  agent reads the rendered instructions, goals, and recent conversation. It chooses
+  tags from the shared catalog and a focused semantic query, or declines retrieval.
+- During longer states, text similarity uses the latest six nonempty participant
+  messages, with the newest first. This path needs an embedding call, not another
+  LLM decision. Advancing conversation schedules a refresh; repeated unchanged
+  context does not create an idle polling loop.
+- Focused requests and state changes start immediately. Other changes share one
+  delayed refresh after the minimum interval. A connection owns one search job;
+  its two lookup paths may run concurrently and publish independently.
+- Each lookup can return the configured number of candidates. The two pools are
+  interleaved and deduplicated into the same limit for each reply, so callback
+  matches do not crowd out incidental matches. Conversation matches must meet
+  the configured cosine threshold. Focused searches rank tag-filtered entries and
+  can fall back to canonical tag matches when indexing or the embedding service
+  is unavailable. Fallback candidates have no similarity score.
+
+The reply path never awaits a retrieval-agent or embedding call. It rechecks cached
+IDs/revisions in the main database, then supplies both agents one JSON-compatible
+snapshot. It also reads active avoidance boundaries and the latest available dated
+completed-session summary directly. A missing or still-processing summary does not
+block the chat. A search completing later becomes available to a subsequent reply.
+
+The session fixes participant identity. Search rejects other participants' entries,
+inactive memories/evidence, incompatible vectors, and stale embedding revisions.
+Spontaneous callbacks use only normal-policy memories. Entries marked excluded or
+participant-initiated-only are withheld; avoidance notes are supplied only as
+boundaries, outside semantic ranking. Historical memories never count as current
+goal evidence. The planner chooses whether a candidate helps and puts that choice
+into its existing response guidance. Current corrections, uncertainty, and event
+dates take precedence over a tempting callback.
+
+Interruption, state changes, and disconnect cancel obsolete work; generation checks
+also reject late results when a provider finishes after cancellation. Canonical
+changes invalidate cached candidates at the next reply and schedule a refresh.
+Only accepted saved replies can submit a planner's focused request. Conversation
+progress remains in the existing exchange commit path, separate from search caches.
+
+Settings in `backend/settings.py` can be set through the environment:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `PROFILE_RETRIEVAL_ENABLED` | `true` | Enable background profile context for activity chats |
+| `PROFILE_RETRIEVAL_LIMIT` | `10` | Maximum candidates in each lookup and the combined reply context |
+| `PROFILE_RETRIEVAL_REFRESH_SEC` | `20` | Minimum interval for automatic conversation refreshes |
+| `PROFILE_RETRIEVAL_MIN_SIMILARITY` | `0.55` | Initial cosine cutoff for incidental conversation matches |
+
+The cutoff is provisional and needs study-data calibration; weak matches may yield
+fewer than ten entries. Empty profiles need no embedding request. Inference uses
+the existing configured clients/model and profile EmbeddingGemma provider. No schema,
+index version, client protocol, or activity-authoring fields change. Routine logs
+report IDs, counts, duration, cancellation, and failure type without private text.
+Turn logs record candidate IDs supplied to the agents, not proof that a callback
+was spoken or heard. Retrieval does not update `last_used_at` or mention counts.
 
 ## Interrupted delivery
 
@@ -393,7 +457,7 @@ to stop queueing/processing, or change `PROFILING_REASONING_EFFORT` for IU compa
 Reconciliation currently considers at most 60 recent overlapping-tag memories and
 up to eight possible targets per candidate. This is a conservative study baseline;
 evaluate paraphrase matching, ambiguity and extraction coverage on real conversations.
-Live planner/responder use of profile entries remains later activity work.
+Live planner/responder use is described under [Live profile context](#live-profile-context).
 
 ## Run tests in Docker
 
